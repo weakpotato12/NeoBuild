@@ -468,7 +468,8 @@ bool Duke3DActorSystem::HasLivingActorWithinRadius(const BuildVector3 &position,
 void Duke3DActorSystem::ApplyRadiusDamage(const BuildVector3 &position,
                                           std::int32_t sector,
                                           double radius,
-                                          std::int32_t damage) noexcept
+                                          std::int32_t damage,
+                                          bool byPlayerWeapon) noexcept
 {
     if (!imports_ || !imports_->world || radius <= 0.0 || damage <= 0)
         return;
@@ -499,7 +500,7 @@ void Duke3DActorSystem::ApplyRadiusDamage(const BuildVector3 &position,
         const double scale = std::max(0.0, 1.0 - distance / radius);
         const std::int32_t scaledDamage = std::max(1, static_cast<std::int32_t>(
             std::lround(static_cast<double>(damage) * scale)));
-        ApplyDamage(actor.spriteIndex, scaledDamage);
+        ApplyDamage(actor.spriteIndex, scaledDamage, byPlayerWeapon);
     }
 }
 
