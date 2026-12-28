@@ -1782,6 +1782,11 @@ static void TestScriptRuntime()
     userActorSprite.position.y += 256.0;
     world.sprites.push_back(userActorSprite);
     const std::size_t userActorIndex = world.sprites.size() - 1;
+    BuildSprite rejectedUserActorSprite = conActor;
+    rejectedUserActorSprite.texture = 32001;
+    rejectedUserActorSprite.position.y += 512.0;
+    world.sprites.push_back(rejectedUserActorSprite);
+    const std::size_t rejectedUserActorIndex = world.sprites.size() - 1;
     Duke3DActorSystem actors;
     Require(actors.Initialize(imports), "actor system initializes for CON test");
 
@@ -2142,6 +2147,13 @@ static void TestScriptRuntime()
             "useractor tile invokes its declared state program");
     Require(player.GetState().GetHealth() == std::min(100, userActorHealth + 1),
             "useractor scripts execute their supported state commands");
+    Duke3DConRuntime invalidUserActorCon;
+    Require(!invalidUserActorCon.LoadFromText(imports, player, interactions, actors,
+                                              "useractor enemy 32001 20\\n"
+                                              "    addhealth 1\\n", &error),
+            "malformed useractor declarations reject the CON file");
+    Require(!actors.IsActor(rejectedUserActorIndex),
+            "a rejected CON file cannot leave a partially registered useractor tile");
 
     const std::string killActorSource =
         "gamevar after_killit 0 0\\n"
