@@ -667,11 +667,27 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             if (!argumentCount)
             {
                 ++unsupportedCommandCount_;
+                Instruction conditional;
+                conditional.operation = Operation::Conditional;
+                conditional.conditionSupported = false;
+                ++cursor;
                 while (cursor < tokens.size() &&
-                       tokens[cursor].line == commandToken.line &&
-                       tokens[cursor].value != "{" && tokens[cursor].value != "}")
+                       tokens[cursor].value != "{" &&
+                       tokens[cursor].value != "}" &&
+                       Lowercase(tokens[cursor].value) != "else" &&
+                       !isKeyword(Lowercase(tokens[cursor].value)))
                     ++cursor;
-                return true;
+                if (!parseBranch(cursor, conditional.body, depth + 1))
+                    return false;
+                if (cursor < tokens.size() &&
+                    Lowercase(tokens[cursor].value) == "else")
+                {
+                    ++cursor;
+                    if (!parseBranch(cursor, conditional.alternative, depth + 1))
+                        return false;
+                }
+                return appendInstruction(commandToken, destination,
+                                         std::move(conditional));
             }
 
             ++cursor;
