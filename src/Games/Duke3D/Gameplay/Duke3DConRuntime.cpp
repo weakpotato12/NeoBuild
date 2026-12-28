@@ -947,9 +947,6 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return fail(commandToken, "actor block is malformed");
             if (cursor != bodyEnd + 1)
                 return fail(commandToken, "actor block parser lost its boundary");
-            if (body.size() > MaximumInstructions - instructionCount)
-                return fail(commandToken, "instruction limit exceeded");
-            instructionCount += body.size();
             actorScripts_[tile] = std::move(body);
             if (strength > 0) actorStrengths_[tile] = strength;
         } else if (command == "useractor")
