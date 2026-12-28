@@ -102,7 +102,7 @@ private:
         MoveEquals,
         ActionCountGreater,
         CountGreater,
-        StrengthGreater,
+        StrengthLessOrEqual,
         PlayerHealthLess,
         RandomThreshold,
         IsDead,
