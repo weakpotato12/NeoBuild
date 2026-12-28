@@ -78,7 +78,7 @@ SampleBuildGame is a loader/SDK regression module only. It is not a game port.
 
 ## Work order
 
-1. **Shareware DMO playback:** the engine reader is done (see `ENGINE_PARITY.md`). Connect decoded legacy input to the title attract path, confirm the tic rate and action bits, and compare simulation playback of all three stock demos. Keep parsing distinct from deterministic game-simulation compatibility.
+1. **Shareware DMO playback:** legacy input is connected to title-attract playback and applied through the player movement/action systems at 30 Hz (see `ENGINE_PARITY.md`). Compare timing, action-bit meanings and simulation playback against original behavior for all three stock demos; generated-fixture tests do not establish deterministic compatibility.
 2. **Original CON support:** build a real lexer/parser/runtime for the selected edition's CON language. Do not expand DUKE3D.SCRIPT and call it CON compatibility.
 3. **Gameplay coverage:** expand player edge cases, actors/bosses, weapon timing/damage, inventory, map interactions and progression against reproducible original-game traces.
 4. **Presentation and audio:** complete HUD/menu/intro coverage, sound-event auditing and matched visual/audio comparisons. Keep shared renderer fidelity tracked in ENGINE_PARITY.md.
