@@ -909,25 +909,48 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             std::int32_t strength = 0;
             if (!parseValue(tokens[cursor + 1], tile) || tile < 0 || tile > INT16_MAX)
                 return fail(commandToken, "actor tile is invalid");
+
             const std::size_t headerLine = commandToken.line;
             cursor += 2;
-            if (cursor < tokens.size() && tokens[cursor].line == headerLine &&
-                parseValue(tokens[cursor], strength))
-                ++cursor;
-            while (cursor < tokens.size() && Lowercase(tokens[cursor].value) != "enda")
+            bool headerStrengthRead = false;
+            while (cursor < tokens.size() && tokens[cursor].line == headerLine &&
+                   !isKeyword(Lowercase(tokens[cursor].value)))
             {
-                if (Lowercase(tokens[cursor].value) == "strength" &&
-                    cursor + 1 < tokens.size())
+                std::int32_t headerValue = 0;
+                if (!headerStrengthRead && parseValue(tokens[cursor], headerValue))
                 {
-                    std::int32_t parsedStrength = 0;
-                    if (parseValue(tokens[cursor + 1], parsedStrength))
-                        strength = parsedStrength;
+                    strength = headerValue;
+                    headerStrengthRead = true;
                 }
                 ++cursor;
             }
-            if (cursor >= tokens.size())
+
+            const std::size_t bodyStart = cursor;
+            std::size_t bodyEnd = bodyStart;
+            while (bodyEnd < tokens.size() &&
+                   Lowercase(tokens[bodyEnd].value) != "enda")
+            {
+                if (Lowercase(tokens[bodyEnd].value) == "strength" &&
+                    bodyEnd + 1 < tokens.size())
+                {
+                    std::int32_t parsedStrength = 0;
+                    if (parseValue(tokens[bodyEnd + 1], parsedStrength))
+                        strength = parsedStrength;
+                }
+                ++bodyEnd;
+            }
+            if (bodyEnd >= tokens.size())
                 return fail(commandToken, "actor block is missing enda");
-            ++cursor;
+
+            std::vector<Instruction> body;
+            if (!parseBody(cursor, body, "enda", 0))
+                return fail(commandToken, "actor block is malformed");
+            if (cursor != bodyEnd + 1)
+                return fail(commandToken, "actor block parser lost its boundary");
+            if (body.size() > MaximumInstructions - instructionCount)
+                return fail(commandToken, "instruction limit exceeded");
+            instructionCount += body.size();
+            actorScripts_[tile] = std::move(body);
             if (strength > 0) actorStrengths_[tile] = strength;
         } else if (command == "useractor")
         {
