@@ -74,7 +74,10 @@ Actor-body native conditions currently include:
   commands below. This timing is an approximation, not the original actor tic
   and action-counter implementation.
 - `ifactor TILE`: compares the current actor sprite's tile number.
-- `ifstrength` / `ifdead`: inspect the live actor-system health.
+- `ifstrength VALUE`: true when live actor health is less than or equal to
+  `VALUE`. `ifdead` checks the engine actor's zero-health/dead state; the
+  original bytecode tests a negative sprite extra, which this actor model does
+  not represent directly.
 - `ifphealthl`: compares the current player health with its operand.
 - `ifrnd`: uses a deterministic per-actor pseudo-random generator with a
   bounded 0–255 threshold. It is not the original shared `TRAND` stream or
