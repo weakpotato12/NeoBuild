@@ -429,7 +429,8 @@ bool Duke3DActorSystem::CanSpawnConSprite(std::size_t parentSpriteIndex,
     if (!imports_ || !imports_->world || !imports_->sprites ||
         tile < 0 || tile > INT16_MAX ||
         parentSpriteIndex > static_cast<std::size_t>(INT16_MAX) ||
-        !FindActor(parentSpriteIndex))
+        !FindActor(parentSpriteIndex) ||
+        !FindActor(parentSpriteIndex)->alive)
         return false;
 
     const BuildSprite *parent = imports_->sprites->Get(parentSpriteIndex);
@@ -516,9 +517,11 @@ bool Duke3DActorSystem::ShootFromCon(std::size_t spriteIndex,
         return false;
 
     const Actor *actor = FindActor(spriteIndex);
+    if (!actor) return false;
+
     const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
     const Duke3DActorDefinition *registered = FindDefinition(actor->baseTile);
-    if (!actor || !sprite || !registered)
+    if (!sprite || !registered)
         return false;
 
     Duke3DActorDefinition shotDefinition = *registered;

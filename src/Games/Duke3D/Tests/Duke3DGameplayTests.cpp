@@ -1798,7 +1798,7 @@ static void TestScriptRuntime()
     const std::size_t rejectedUserActorIndex = world.sprites.size() - 1;
     BuildSprite rangedConActor = conActor;
     rangedConActor.texture = 1820;
-    rangedConActor.position.x += 512.0;
+    rangedConActor.position.x += 16384.0;
     world.sprites.push_back(rangedConActor);
     const std::size_t rangedConActorIndex = world.sprites.size() - 1;
     Duke3DActorSystem actors;
