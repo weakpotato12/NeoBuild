@@ -2134,6 +2134,21 @@ static void TestScriptRuntime()
     Require(player.GetState().GetHealth() == std::min(100, userActorHealth + 1),
             "useractor scripts execute their supported state commands");
 
+    const std::string killActorSource =
+        "gamevar after_killit 0 0\\n"
+        "actor 1680 42\\n"
+        "    killit\\n"
+        "    addvar after_killit 1\\n"
+        "enda\\n";
+    Duke3DConRuntime killActorCon;
+    Require(killActorCon.LoadFromText(imports, player, interactions, actors,
+                                     killActorSource, &error),
+            "killit actor program parses");
+    Require(killActorCon.RunActor(conActorIndex, 1680, 100.0),
+            "killit actor program executes");
+    Require(actors.GetHealth(conActorIndex) == 0 &&
+                killActorCon.GetVariables().at("after_killit") == 0,
+            "killit removes the actor and terminates the remaining actor body");
 
     std::int32_t negativeValue = 0;
     std::int32_t hexValue = 0;
