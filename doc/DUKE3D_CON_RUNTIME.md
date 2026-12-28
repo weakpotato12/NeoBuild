@@ -100,9 +100,11 @@ Actor-body native commands currently include:
   Since the original action, AI and move systems are not connected, a script
   containing these commands does not take ownership of the actor update; the
   built-in simplified AI still runs as fallback.
-- `addphealth VALUE` adjusts player health directly, bypassing armor. Positive
-  values heal and negative values damage. The current cap is 100; god-mode
-  suppression and Atomic Health's higher cap are not modelled.
+- `addphealth VALUE` adjusts player health directly, bypassing armor. It
+  honors the player's god-mode flag, and permits a 200-health cap only when
+  the executing actor tile matches the loaded `ATOMICHEALTH` definition.
+  Positive non-Atomic healing is ignored while the player is already above
+  normal health; negative deltas can still reduce overcharged health.
 
 Conditions and branches support a following single statement or a
 brace-delimited block, nested conditions, nearest-`else` binding, and
