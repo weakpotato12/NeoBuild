@@ -5,6 +5,8 @@
 #include "Duke3DPlayerController.h"
 #include "Duke3DWorldInteraction.h"
 
+#include <Core/BuildWorld.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
