@@ -13,6 +13,24 @@ class Duke3DActorSystem;
 class Duke3DPlayerController;
 class Duke3DWorldInteraction;
 
+struct Duke3DActorMotion
+{
+    std::int32_t horizontalSpeed = 0;
+    std::int32_t verticalSpeed = 0;
+    std::int32_t moveCounter = 0;
+    bool accelerateHorizontal = false;
+    bool accelerateVertical = false;
+    bool facePlayer = false;
+    bool facePlayerSlow = false;
+    bool facePlayerSmart = false;
+    bool jumpToPlayer = false;
+    bool spin = false;
+    bool seekPlayer = false;
+    bool fleeEnemy = false;
+    bool randomAngle = false;
+    bool supported = true;
+};
+
 class Duke3DConRuntime final
 {
 public:
@@ -38,6 +56,10 @@ public:
                   bool *ownsActorUpdate = nullptr);
     bool GetActorActionTile(std::size_t spriteIndex, std::int32_t baseTile,
                             std::int32_t *tile) const noexcept;
+    bool GetActorMotion(std::size_t spriteIndex,
+                        Duke3DActorMotion *motion) const noexcept;
+    bool ConsumeActorRandomAngle(std::size_t spriteIndex,
+                                 std::int32_t *angle) noexcept;
     std::int32_t GetActorVariable(std::size_t spriteIndex,
                                   const std::string &name) const;
     void ForgetActorState(std::size_t spriteIndex) noexcept;
@@ -125,9 +147,12 @@ private:
         std::string action;
         std::string ai;
         std::string move;
+        Duke3DActorMotion motion;
         std::int32_t count = 0;
         std::int32_t actionCount = 0;
+        std::int32_t moveCount = 0;
         std::uint32_t randomSeed = 1;
+        bool randomAnglePending = false;
         bool terminated = false;
     };
 
@@ -160,6 +185,7 @@ private:
         std::int32_t value = 0;
         std::int32_t value2 = 0;
         std::int32_t compareValue = 0;
+        Duke3DActorMotion motion;
         bool compareVariable = false;
         bool conditionSupported = false;
         std::vector<Instruction> body;
@@ -173,6 +199,19 @@ private:
         std::int32_t viewType = 0;
         std::int32_t frameIncrement = 1;
         std::int32_t delay = 0;
+    };
+
+    struct MoveDefinition
+    {
+        std::int32_t horizontalSpeed = 0;
+        std::int32_t verticalSpeed = 0;
+    };
+
+    struct AIDefinition
+    {
+        std::string action;
+        std::string move;
+        Duke3DActorMotion motion;
     };
 
     struct Handler
@@ -197,6 +236,8 @@ private:
     std::map<std::string, std::int32_t> constants_;
     std::map<std::string, std::vector<Instruction>> states_;
     std::map<std::string, ActionDefinition> actions_;
+    std::map<std::string, MoveDefinition> moves_;
+    std::map<std::string, AIDefinition> aiDefinitions_;
     std::map<std::int32_t, std::vector<Instruction>> actorScripts_;
     std::map<std::size_t, ActorLocalState> actorStates_;
     std::map<std::string, std::int32_t> actorVariableDefaults_;

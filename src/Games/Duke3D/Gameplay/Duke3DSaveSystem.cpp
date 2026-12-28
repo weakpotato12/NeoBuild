@@ -23,7 +23,7 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 10;
+constexpr std::uint32_t SaveVersion = 11;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
 constexpr std::uint32_t MaximumVariableCount = 64;
 constexpr std::uint32_t MaximumActorCount = 4096;
@@ -413,6 +413,8 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
         writer.U32(static_cast<std::uint32_t>(actor.spriteIndex));
         writer.I32(actor.baseTile);
         writer.I32(actor.health);
+        writer.Double(actor.horizontalVelocity);
+        writer.Double(actor.verticalVelocity);
         writer.Double(actor.attackCooldown);
         writer.Double(actor.stateTimer);
         writer.Double(actor.effectRemaining);
@@ -640,6 +642,9 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         if (!reader.U32(spriteIndex) ||
             (version >= 10 && !reader.I32(actor.baseTile)) ||
             !reader.I32(actor.health) ||
+            (version >= 11 &&
+                (!reader.Double(actor.horizontalVelocity) ||
+                 !reader.Double(actor.verticalVelocity))) ||
             !reader.Double(actor.attackCooldown) || !reader.Double(actor.stateTimer) ||
             !reader.Double(actor.effectRemaining) || !reader.U8(state) ||
             !reader.U8(effect) || !reader.U8(alive) || alive > 1 ||
@@ -659,7 +664,16 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
             return Fail(error, "actor data is invalid");
         if (version < 10)
             actor.baseTile = currentActors[actorOrdinal].baseTile;
-        if (actor.baseTile < 0 || actor.baseTile > INT16_MAX)
+        if (version < 11)
+        {
+            actor.horizontalVelocity = 0.0;
+            actor.verticalVelocity = 0.0;
+        }
+        if (!std::isfinite(actor.horizontalVelocity) ||
+            !std::isfinite(actor.verticalVelocity) ||
+            std::abs(actor.horizontalVelocity) > 1000000.0 ||
+            std::abs(actor.verticalVelocity) > 1000000.0 ||
+            actor.baseTile < 0 || actor.baseTile > INT16_MAX)
             return Fail(error, "actor base tile is invalid");
         actor.spriteIndex = spriteIndex;
         actor.state = static_cast<Duke3DActorState>(state);

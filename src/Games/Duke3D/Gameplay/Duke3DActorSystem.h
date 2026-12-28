@@ -50,6 +50,8 @@ struct Duke3DActorSaveState
     std::size_t spriteIndex = 0;
     std::int32_t baseTile = -1;
     std::int32_t health = 0;
+    double horizontalVelocity = 0.0;
+    double verticalVelocity = 0.0;
     double attackCooldown = 0.0;
     double stateTimer = 0.0;
     double effectRemaining = 0.0;
@@ -124,6 +126,8 @@ private:
         std::int32_t baseTile = -1;
         std::int32_t health = 0;
         std::int32_t maximumHealth = 0;
+        double horizontalVelocity = 0.0;
+        double verticalVelocity = 0.0;
         double attackCooldown = 0.0;
         double stateTimer = 0.0;
         double effectRemaining = 0.0;
@@ -159,6 +163,8 @@ private:
     const Actor *FindActor(std::size_t spriteIndex) const noexcept;
     void UpdateActor(Actor &actor, double deltaSeconds,
                     Duke3DPlayerController &player);
+    void UpdateConMovement(Actor &actor, BuildSprite &sprite,
+                           double deltaSeconds);
     void LaunchProjectile(const Actor &actor, const BuildSprite &sprite,
                           const Duke3DActorDefinition &definition,
                           const BuildCamera &camera);
