@@ -23,7 +23,7 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 9;
+constexpr std::uint32_t SaveVersion = 10;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
 constexpr std::uint32_t MaximumVariableCount = 64;
 constexpr std::uint32_t MaximumActorCount = 4096;
@@ -411,6 +411,7 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     for (const Duke3DActorSaveState &actor : actorState)
     {
         writer.U32(static_cast<std::uint32_t>(actor.spriteIndex));
+        writer.I32(actor.baseTile);
         writer.I32(actor.health);
         writer.Double(actor.attackCooldown);
         writer.Double(actor.stateTimer);
@@ -627,14 +628,18 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     if (!reader.U32(actorCount) || actorCount > MaximumActorCount ||
         actorCount != actors.CaptureSaveState().size())
         return Fail(error, "save file actor list does not match the current map");
+    const auto currentActors = actors.CaptureSaveState();
     std::vector<Duke3DActorSaveState> actorState(actorCount);
-    for (Duke3DActorSaveState &actor : actorState)
+    for (std::size_t actorOrdinal = 0; actorOrdinal < actorState.size(); ++actorOrdinal)
     {
+        Duke3DActorSaveState &actor = actorState[actorOrdinal];
         std::uint32_t spriteIndex = 0;
         std::uint8_t state = 0;
         std::uint8_t effect = 0;
         std::uint8_t alive = 0;
-        if (!reader.U32(spriteIndex) || !reader.I32(actor.health) ||
+        if (!reader.U32(spriteIndex) ||
+            (version >= 10 && !reader.I32(actor.baseTile)) ||
+            !reader.I32(actor.health) ||
             !reader.Double(actor.attackCooldown) || !reader.Double(actor.stateTimer) ||
             !reader.Double(actor.effectRemaining) || !reader.U8(state) ||
             !reader.U8(effect) || !reader.U8(alive) || alive > 1 ||
@@ -652,15 +657,19 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
             (effect != static_cast<std::uint8_t>(Duke3DActorEffect::None) &&
                 actor.effectRemaining <= 0.0))
             return Fail(error, "actor data is invalid");
+        if (version < 10)
+            actor.baseTile = currentActors[actorOrdinal].baseTile;
+        if (actor.baseTile < 0 || actor.baseTile > INT16_MAX)
+            return Fail(error, "actor base tile is invalid");
         actor.spriteIndex = spriteIndex;
         actor.state = static_cast<Duke3DActorState>(state);
         actor.effect = static_cast<Duke3DActorEffect>(effect);
         actor.alive = alive != 0;
     }
-    const auto currentActors = actors.CaptureSaveState();
     for (std::size_t index = 0; index < actorState.size(); ++index)
-        if (actorState[index].spriteIndex != currentActors[index].spriteIndex)
-            return Fail(error, "save file actor order does not match this map");
+        if (actorState[index].spriteIndex != currentActors[index].spriteIndex ||
+            actorState[index].baseTile != currentActors[index].baseTile)
+            return Fail(error, "save file actor order or source tiles do not match this map");
 
     std::uint32_t motionCount = 0;
     if (!reader.U32(motionCount) || motionCount > MaximumMotionCount || motionCount > sectorCount)

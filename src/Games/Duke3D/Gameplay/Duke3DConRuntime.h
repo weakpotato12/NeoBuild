@@ -36,6 +36,8 @@ public:
                   double playerDistance, bool canSeePlayer = false,
                   bool hitByWeapon = false, std::int32_t actorHealth = 0,
                   bool *ownsActorUpdate = nullptr);
+    bool GetActorActionTile(std::size_t spriteIndex, std::int32_t baseTile,
+                            std::int32_t *tile) const noexcept;
     std::int32_t GetActorVariable(std::size_t spriteIndex,
                                   const std::string &name) const;
     void ForgetActorState(std::size_t spriteIndex) noexcept;
@@ -164,6 +166,15 @@ private:
         std::vector<Instruction> alternative;
     };
 
+    struct ActionDefinition
+    {
+        std::int32_t startFrame = 0;
+        std::int32_t frameCount = 1;
+        std::int32_t viewType = 0;
+        std::int32_t frameIncrement = 1;
+        std::int32_t delay = 0;
+    };
+
     struct Handler
     {
         Event event = Event::MapStart;
@@ -185,6 +196,7 @@ private:
     std::map<std::string, std::int32_t> variables_;
     std::map<std::string, std::int32_t> constants_;
     std::map<std::string, std::vector<Instruction>> states_;
+    std::map<std::string, ActionDefinition> actions_;
     std::map<std::int32_t, std::vector<Instruction>> actorScripts_;
     std::map<std::size_t, ActorLocalState> actorStates_;
     std::map<std::string, std::int32_t> actorVariableDefaults_;

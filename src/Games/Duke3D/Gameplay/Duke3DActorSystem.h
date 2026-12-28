@@ -48,6 +48,7 @@ enum class Duke3DActorEffect : std::uint8_t
 struct Duke3DActorSaveState
 {
     std::size_t spriteIndex = 0;
+    std::int32_t baseTile = -1;
     std::int32_t health = 0;
     double attackCooldown = 0.0;
     double stateTimer = 0.0;
@@ -120,6 +121,7 @@ private:
     struct Actor
     {
         std::size_t spriteIndex = 0;
+        std::int32_t baseTile = -1;
         std::int32_t health = 0;
         std::int32_t maximumHealth = 0;
         double attackCooldown = 0.0;
