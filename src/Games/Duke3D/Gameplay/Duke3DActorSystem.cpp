@@ -604,6 +604,58 @@ bool Duke3DActorSystem::CanMutateActorSprite(std::size_t spriteIndex) const noex
     return sprite && sprite->texture >= 0 && sprite->sector >= 0;
 }
 
+bool Duke3DActorSystem::CanFallFromCon(std::size_t spriteIndex) const noexcept
+{
+    const Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive || !imports_ || !imports_->world ||
+        !imports_->sprites || !imports_->geometry)
+        return false;
+
+    const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    return sprite && sprite->sector >= 0 &&
+        static_cast<std::size_t>(sprite->sector) < imports_->world->sectors.size();
+}
+
+bool Duke3DActorSystem::ApplyConFall(std::size_t spriteIndex,
+                                     std::int32_t gravity) noexcept
+{
+    if (!CanFallFromCon(spriteIndex) || gravity < 0 || gravity > 1000000)
+        return false;
+
+    Actor *actor = FindActor(spriteIndex);
+    BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    if (!actor || !sprite)
+        return false;
+
+    const BuildSector &sector =
+        imports_->world->sectors[static_cast<std::size_t>(sprite->sector)];
+    const bool floorSpace = (sector.floorFlags & 1u) != 0 &&
+        sector.ceilingPalette == 0 &&
+        (sector.floorTexture == 80 || sector.floorTexture == 84);
+    const bool ceilingSpace = (sector.ceilingFlags & 1u) != 0 &&
+        sector.ceilingPalette == 0 &&
+        (sector.ceilingTexture == 80 || sector.ceilingTexture == 84);
+
+    std::int32_t gravityStep = gravity;
+    if (floorSpace)
+        gravityStep = 0;
+    else if (ceilingSpace || sector.lotag == 2)
+        gravityStep /= 6;
+
+    if (sector.lotag == 2 && actor->verticalVelocity > 3122.0)
+        actor->verticalVelocity = 3144.0;
+    if (actor->verticalVelocity < 6144.0)
+        actor->verticalVelocity = std::min(
+            6144.0, actor->verticalVelocity + static_cast<double>(gravityStep));
+    else
+        actor->verticalVelocity = 6144.0;
+
+    actor->conFallActiveThisTick = true;
+    sprite->xOffset = 0;
+    sprite->yOffset = 0;
+    return true;
+}
+
 bool Duke3DActorSystem::CanAdjustActorHeight(const BuildSprite &sprite) const noexcept
 {
     if (!imports_ || !imports_->world || sprite.texture < 0 ||
@@ -1050,7 +1102,7 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
         if (motion.accelerateVertical)
             actor.verticalVelocity +=
                 (targetVertical - actor.verticalVelocity) * (subTicScale / 2.0);
-        if (actor.verticalVelocity < 648.0)
+        if (!actor.conFallActiveThisTick && actor.verticalVelocity < 648.0)
             actor.verticalVelocity +=
                 (targetVertical - actor.verticalVelocity) * (subTicScale / 5.0);
     }
@@ -1121,7 +1173,9 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
         sprite.sector = static_cast<std::int16_t>(moved.sector);
     }
 
-    if (std::abs(actor.verticalVelocity) > 0.001)
+    if (actor.conFallActiveThisTick)
+        IntegrateConFall(actor, sprite, deltaSeconds);
+    else if (std::abs(actor.verticalVelocity) > 0.001)
     {
         sprite.position.z += actor.verticalVelocity * ticScale;
         const Duke3DActorDefinition *definition = FindDefinition(actor.baseTile);
@@ -1144,6 +1198,54 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
     }
 }
 
+void Duke3DActorSystem::IntegrateConFall(Actor &actor, BuildSprite &sprite,
+                                         double deltaSeconds)
+{
+    if (!imports_ || !imports_->world || !imports_->geometry)
+    {
+        actor.conFallActiveThisTick = false;
+        return;
+    }
+
+    const double ticScale = std::clamp(deltaSeconds * 30.0, 0.0, 4.0);
+    if (ticScale <= 0.0)
+    {
+        actor.conFallActiveThisTick = false;
+        return;
+    }
+
+    constexpr double ActorHeight = 66.0 * 256.0;
+    const Duke3DActorDefinition *definition = FindDefinition(actor.baseTile);
+    const double radius = definition ? definition->collisionRadius : 64.0;
+    sprite.position.z += actor.verticalVelocity * ticScale;
+
+    const BuildVerticalRange range = imports_->geometry->GetZRange(
+        sprite.position, sprite.sector, radius, ActorClipMask);
+    const double ceilingLimit = range.ceilingZ + ActorHeight;
+    const double floorLimit = range.floorZ - 256.0;
+    if (sprite.position.z < ceilingLimit)
+    {
+        sprite.position.z = ceilingLimit;
+        if (actor.verticalVelocity < 0.0)
+            actor.verticalVelocity = 0.0;
+    } else if (sprite.position.z >= floorLimit)
+    {
+        sprite.position.z = floorLimit;
+        const BuildSector &sector =
+            imports_->world->sectors[static_cast<std::size_t>(sprite.sector)];
+        if (sector.lotag == 1)
+        {
+            const bool floatsAtWaterSurface = actor.baseTile == 1820 ||
+                actor.baseTile == 1821 || actor.baseTile == 1880 ||
+                actor.baseTile == 1920 || actor.baseTile == 1921;
+            if (!floatsAtWaterSurface)
+                sprite.position.z += 24.0 * 256.0;
+        } else if (actor.verticalVelocity > 0.0)
+            actor.verticalVelocity = 0.0;
+    }
+    actor.conFallActiveThisTick = false;
+}
+
 void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
                                     Duke3DPlayerController &player)
 {
@@ -1156,6 +1258,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     const Duke3DActorDefinition *definition = FindDefinition(actor.baseTile);
     if (!definition) return;
 
+    actor.conFallActiveThisTick = false;
     actor.attackCooldown = std::max(0.0, actor.attackCooldown - deltaSeconds);
     actor.stateTimer = std::max(0.0, actor.stateTimer - deltaSeconds);
     actor.effectRemaining = std::max(0.0, actor.effectRemaining - deltaSeconds);
@@ -1195,6 +1298,8 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     {
         if (actor.effect != Duke3DActorEffect::Frozen)
             UpdateConMovement(actor, *sprite, deltaSeconds, player);
+        else if (actor.conFallActiveThisTick)
+            IntegrateConFall(actor, *sprite, deltaSeconds);
         return;
     }
 
