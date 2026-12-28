@@ -540,7 +540,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             {
                 if (!actors_ || !actors_->CanMutateActorSprite(spriteIndex) ||
                     instruction.value < std::numeric_limits<std::int16_t>::min() ||
-                    instruction.value > std::numeric_limits<std::int16_t>::max())
+                    instruction.value > std::numeric_limits<std::uint16_t>::max())
                     return false;
             }
             if (instruction.operation == Operation::SetActorPalette)
@@ -1271,7 +1271,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                  (instruction.value < 0 || instruction.value > 255)) ||
                 (operation != "spritepal" &&
                  (instruction.value < std::numeric_limits<std::int16_t>::min() ||
-                  instruction.value > std::numeric_limits<std::int16_t>::max())))
+                  instruction.value > std::numeric_limits<std::uint16_t>::max())))
                 return fail(commandToken, "out-of-range " + operation + " value");
             instruction.operation = operation == "cstat" ? Operation::SetActorCstat
                 : operation == "cstator" ? Operation::AddActorCstat

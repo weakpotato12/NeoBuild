@@ -2028,7 +2028,7 @@ static void TestScriptRuntime()
         "        sizeat 48 48\\n"
         "        sizeto 49 47\\n"
         "        cstat 257\\n"
-        "        cstator 4\\n"
+        "        cstator 32768\\n"
         "        spritepal 21\\n"
         "        setvar visual_commands_run 1\\n"
         "    }\\n"
@@ -2041,8 +2041,9 @@ static void TestScriptRuntime()
             "sizeat, sizeto, cstat, cstator and spritepal execute natively");
     Require(world.sprites[conActorIndex].xRepeat == 49 &&
                 world.sprites[conActorIndex].yRepeat == 47 &&
-                world.sprites[conActorIndex].flags == 261 &&
-                world.sprites[conActorIndex].palette == 21,
+                world.sprites[conActorIndex].flags == 33025 &&
+                world.sprites[conActorIndex].palette == 21 &&
+                world.sprites[conActorIndex].texture == 1680,
             "visual commands update sprite repeats, flags and palette without changing tile identity");
     world.sprites[conActorIndex].xRepeat = visualActorBefore.xRepeat;
     world.sprites[conActorIndex].yRepeat = visualActorBefore.yRepeat;
@@ -2053,10 +2054,18 @@ static void TestScriptRuntime()
         "actor 1680 42\\n"
         "    sizeat 300 48\\n"
         "enda\\n";
+    const std::string invalidCstatSource =
+        "actor 1680 42\\n"
+        "    cstat 65536\\n"
+        "enda\\n";
     Duke3DConRuntime invalidVisualRuntime;
     Require(!invalidVisualRuntime.LoadFromText(imports, player, interactions,
                                                 actors, invalidVisualSource, &error),
             "visual commands reject repeat values outside the sprite byte range");
+    Duke3DConRuntime invalidCstatRuntime;
+    Require(!invalidCstatRuntime.LoadFromText(imports, player, interactions,
+                                                actors, invalidCstatSource, &error),
+            "cstat rejects values that do not fit its 16-bit bitfield");
 
     const std::string actorSoundCommandSource =
         "gamevar sound_commands_run 0 2\\n"

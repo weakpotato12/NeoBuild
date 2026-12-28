@@ -669,7 +669,7 @@ bool Duke3DActorSystem::SetActorCstat(std::size_t spriteIndex,
 {
     if (!CanMutateActorSprite(spriteIndex) ||
         flags < std::numeric_limits<std::int16_t>::min() ||
-        flags > std::numeric_limits<std::int16_t>::max())
+        flags > std::numeric_limits<std::uint16_t>::max())
         return false;
 
     BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
@@ -683,7 +683,7 @@ bool Duke3DActorSystem::AddActorCstat(std::size_t spriteIndex,
 {
     if (!CanMutateActorSprite(spriteIndex) ||
         flags < std::numeric_limits<std::int16_t>::min() ||
-        flags > std::numeric_limits<std::int16_t>::max())
+        flags > std::numeric_limits<std::uint16_t>::max())
         return false;
 
     BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
