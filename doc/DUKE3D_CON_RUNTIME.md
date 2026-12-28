@@ -101,8 +101,10 @@ Actor-body native commands currently include:
   containing these commands does not take ownership of the actor update; the
   built-in simplified AI still runs as fallback.
 - `addammo WEAPON AMOUNT` adds ammunition to the weapon's mapped ammo pool;
-  `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition.
-  Weapon indices follow the Duke weapon enum; kick (0) has no ammo pool.
+  `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition,
+  selecting it when the current weapon is kick. Weapon indices follow the Duke
+  weapon enum; kick (0) has no ammo pool. Ammo is clamped to the player model's
+  current generic 999-unit pool limit, not the original per-weapon maxima.
 - `addinventory TYPE AMOUNT` sets amounts for steroids (0), scuba (2),
   jetpack (4), night vision (7), first aid (9) and protective boots (10);
   armor (1) is additive, and palette-specific keycards use type 6. Holoduke (3) and unrepresented inventory types
