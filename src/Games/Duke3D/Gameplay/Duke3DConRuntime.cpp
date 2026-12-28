@@ -648,9 +648,20 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 const std::vector<Token> &elseTokens = lines[lineIndex];
                 if (elseTokens.size() > 1)
                 {
-                    if (!parseStatement(elseTokens, 1, lineIndex,
-                                        conditional.alternative, depth + 1))
+                    if (elseTokens[1].value == "{")
+                    {
+                        if (elseTokens.size() != 2)
+                            return fail(elseTokens.front(), "unexpected tokens after else brace");
+                        ++lineIndex;
+                        if (depth + 1 >= MaximumNesting)
+                            return fail(elseTokens.front(), "conditional nesting limit exceeded");
+                        if (!parseBody(lineIndex, conditional.alternative, "}", depth + 1))
+                            return false;
+                    } else if (!parseStatement(elseTokens, 1, lineIndex,
+                                               conditional.alternative, depth + 1))
+                    {
                         return false;
+                    }
                 } else
                 {
                     ++lineIndex;
@@ -699,6 +710,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             instruction.name = Lowercase(tokens[commandIndex + 1].value);
         } else if (IsRecognizedConControl(operation))
         {
+            ++lineIndex;
             return true;
         } else
         {
@@ -892,8 +904,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
 
         if (instruction.operation == Operation::Conditional)
         {
+            if (!instruction.conditionSupported)
+                continue;
+
             bool condition = false;
-            if (instruction.conditionSupported)
             {
                 const auto variable = variables_.find(instruction.conditionName);
                 const std::int32_t value =
