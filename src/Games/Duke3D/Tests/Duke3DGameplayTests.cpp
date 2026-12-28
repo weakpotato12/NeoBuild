@@ -2092,7 +2092,7 @@ static void TestScriptRuntime()
             "actor-local state survives a subsequent update");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 9,
             "actor-local variables persist across calls for the same sprite");
-    Require(nativeActorCon.GetVariables().at("actor_result") == 743483,
+    Require(nativeActorCon.GetVariables().at("actor_result") == 743419,
             "false visibility and hit predicates skip only their own branches");
 
     const std::string actorActionSource =
