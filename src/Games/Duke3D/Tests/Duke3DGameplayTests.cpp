@@ -2021,6 +2021,20 @@ static void TestScriptRuntime()
     Require(player.GetState().GetHealth() == healthBeforeUnsupportedActor,
             "supported commands are not partially executed before an unknown actor command");
 
+    std::string oversizedActorSource = "actor 1680 42\\n";
+    for (std::size_t index = 0; index < 2049; ++index)
+        oversizedActorSource += "    addphealth -1\\n";
+    oversizedActorSource += "enda\\n";
+    Duke3DConRuntime oversizedActorCon;
+    Require(oversizedActorCon.LoadFromText(imports, player, interactions, actors,
+                                           oversizedActorSource, &error),
+            "oversized actor scripts parse within the compile-time instruction bound");
+    const std::int32_t healthBeforeOversizedActor = player.GetState().GetHealth();
+    Require(!oversizedActorCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor scripts above the per-update execution budget are rejected at preflight");
+    Require(player.GetState().GetHealth() == healthBeforeOversizedActor,
+            "execution-budget rejection occurs before actor script side effects");
+
     std::string largeState = "gamevar large_count 0 0\nstate large_body\n";
     for (std::size_t index = 0; index < 4097; ++index)
         largeState += "    addvar large_count 1\n";
