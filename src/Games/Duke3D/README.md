@@ -89,7 +89,7 @@ startup warning; a parsed file is not proof that its gameplay has been
 reproduced.
 
 The parser caps expanded input at 4 MiB, includes at 32 files and depth 8,
-tokens at 131,072, gamevars at 256, and compiled instructions at 4,096.
+tokens at 131,072, gamevars at 256, and compiled instructions at 65,536.
 Execution is limited to 2,048 instructions per handler and state nesting of
 8. `gamestartup` currently runs when a map's runtime starts, not once for an
 entire game session. There is no general expression evaluator, conditional

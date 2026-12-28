@@ -41,7 +41,7 @@ not used to parse or emulate CON.
 The loader limits expanded source to 4 MiB, include files to 32, include depth
 to 8, token count to 131,072, line count to 16,384, token length to 4,096
 bytes, definitions to 2,048 and quotes to 512, gamevars to 256, event handlers
-to 64, and compiled instructions to 4,096. Execution is bounded to 2,048
+to 64, and compiled instructions to 65,536. Execution is bounded to 2,048
 instructions per invocation and state-call nesting of 8. Include cycles,
 unsafe include paths, missing included files, unterminated strings/comments,
 malformed recognized declarations and unclosed actor/state/event blocks reject

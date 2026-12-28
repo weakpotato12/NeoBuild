@@ -16,6 +16,7 @@
 #include "../Gameplay/Duke3DHud.h"
 #include "../Gameplay/Duke3DScriptRuntime.h"
 #include "../Gameplay/Duke3DConRuntime.h"
+#include "../Gameplay/Duke3DDataFile.h"
 #include "../Gameplay/Duke3DSaveSystem.h"
 #include "../Gameplay/Duke3DSaveSlots.h"
 #include "../Gameplay/Duke3DSpawnRules.h"
@@ -1842,6 +1843,21 @@ static void TestScriptRuntime()
     Require(!con.LoadFromText(imports, player, interactions, actors,
                               "onevent EVENT_INIT\n quote \"unfinished\nenda\n", &error),
             "CON lexer rejects unterminated strings");
+    std::string largeState = "gamevar large_count 0 0\nstate large_body\n";
+    for (std::size_t index = 0; index < 4097; ++index)
+        largeState += "    addvar large_count 1\n";
+    largeState += "ends\n";
+    Require(con.LoadFromText(imports, player, interactions, actors,
+                             largeState, &error),
+            "CON runtime accepts retail-sized instruction bodies above 4096 instructions");
+
+    std::int32_t negativeValue = 0;
+    std::int32_t hexValue = 0;
+    Require(Duke3DParseInteger("-2147483648", negativeValue) &&
+                negativeValue == INT32_MIN &&
+                Duke3DParseInteger("0x7fff", hexValue) && hexValue == 32767 &&
+                !Duke3DParseInteger("0x100000000", hexValue),
+            "CON integer parsing handles signed decimal and hex bounds without exceptions");
     con.Shutdown();
     actors.Shutdown();
 
