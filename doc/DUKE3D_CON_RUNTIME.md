@@ -27,12 +27,22 @@ claim.
   pickups, respectively.
 - `action`, `ai` and `move` declaration lines are recognized and ignored.
 
-Executable instructions in startup, event and state bodies are `setvar`,
-`addvar`, `setvarvar`, `addvarvar`, the one-instruction conditions `ifvare`,
-`ifvarn`, `ifvarl`, `ifvarg`, `ifvarvare`, `ifvarvarn`, `ifvarvarl` and
-`ifvarvarg`, `state`, `addhealth`, and `quote`. Variable-to-variable
-operations and comparisons read missing variables as zero, matching the runtime's
-zero-initialized gamevar table. A quote operand can be a numeric
+Executable instructions in startup, event and state bodies include `setvar`,
+`addvar`, `setvarvar`, `addvarvar`, `state`, `addhealth`, and `quote`. The
+variable conditions `ifvare`, `ifvarn`, `ifvarl`, `ifvarg`, `ifvarvare`,
+`ifvarvarn`, `ifvarvarl` and `ifvarvarg` are evaluated by the runtime. Each
+condition owns the next statement or brace-delimited block; an optional `else`
+attaches to that condition, including nested conditions. Single-command branches
+and nested brace blocks are both supported. The comparison conditions
+`ifvare`, `ifvarn`, `ifvarl`, `ifvarg` and the `ifvarvar*` forms operate on
+the bounded gamevar table used by generated NeoBuild fixtures. They are not
+claimed as native Duke3D v1.5 predicates; likewise, `gamevar` and `onevent`
+are NeoBuild extensions in this runtime slice. Original predicates such as
+`ifai`, `ifrnd` and `ifpdistl` are recognized structurally but remain
+unsupported and neither branch executes until their game-state evaluation is
+implemented. This avoids falling through and running commands without evaluating
+the predicate. Variable-to-variable operations and comparisons read missing
+variables as zero, matching the runtime's zero-initialized gamevar table. A quote operand can be a numeric
 `definequote` ID or literal token. Missing state calls and undefined quote IDs
 are harmless no-ops/messages using the supplied token.
 
@@ -41,11 +51,12 @@ extra modifiers are recognized in the bounded loader. Modified state
 declarations still resolve by state name and nested executable `state` calls
 remain callable.
 
-Common stock CONTROL syntax such as braces, `else`, `break`, `fall`, `action`,
-`ai`, `ifaction`, `ifcount`, `ifhitweapon`, `spawn`, `shoot`, `killit`,
-`sizeto`, `addphealth`, `addweapon`, and inventory/condition commands is
-recognized and skipped by the bounded runtime. It is not executed. Negative
-actor-strength sentinels are accepted in actor blocks.
+Common stock non-predicate CONTROL instructions such as `break`, `fall`,
+`action`, `ai`, `spawn`, `shoot`, `killit`, `sizeto`, `addphealth`,
+`addweapon`, and inventory commands are recognized and skipped. Braces and
+`else` are parsed as control-flow structure, but commands inside unsupported
+predicates are not executed. Negative actor-strength sentinels are accepted in
+actor blocks.
 
 The module logs how many unsupported command lines it skipped while loading a
 CON file. Unknown gameplay instructions do not execute. `DUKE3D.SCRIPT`
@@ -58,15 +69,15 @@ The loader limits expanded source to 4 MiB, include files to 32, include depth
 to 8, token count to 131,072, line count to 16,384, token length to 4,096
 bytes, definitions to 2,048 and quotes to 512, gamevars to 256, event handlers
 to 64, and compiled instructions to 65,536. Execution is bounded to 2,048
-instructions per invocation and state-call nesting of 8. Include cycles,
+instructions per invocation and combined control-flow/state nesting of 8. Include cycles,
 unsafe include paths, missing included files, unterminated strings/comments,
-malformed recognized declarations and unclosed actor/state/event blocks reject
-the CON load.
+malformed recognized declarations, unmatched braces, and unclosed actor/state/event
+blocks reject the CON load.
 
 `gamestartup` currently runs once per map runtime because gameplay systems and
 the CON runtime are recreated at map start. It is not session-global. The
 subset does not implement the original preprocessor, general expressions,
-multi-line control-flow blocks, variable flags/scopes, actor action/AI/movement,
+expression-based predicates, variable flags/scopes, actor action/AI/movement,
 weapons, projectiles, spawning, sounds, rendering, file/native calls, or the
 full instruction/event set. Reading a real `GAME.CON` successfully only means
 the supported declarations were parsed; it does not establish original-game
@@ -77,8 +88,9 @@ behavior.
 `Duke3DGameplayTests.cpp` exercises numeric declarations, actor strength
 overrides, `gamestartup`, an `EVENT_INIT` condition and state call, player
 health/message effects, variable-to-variable assignment/addition and all four
-variable-to-variable comparisons, kill/pickup/game events, an unclosed actor
-block, and an unfinished quoted string. These are generated fixtures, not copied retail
+variable-to-variable comparisons, nested brace blocks, single-command branches,
+true/false paths and nearest-`else` binding, malformed conditional blocks,
+kill/pickup/game events, an unclosed actor block, and an unfinished quoted string. These are generated fixtures, not copied retail
 CON data and not original-executable comparisons.
 
 The supplied shareware Duke3D GRP also passed real-module startup in

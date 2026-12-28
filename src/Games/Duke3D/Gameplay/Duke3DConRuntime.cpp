@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <optional>
@@ -458,6 +459,279 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         value = definition->second;
         return true;
     };
+    const auto isVariableCondition = [](const std::string &operation)
+    {
+        return operation == "ifvare" || operation == "ifvarn" ||
+               operation == "ifvarl" || operation == "ifvarg" ||
+               operation == "ifvarvare" || operation == "ifvarvarn" ||
+               operation == "ifvarvarl" || operation == "ifvarvarg";
+    };
+    const auto appendInstruction = [&](const Token &token,
+                                       std::vector<Instruction> &destination,
+                                       Instruction instruction)
+    {
+        if (++instructionCount > MaximumInstructions)
+            return fail(token, "instruction limit exceeded");
+        destination.push_back(std::move(instruction));
+        return true;
+    };
+
+    std::function<bool(std::size_t &, std::vector<Instruction> &,
+                       const std::string &, std::size_t)> parseBody;
+    std::function<bool(std::size_t &, std::vector<Instruction> &,
+                       std::size_t)> parseBranch;
+    std::function<bool(const std::vector<Token> &, std::size_t, std::size_t &,
+                       std::vector<Instruction> &, std::size_t)> parseStatement;
+
+    parseBody = [&](std::size_t &lineIndex,
+                    std::vector<Instruction> &destination,
+                    const std::string &terminator,
+                    std::size_t depth)
+    {
+        while (lineIndex < lines.size())
+        {
+            const std::vector<Token> &tokens = lines[lineIndex];
+            const std::string operation = Lowercase(tokens.front().value);
+            if (operation == terminator)
+            {
+                if (tokens.size() != 1)
+                    return fail(tokens.front(), terminator + " takes no arguments");
+                if (terminator == "}")
+                    ++lineIndex;
+                return true;
+            }
+            if (operation == "}" || operation == "ends" || operation == "enda")
+                return fail(tokens.front(), "unexpected block terminator");
+            if (operation == "else" || operation == "{")
+                return fail(tokens.front(), "unexpected " + operation);
+
+            if (!parseStatement(tokens, 0, lineIndex, destination, depth))
+                return false;
+        }
+
+        if (terminator == "}")
+        {
+            if (error)
+            {
+                const std::size_t lastLine = lines.empty() ? 1 : lines.back().front().line;
+                *error = "line " + std::to_string(lastLine) +
+                         ": unterminated CON conditional block";
+            }
+            return false;
+        }
+        return true;
+    };
+
+    parseBranch = [&](std::size_t &lineIndex,
+                      std::vector<Instruction> &destination,
+                      std::size_t depth)
+    {
+        if (lineIndex >= lines.size())
+        {
+            if (error) *error = "CON conditional has no following statement";
+            return false;
+        }
+
+        const std::vector<Token> &tokens = lines[lineIndex];
+        const std::string operation = Lowercase(tokens.front().value);
+        if (operation == "else")
+            return true;
+        if (operation == "{")
+        {
+            if (tokens.size() != 1)
+                return fail(tokens.front(), "opening brace must be a separate token");
+            if (depth >= MaximumNesting)
+                return fail(tokens.front(), "conditional nesting limit exceeded");
+            ++lineIndex;
+            return parseBody(lineIndex, destination, "}", depth + 1);
+        }
+        if (operation == "}" || operation == "ends" || operation == "enda")
+            return fail(tokens.front(), "conditional has no following statement");
+
+        return parseStatement(tokens, 0, lineIndex, destination, depth);
+    };
+
+    parseStatement = [&](const std::vector<Token> &tokens,
+                         std::size_t commandIndex,
+                         std::size_t &lineIndex,
+                         std::vector<Instruction> &destination,
+                         std::size_t depth)
+    {
+        if (commandIndex >= tokens.size())
+            return fail(tokens.front(), "missing CON command");
+        if (depth >= MaximumNesting)
+            return fail(tokens[commandIndex], "conditional nesting limit exceeded");
+
+        const Token &commandToken = tokens[commandIndex];
+        const std::string operation = Lowercase(commandToken.value);
+        const std::size_t remaining = tokens.size() - commandIndex;
+
+        if (operation == "else")
+        {
+            if (remaining > 1)
+            {
+                if (tokens[commandIndex + 1].value == "{")
+                {
+                    if (remaining != 2)
+                        return fail(commandToken, "unexpected tokens after else brace");
+                    ++lineIndex;
+                    if (depth + 1 >= MaximumNesting)
+                        return fail(commandToken, "conditional nesting limit exceeded");
+                    return parseBody(lineIndex, destination, "}", depth + 1);
+                }
+                return parseStatement(tokens, commandIndex + 1, lineIndex,
+                                      destination, depth + 1);
+            }
+
+            ++lineIndex;
+            return parseBranch(lineIndex, destination, depth + 1);
+        }
+
+        if (operation == "{" || operation == "}" ||
+            operation == "ends" || operation == "enda")
+            return fail(commandToken, "unexpected " + operation);
+
+        if (operation.size() > 2 && operation.compare(0, 2, "if") == 0)
+        {
+            Instruction conditional;
+            conditional.operation = Operation::Conditional;
+            conditional.conditionSupported = isVariableCondition(operation);
+            const bool opensBlock = tokens.back().value == "{";
+
+            if (conditional.conditionSupported)
+            {
+                const std::size_t expected = commandIndex + 3 + (opensBlock ? 1 : 0);
+                if (tokens.size() != expected ||
+                    !IsName(tokens[commandIndex + 1].value))
+                    return fail(commandToken, "invalid variable condition");
+
+                conditional.conditionName = Lowercase(tokens[commandIndex + 1].value);
+                const std::string compareOperation = operation;
+                const bool comparesVariables =
+                    compareOperation == "ifvarvare" ||
+                    compareOperation == "ifvarvarn" ||
+                    compareOperation == "ifvarvarl" ||
+                    compareOperation == "ifvarvarg";
+
+                conditional.comparison =
+                    compareOperation == "ifvare" || compareOperation == "ifvarvare"
+                        ? Comparison::Equal
+                        : compareOperation == "ifvarn" || compareOperation == "ifvarvarn"
+                            ? Comparison::NotEqual
+                            : compareOperation == "ifvarl" || compareOperation == "ifvarvarl"
+                                ? Comparison::Less : Comparison::Greater;
+
+                if (comparesVariables)
+                {
+                    if (!IsName(tokens[commandIndex + 2].value))
+                        return fail(commandToken, "invalid comparison gamevar");
+                    conditional.compareVariable = true;
+                    conditional.compareVariableName =
+                        Lowercase(tokens[commandIndex + 2].value);
+                } else if (!parseValue(tokens[commandIndex + 2],
+                                       conditional.compareValue))
+                {
+                    return fail(commandToken, "invalid comparison value");
+                }
+            } else
+            {
+                ++unsupportedCommandCount_;
+                if (opensBlock && remaining < 2)
+                    return fail(commandToken, "unsupported condition is missing its operands");
+            }
+
+            ++lineIndex;
+            if (opensBlock)
+            {
+                if (depth + 1 >= MaximumNesting)
+                    return fail(commandToken, "conditional nesting limit exceeded");
+                if (!parseBody(lineIndex, conditional.body, "}", depth + 1))
+                    return false;
+            } else if (!parseBranch(lineIndex, conditional.body, depth + 1))
+            {
+                return false;
+            }
+
+            if (lineIndex < lines.size() &&
+                Lowercase(lines[lineIndex].front().value) == "else")
+            {
+                const std::vector<Token> &elseTokens = lines[lineIndex];
+                if (elseTokens.size() > 1)
+                {
+                    if (elseTokens[1].value == "{")
+                    {
+                        if (elseTokens.size() != 2)
+                            return fail(elseTokens.front(), "unexpected tokens after else brace");
+                        ++lineIndex;
+                        if (depth + 1 >= MaximumNesting)
+                            return fail(elseTokens.front(), "conditional nesting limit exceeded");
+                        if (!parseBody(lineIndex, conditional.alternative, "}", depth + 1))
+                            return false;
+                    } else if (!parseStatement(elseTokens, 1, lineIndex,
+                                               conditional.alternative, depth + 1))
+                    {
+                        return false;
+                    }
+                } else
+                {
+                    ++lineIndex;
+                    if (!parseBranch(lineIndex, conditional.alternative, depth + 1))
+                        return false;
+                }
+            }
+
+            return appendInstruction(commandToken, destination,
+                                     std::move(conditional));
+        }
+
+        Instruction instruction;
+        if ((operation == "setvarvar" || operation == "addvarvar") &&
+            remaining == 3 && IsName(tokens[commandIndex + 1].value) &&
+            IsName(tokens[commandIndex + 2].value))
+        {
+            instruction.operation = operation == "setvarvar"
+                ? Operation::SetVariableFromVariable
+                : Operation::AddVariableFromVariable;
+            instruction.name = Lowercase(tokens[commandIndex + 1].value);
+            instruction.sourceVariable = Lowercase(tokens[commandIndex + 2].value);
+        } else if ((operation == "setvar" || operation == "addvar") &&
+                   remaining == 3 && IsName(tokens[commandIndex + 1].value) &&
+                   parseValue(tokens[commandIndex + 2], instruction.value))
+        {
+            instruction.operation = operation == "setvar"
+                ? Operation::SetVariable : Operation::AddVariable;
+            instruction.name = Lowercase(tokens[commandIndex + 1].value);
+        } else if (operation == "quote" && remaining == 2)
+        {
+            instruction.operation = Operation::Message;
+            std::int32_t quoteId = 0;
+            const auto quote = parseValue(tokens[commandIndex + 1], quoteId)
+                ? quotes_.find(quoteId) : quotes_.end();
+            instruction.text = quote == quotes_.end()
+                ? tokens[commandIndex + 1].value : quote->second;
+        } else if (operation == "addhealth" && remaining == 2 &&
+                   parseValue(tokens[commandIndex + 1], instruction.value))
+        {
+            instruction.operation = Operation::AddHealth;
+        } else if (operation == "state" && remaining >= 2 &&
+                   IsName(tokens[commandIndex + 1].value))
+        {
+            instruction.operation = Operation::CallState;
+            instruction.name = Lowercase(tokens[commandIndex + 1].value);
+        } else if (IsRecognizedConControl(operation))
+        {
+            ++lineIndex;
+            return true;
+        } else
+        {
+            ++unsupportedCommandCount_;
+            instruction.operation = Operation::NoOp;
+        }
+
+        ++lineIndex;
+        return appendInstruction(commandToken, destination, std::move(instruction));
+    };
+
     std::size_t lineIndex = 0;
     while (lineIndex < lines.size())
     {
@@ -511,7 +785,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 const std::string actorCommand = Lowercase(actorLine.front().value);
                 if (actorCommand == "enda")
                 {
-                    if (actorLine.size() != 1) return fail(actorLine.front(), "enda takes no arguments");
+                    if (actorLine.size() != 1)
+                        return fail(actorLine.front(), "enda takes no arguments");
                     ended = true;
                     break;
                 }
@@ -550,93 +825,11 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         {
             const std::string name = Lowercase(tokens[1].value);
             std::vector<Instruction> body;
-            std::optional<Instruction> pendingCondition;
-            bool ended = false;
-            for (++lineIndex; lineIndex < lines.size(); ++lineIndex)
-            {
-                const auto &bodyLine = lines[lineIndex];
-                if (Lowercase(bodyLine.front().value) == "ends")
-                {
-                    if (bodyLine.size() != 1) return fail(bodyLine.front(), "ends takes no arguments");
-                    ended = true;
-                    break;
-                }
-
-                const std::string op = Lowercase(bodyLine.front().value);
-                if (IsRecognizedConControl(op) && op != "setvarvar" &&
-                    op != "addvarvar") continue;
-                Instruction instruction;
-                if ((op == "setvarvar" || op == "addvarvar") && bodyLine.size() == 3 &&
-                    IsName(bodyLine[1].value) && IsName(bodyLine[2].value))
-                {
-                    instruction.operation = op == "setvarvar"
-                        ? Operation::SetVariableFromVariable
-                        : Operation::AddVariableFromVariable;
-                    instruction.name = Lowercase(bodyLine[1].value);
-                    instruction.sourceVariable = Lowercase(bodyLine[2].value);
-                } else if ((op == "setvar" || op == "addvar") && bodyLine.size() == 3 &&
-                           IsName(bodyLine[1].value) && parseValue(bodyLine[2], instruction.value))
-                {
-                    instruction.operation = op == "setvar" ? Operation::SetVariable : Operation::AddVariable;
-                    instruction.name = Lowercase(bodyLine[1].value);
-                } else if ((op == "ifvare" || op == "ifvarn" || op == "ifvarl" ||
-                            op == "ifvarg" || op == "ifvarvare" || op == "ifvarvarn" ||
-                            op == "ifvarvarl" || op == "ifvarvarg") &&
-                           bodyLine.size() == 3 && IsName(bodyLine[1].value) &&
-                           ((op == "ifvarvare" || op == "ifvarvarn" ||
-                             op == "ifvarvarl" || op == "ifvarvarg")
-                                ? IsName(bodyLine[2].value)
-                                : parseValue(bodyLine[2], instruction.compareValue)))
-                {
-                    const bool compareVariables = op == "ifvarvare" || op == "ifvarvarn" ||
-                                                  op == "ifvarvarl" || op == "ifvarvarg";
-                    instruction.operation = Operation::NoOp;
-                    instruction.name = Lowercase(bodyLine[1].value);
-                    instruction.comparison = op == "ifvare" || op == "ifvarvare"
-                        ? Comparison::Equal
-                        : op == "ifvarn" || op == "ifvarvarn"
-                            ? Comparison::NotEqual
-                            : op == "ifvarl" || op == "ifvarvarl"
-                                ? Comparison::Less : Comparison::Greater;
-                    instruction.compareVariable = compareVariables;
-                    if (compareVariables)
-                        instruction.compareVariableName = Lowercase(bodyLine[2].value);
-                    pendingCondition = instruction;
-                    continue;
-                } else if (op == "quote" && bodyLine.size() == 2)
-                {
-                    instruction.operation = Operation::Message;
-                    std::int32_t quoteId = 0;
-                    const auto quote = parseValue(bodyLine[1], quoteId)
-                        ? quotes_.find(quoteId) : quotes_.end();
-                    instruction.text = quote == quotes_.end() ? bodyLine[1].value : quote->second;
-                } else if (op == "addhealth" && bodyLine.size() == 2 &&
-                           parseValue(bodyLine[1], instruction.value))
-                {
-                    instruction.operation = Operation::AddHealth;
-                } else if (op == "state" && bodyLine.size() >= 2 && IsName(bodyLine[1].value))
-                {
-                    instruction.operation = Operation::CallState;
-                    instruction.name = Lowercase(bodyLine[1].value);
-                } else
-                {
-                    ++unsupportedCommandCount_;
-                    instruction.operation = Operation::NoOp;
-                }
-                if (pendingCondition)
-                {
-                    instruction.comparison = pendingCondition->comparison;
-                    instruction.conditionName = pendingCondition->name;
-                    instruction.compareValue = pendingCondition->compareValue;
-                    instruction.compareVariable = pendingCondition->compareVariable;
-                    instruction.compareVariableName = pendingCondition->compareVariableName;
-                    pendingCondition.reset();
-                }
-                if (++instructionCount > MaximumInstructions)
-                    return fail(bodyLine.front(), "instruction limit exceeded");
-                body.push_back(std::move(instruction));
-            }
-            if (!ended) return fail(tokens.front(), "state block is missing ends");
+            ++lineIndex;
+            if (!parseBody(lineIndex, body, "ends", 0))
+                return fail(tokens.front(), "state block is missing ends");
+            if (lineIndex >= lines.size())
+                return fail(tokens.front(), "state block is missing ends");
             states_[name] = std::move(body);
         } else if ((command == "gamestartup" && tokens.size() == 1) ||
                    (command == "onevent" && tokens.size() == 2))
@@ -660,101 +853,21 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                             break;
                         }
                     if (!ended) return fail(tokens.front(), "event block is missing enda");
+                    ++lineIndex;
                     continue;
                 }
             }
 
             std::vector<Instruction> body;
-            std::optional<Instruction> pendingCondition;
-            bool ended = false;
-            for (++lineIndex; lineIndex < lines.size(); ++lineIndex)
-            {
-                const auto &bodyLine = lines[lineIndex];
-                if (Lowercase(bodyLine.front().value) == "enda")
-                {
-                    if (bodyLine.size() != 1) return fail(bodyLine.front(), "enda takes no arguments");
-                    ended = true;
-                    break;
-                }
-
-                const std::string op = Lowercase(bodyLine.front().value);
-                if (IsRecognizedConControl(op) && op != "setvarvar" &&
-                    op != "addvarvar") continue;
-                Instruction instruction;
-                if ((op == "setvarvar" || op == "addvarvar") && bodyLine.size() == 3 &&
-                    IsName(bodyLine[1].value) && IsName(bodyLine[2].value))
-                {
-                    instruction.operation = op == "setvarvar"
-                        ? Operation::SetVariableFromVariable
-                        : Operation::AddVariableFromVariable;
-                    instruction.name = Lowercase(bodyLine[1].value);
-                    instruction.sourceVariable = Lowercase(bodyLine[2].value);
-                } else if ((op == "setvar" || op == "addvar") && bodyLine.size() == 3 &&
-                           IsName(bodyLine[1].value) && parseValue(bodyLine[2], instruction.value))
-                {
-                    instruction.operation = op == "setvar" ? Operation::SetVariable : Operation::AddVariable;
-                    instruction.name = Lowercase(bodyLine[1].value);
-                } else if ((op == "ifvare" || op == "ifvarn" || op == "ifvarl" ||
-                            op == "ifvarg" || op == "ifvarvare" || op == "ifvarvarn" ||
-                            op == "ifvarvarl" || op == "ifvarvarg") &&
-                           bodyLine.size() == 3 && IsName(bodyLine[1].value) &&
-                           ((op == "ifvarvare" || op == "ifvarvarn" ||
-                             op == "ifvarvarl" || op == "ifvarvarg")
-                                ? IsName(bodyLine[2].value)
-                                : parseValue(bodyLine[2], instruction.compareValue)))
-                {
-                    const bool compareVariables = op == "ifvarvare" || op == "ifvarvarn" ||
-                                                  op == "ifvarvarl" || op == "ifvarvarg";
-                    instruction.operation = Operation::NoOp;
-                    instruction.name = Lowercase(bodyLine[1].value);
-                    instruction.comparison = op == "ifvare" || op == "ifvarvare"
-                        ? Comparison::Equal
-                        : op == "ifvarn" || op == "ifvarvarn"
-                            ? Comparison::NotEqual
-                            : op == "ifvarl" || op == "ifvarvarl"
-                                ? Comparison::Less : Comparison::Greater;
-                    instruction.compareVariable = compareVariables;
-                    if (compareVariables)
-                        instruction.compareVariableName = Lowercase(bodyLine[2].value);
-                    pendingCondition = instruction;
-                    continue;
-                } else if (op == "quote" && bodyLine.size() == 2)
-                {
-                    instruction.operation = Operation::Message;
-                    std::int32_t quoteId = 0;
-                    const auto quote = parseValue(bodyLine[1], quoteId)
-                        ? quotes_.find(quoteId) : quotes_.end();
-                    instruction.text = quote == quotes_.end() ? bodyLine[1].value : quote->second;
-                } else if (op == "addhealth" && bodyLine.size() == 2 &&
-                           parseValue(bodyLine[1], instruction.value))
-                {
-                    instruction.operation = Operation::AddHealth;
-                } else if (op == "state" && bodyLine.size() >= 2 && IsName(bodyLine[1].value))
-                {
-                    instruction.operation = Operation::CallState;
-                    instruction.name = Lowercase(bodyLine[1].value);
-                } else
-                {
-                    ++unsupportedCommandCount_;
-                    instruction.operation = Operation::NoOp;
-                }
-                if (pendingCondition)
-                {
-                    instruction.comparison = pendingCondition->comparison;
-                    instruction.conditionName = pendingCondition->name;
-                    instruction.compareValue = pendingCondition->compareValue;
-                    instruction.compareVariable = pendingCondition->compareVariable;
-                    instruction.compareVariableName = pendingCondition->compareVariableName;
-                    pendingCondition.reset();
-                }
-                if (++instructionCount > MaximumInstructions)
-                    return fail(bodyLine.front(), "instruction limit exceeded");
-                body.push_back(std::move(instruction));
-            }
-            if (!ended) return fail(tokens.front(), "event block is missing enda");
+            ++lineIndex;
+            if (!parseBody(lineIndex, body, "enda", 0))
+                return fail(tokens.front(), "event block is missing enda");
+            if (lineIndex >= lines.size())
+                return fail(tokens.front(), "event block is missing enda");
             if (event == Event::Startup)
             {
-                if (!startup_.empty()) return fail(tokens.front(), "only one gamestartup block is supported");
+                if (!startup_.empty())
+                    return fail(tokens.front(), "only one gamestartup block is supported");
                 startup_ = std::move(body);
             } else
             {
@@ -762,22 +875,6 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                     return fail(tokens.front(), "too many event handlers");
                 handlers_.push_back({ event, std::move(body) });
             }
-        } else if (command == "action" || command == "ai" || command == "move" ||
-                   command == "include" || command == "useractor" ||
-                   command == "definelevelname" || command == "music" ||
-                   command == "musicepisode" || command == "definevolumename" ||
-                   command == "definesound" || command == "globalsound" ||
-                   command == "defineskillname" || command == "money" ||
-                   command == "endofgame" || command == "respawnhitag" ||
-                   command == "runningspeed" || command == "startarmorhealth" ||
-                   command == "clipdist" || command == "pstomp" ||
-                   command == "seekplayer" || command == "resetplayer" ||
-                   command == "addweapon" || command == "addphealth" ||
-                   command == "tossweapon" || command == "sizeto" ||
-                   command == "{" || command == "}" || command == "else" ||
-                   command == "ends" || command == "enda")
-        {
-            // These declarations are recognized but do not change the current runtime slice.
         } else
         {
             ++unsupportedCommandCount_;
@@ -799,38 +896,62 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
     return true;
 }
 
-bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions, std::size_t depth)
+bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
+                           std::size_t depth)
+{
+    std::size_t executionSteps = 0;
+    return Run(instructions, depth, executionSteps);
+}
+
+bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
+                           std::size_t depth,
+                           std::size_t &executionSteps)
 {
     if (depth >= MaximumNesting) return false;
-    std::size_t steps = 0;
     for (const Instruction &instruction : instructions)
     {
-        if (++steps > MaximumExecutionSteps) return false;
-        bool condition = true;
-        if (instruction.comparison != Comparison::Always)
+        if (++executionSteps > MaximumExecutionSteps) return false;
+
+        if (instruction.operation == Operation::Conditional)
         {
-            const auto variable = variables_.find(instruction.conditionName);
-            const std::int32_t value = variable == variables_.end() ? 0 : variable->second;
-            std::int32_t compareValue = instruction.compareValue;
-            if (instruction.compareVariable)
+            if (!instruction.conditionSupported)
+                continue;
+
+            bool condition = false;
             {
-                const auto compareVariable = variables_.find(instruction.compareVariableName);
-                compareValue = compareVariable == variables_.end() ? 0 : compareVariable->second;
+                const auto variable = variables_.find(instruction.conditionName);
+                const std::int32_t value =
+                    variable == variables_.end() ? 0 : variable->second;
+                std::int32_t compareValue = instruction.compareValue;
+                if (instruction.compareVariable)
+                {
+                    const auto compareVariable =
+                        variables_.find(instruction.compareVariableName);
+                    compareValue = compareVariable == variables_.end()
+                        ? 0 : compareVariable->second;
+                }
+
+                switch (instruction.comparison)
+                {
+                case Comparison::Equal: condition = value == compareValue; break;
+                case Comparison::NotEqual: condition = value != compareValue; break;
+                case Comparison::Less: condition = value < compareValue; break;
+                case Comparison::Greater: condition = value > compareValue; break;
+                case Comparison::Always: condition = false; break;
+                }
             }
-            switch (instruction.comparison)
-            {
-            case Comparison::Equal: condition = value == compareValue; break;
-            case Comparison::NotEqual: condition = value != compareValue; break;
-            case Comparison::Less: condition = value < compareValue; break;
-            case Comparison::Greater: condition = value > compareValue; break;
-            case Comparison::Always: break;
-            }
+
+            const std::vector<Instruction> &branch =
+                condition ? instruction.body : instruction.alternative;
+            if (!Run(branch, depth + 1, executionSteps)) return false;
+            continue;
         }
-        if (!condition) continue;
 
         switch (instruction.operation)
         {
         case Operation::NoOp:
+            break;
+        case Operation::Conditional:
             break;
         case Operation::SetVariable:
             if (variables_.find(instruction.name) == variables_.end() &&
@@ -852,7 +973,8 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions, std::si
         case Operation::SetVariableFromVariable:
         {
             const auto source = variables_.find(instruction.sourceVariable);
-            const std::int32_t sourceValue = source == variables_.end() ? 0 : source->second;
+            const std::int32_t sourceValue =
+                source == variables_.end() ? 0 : source->second;
             if (variables_.find(instruction.name) == variables_.end() &&
                 variables_.size() >= MaximumVariables)
                 return false;
@@ -862,12 +984,14 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions, std::si
         case Operation::AddVariableFromVariable:
         {
             const auto source = variables_.find(instruction.sourceVariable);
-            const std::int32_t sourceValue = source == variables_.end() ? 0 : source->second;
+            const std::int32_t sourceValue =
+                source == variables_.end() ? 0 : source->second;
             if (variables_.find(instruction.name) == variables_.end() &&
                 variables_.size() >= MaximumVariables)
                 return false;
             std::int32_t &value = variables_[instruction.name];
-            const std::int64_t sum = static_cast<std::int64_t>(value) + sourceValue;
+            const std::int64_t sum =
+                static_cast<std::int64_t>(value) + sourceValue;
             value = static_cast<std::int32_t>(std::clamp<std::int64_t>(
                 sum, INT32_MIN, INT32_MAX));
             break;
@@ -881,7 +1005,8 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions, std::si
         case Operation::CallState:
         {
             const auto state = states_.find(instruction.name);
-            if (state != states_.end() && !Run(state->second, depth + 1))
+            if (state != states_.end() &&
+                !Run(state->second, depth + 1, executionSteps))
                 return false;
             break;
         }

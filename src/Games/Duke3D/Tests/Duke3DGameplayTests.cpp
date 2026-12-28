@@ -1787,6 +1787,8 @@ static void TestScriptRuntime()
         "gamevar copied_value 0 0\n"
         "gamevar expected_value 10 0\n"
         "gamevar variable_result 0 0\n"
+        "gamevar control_result 0 0\n"
+        "gamevar single_result 0 0\n"
         "gamevar kills 0 0\n"
         "gamevar pickups 0 0\n"
         "gamevar frames 0 0\n"
@@ -1794,14 +1796,31 @@ static void TestScriptRuntime()
         "    strength 45\n"
         "enda\n"
         "state grant_reward\n"
+        "    ifvare ready 1\n"
         "    {\n"
-        "    ifai 0\n"
-        "    else\n"
-        "    break\n"
+        "        addhealth 5\n"
+        "        addvar state_count 1\n"
+        "        quote 5\n"
         "    }\n"
-        "    addhealth 5\n"
-        "    addvar state_count 1\n"
-        "    quote 5\n"
+        "ends\n"
+        "state nested_control_flow\n"
+        "    ifvare operand_a 7\n"
+        "    {\n"
+        "        addvar control_result 1\n"
+        "        ifvare operand_b 3\n"
+        "            addvar control_result 2\n"
+        "        else\n"
+        "            addvar control_result 4\n"
+        "    }\n"
+        "    else {\n"
+        "        addvar control_result 8\n"
+        "    }\n"
+        "ends\n"
+        "state single_control_flow\n"
+        "    ifvare operand_b 3\n"
+        "        addvar single_result 1\n"
+        "    else\n"
+        "        addvar single_result 2\n"
         "ends\n"
         "gamestartup\n"
         "    setvar ready 1\n"
@@ -1817,6 +1836,8 @@ static void TestScriptRuntime()
         "        addvar variable_result 8\n"
         "    ifvarvare copied_value operand_a\n"
         "        addvar variable_result 16\n"
+        "    state nested_control_flow\n"
+        "    state single_control_flow\n"
         "enda\n"
         "onevent EVENT_INIT\n"
         "    ifvare ready 1\n"
@@ -1824,6 +1845,8 @@ static void TestScriptRuntime()
         "enda\n"
         "onevent EVENT_KILL\n"
         "    addvar kills 1\n"
+        "    setvar operand_a 9\n"
+        "    state nested_control_flow\n"
         "enda\n"
         "onevent EVENT_PICKUP\n"
         "    addvar pickups 1\n"
@@ -1845,6 +1868,10 @@ static void TestScriptRuntime()
             "setvarvar copies a gamevar and addvarvar adds another gamevar");
     Require(con.GetVariables().at("variable_result") == 15,
             "variable-to-variable comparisons use both gamevar operands");
+    Require(con.GetVariables().at("control_result") == 3,
+            "nested brace blocks and nearest else branches execute conditionally");
+    Require(con.GetVariables().at("single_result") == 1,
+            "single-command conditions execute their matching branch");
     Require(con.GetVariables().at("camera_no") == 0 &&
             con.GetVariables().at("camera_yes") == 1,
             "CON runtime provides NO and YES boolean constants");
@@ -1855,6 +1882,8 @@ static void TestScriptRuntime()
     Require(con.GetMessage() == "State was called",
             "CON quote command publishes a defined message");
     con.TriggerActorKilled();
+    Require(con.GetVariables().at("control_result") == 11,
+            "the alternate branch executes when the outer condition is false");
     con.TriggerPickupCollected();
     con.FixedUpdate();
     Require(con.GetVariables().at("kills") == 1 &&
@@ -1871,6 +1900,39 @@ static void TestScriptRuntime()
     Require(!con.LoadFromText(imports, player, interactions, actors,
                               "onevent EVENT_INIT\n quote \"unfinished\nenda\n", &error),
             "CON lexer rejects unterminated strings");
+    Require(!con.LoadFromText(imports, player, interactions, actors,
+                              "state broken_control\n ifvare ready 1\n {\n"
+                              " addhealth 5\nends\n", &error),
+            "CON parser rejects an unclosed conditional block");
+    Require(error.find("unterminated CON conditional block") != std::string::npos,
+            "unclosed conditional blocks report a useful parse error");
+    Require(!con.LoadFromText(imports, player, interactions, actors,
+                              "state orphan_else\n else\n addhealth 5\nends\n", &error),
+            "CON parser rejects an else without a preceding condition");
+    const std::string unsupportedCondition =
+        "gamevar guarded_value 0 0\n"
+        "state unsupported_guard\n"
+        "    ifai 0\n"
+        "    {\n"
+        "        addvar guarded_value 100\n"
+        "    }\n"
+        "    else\n"
+        "    {\n"
+        "        addvar guarded_value 200\n"
+        "    }\n"
+        "ends\n"
+        "gamestartup\n"
+        "    state unsupported_guard\n"
+        "enda\n";
+    Duke3DConRuntime unsupportedCon;
+    Require(unsupportedCon.LoadFromText(imports, player, interactions, actors,
+                                         unsupportedCondition, &error),
+            "unsupported predicate block remains parseable");
+    Require(unsupportedCon.GetUnsupportedCommandCount() == 1,
+            "unsupported predicate is counted explicitly");
+    unsupportedCon.TriggerMapStart();
+    Require(unsupportedCon.GetVariables().at("guarded_value") == 0,
+            "unsupported predicates do not execute either conditional branch");
     std::string largeState = "gamevar large_count 0 0\nstate large_body\n";
     for (std::size_t index = 0; index < 4097; ++index)
         largeState += "    addvar large_count 1\n";
