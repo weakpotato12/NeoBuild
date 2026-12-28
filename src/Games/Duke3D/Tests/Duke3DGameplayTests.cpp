@@ -1990,12 +1990,57 @@ static void TestScriptRuntime()
     Require(player.GetState().GetHealth() == actorHealthBefore - 1,
             "ifpdistl and ifpdistg are strict comparisons at the threshold");
     player.GetMutableState().SetArmor(actorArmorBefore);
+
+    const std::string nativeActorSource =
+        "gamevar actor_result 0 0\\n"
+        "gamevar actor_ticks 7 2\\n"
+        "actor 1680 42\\n"
+        "    strength 30\\n"
+        "    addstrength 5\\n"
+        "    action act_idle\\n"
+        "    ai ai_chase\\n"
+        "    move move_forward\\n"
+        "    count 5\\n"
+        "    addvar actor_ticks 1\\n"
+        "    ifcansee addvar actor_result 1\\n"
+        "    ifhitweapon addvar actor_result 2\\n"
+        "    ifai ai_chase addvar actor_result 4\\n"
+        "    ifaction act_idle addvar actor_result 8\\n"
+        "    ifmove move_forward addvar actor_result 16\\n"
+        "    ifcount 5 addvar actor_result 32\\n"
+        "    ifactioncount 0 addvar actor_result 64\\n"
+        "    ifstrength 35 addvar actor_result 128\\n"
+        "    ifphealthl 100 addvar actor_result 256\\n"
+        "    ifrnd 255 addvar actor_result 512\\n"
+        "    ifdead addvar actor_result 1024\\n"
+        "enda\\n";
+    Duke3DConRuntime nativeActorCon;
+    Require(nativeActorCon.LoadFromText(imports, player, interactions, actors,
+                                        nativeActorSource, &error),
+            "native actor predicates and state commands compile");
+    Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
+                                    true, true, 42),
+            "native actor context executes with visibility and weapon-hit inputs");
+    Require(nativeActorCon.GetVariables().at("actor_result") == 1023,
+            "visibility, hit, AI, action, move, counters, strength, player health and random predicates execute");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 8,
+            "gamevar flag 2 stores an independent actor-local value");
+    Require(actors.GetHealth(conActorIndex) == 35,
+            "strength and addstrength update the live actor health");
+    Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
+                                    false, false, 35),
+            "actor-local state survives a subsequent update");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 9,
+            "actor-local variables persist across calls for the same sprite");
+    Require(nativeActorCon.GetVariables().at("actor_result") == 2044,
+            "false visibility and hit predicates skip only their own branches");
+
     Require(!actorCon.RunActor(conActorIndex, 9999, 100.0),
             "tiles without an actor declaration have no CON actor body");
 
     const std::string unsupportedActorSource =
         "actor 1680 42\\n"
-        "    ifai 0 addphealth -50\\n"
+        "    ifactor 0 addphealth -50\\n"
         "enda\\n";
     Duke3DConRuntime unsupportedActorCon;
     Require(unsupportedActorCon.LoadFromText(imports, player, interactions, actors,
@@ -2051,20 +2096,22 @@ static void TestScriptRuntime()
                              atomicControl, &error),
             "CON runtime recognizes globalsound and state declarations with modifiers");
     const std::string userActorState =
-        "state inner_state\n"
-        "    addhealth 1\n"
-        "ends\n"
-        "useractor enemy 1680 20\n"
-        "    state inner_state\n"
-        "enda\n";
-    Require(con.LoadFromText(imports, player, interactions, actors,
-                             userActorState, &error),
-            "CON parser skips useractor blocks containing state calls");
-    Require(con.LoadFromText(imports, player, interactions, actors,
-                             "actor 1680 -1 extra_action\n"
-                             "    strength -1\n"
-                             "enda\n", &error),
-            "CON parser accepts actor extra tokens and negative sentinel strength");
+        "state inner_state\\n"
+        "    addhealth 1\\n"
+        "ends\\n"
+        "useractor enemy 32000 20\\n"
+        "    state inner_state\\n"
+        "enda\\n";
+    Duke3DConRuntime userActorCon;
+    Require(userActorCon.LoadFromText(imports, player, interactions, actors,
+                                      userActorState, &error),
+            "CON parser compiles useractor declarations into actor scripts");
+    const std::int32_t userActorHealth = player.GetState().GetHealth();
+    Require(userActorCon.RunActor(conActorIndex, 32000, 100.0),
+            "useractor tile invokes its declared state program");
+    Require(player.GetState().GetHealth() == std::min(100, userActorHealth + 1),
+            "useractor scripts execute their supported state commands");
+
 
     std::int32_t negativeValue = 0;
     std::int32_t hexValue = 0;
