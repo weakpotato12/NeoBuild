@@ -106,7 +106,11 @@ private:
         PlayerHealthLess,
         RandomThreshold,
         IsDead,
-        ActorTileEquals
+        ActorTileEquals,
+        OnWater,
+        InWater,
+        Outside,
+        GapZLess
     };
 
     struct ActorLocalState
@@ -129,6 +133,9 @@ private:
         bool canSeePlayer = false;
         bool hitByWeapon = false;
         std::int32_t actorHealth = 0;
+        std::int16_t sectorLotag = 0;
+        std::uint16_t ceilingFlags = 0;
+        std::int32_t verticalGapZ = 0;
         ActorLocalState *state = nullptr;
     };
 
