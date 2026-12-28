@@ -1960,6 +1960,34 @@ static void TestScriptRuntime()
     Require(inlineCon.GetVariables().at("inline_value") == 19,
             "inline nested branches, else and following commands retain token boundaries");
 
+    const std::string actorConSource =
+        "state actor_distance_reaction\\n"
+        "    ifpdistl 128 addphealth -2\\n"
+        "    else ifpdistg 128 addphealth 1\\n"
+        "ends\\n"
+        "actor 1680 42\\n"
+        "    state actor_distance_reaction\\n"
+        "enda\\n";
+    Duke3DConRuntime actorCon;
+    Require(actorCon.LoadFromText(imports, player, interactions, actors,
+                                  actorConSource, &error),
+            "actor CON blocks compile into per-tile executable scripts");
+    const std::int32_t actorHealthBefore = player.GetState().GetHealth();
+    Require(actorCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor tile invokes its CON body with sprite context");
+    Require(player.GetState().GetHealth() == actorHealthBefore - 2,
+            "ifpdistl evaluates the current actor-to-player distance through a called state");
+    Require(actorCon.RunActor(conActorIndex, 1680, 200.0),
+            "actor script can run on a later actor update");
+    Require(player.GetState().GetHealth() == actorHealthBefore - 1,
+            "ifpdistg executes the alternate player-health branch");
+    Require(actorCon.RunActor(conActorIndex, 1680, 128.0),
+            "distance boundary keeps the actor script available");
+    Require(player.GetState().GetHealth() == actorHealthBefore - 1,
+            "ifpdistl and ifpdistg are strict comparisons at the threshold");
+    Require(!actorCon.RunActor(conActorIndex, 9999, 100.0),
+            "tiles without an actor declaration have no CON actor body");
+
     std::string largeState = "gamevar large_count 0 0\nstate large_body\n";
     for (std::size_t index = 0; index < 4097; ++index)
         largeState += "    addvar large_count 1\n";
