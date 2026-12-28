@@ -1967,6 +1967,11 @@ static void TestScriptRuntime()
                 makeStartupSettings(1000001), &error),
             "gamestartup rejects gravity values outside the supported range");
 
+    Duke3DConRuntime truncatedStartupRuntime;
+    Require(!truncatedStartupRuntime.LoadFromText(imports, player, interactions, actors,
+                "gamestartup 0 1 2 3 4 5 6 176\\n", &error),
+            "numeric gamestartup records reject missing settings instead of becoming script blocks");
+
     const std::string unsupportedCondition =
         "gamevar guarded_value 0 0\n"
         "state unsupported_guard\n"
