@@ -90,6 +90,10 @@ public:
     void SetSpawnSkill(std::uint8_t skill) noexcept { spawnSkill_ = skill; }
     std::size_t BuildActorsFromMap();
     bool ApplyDamage(std::size_t spriteIndex, std::int32_t amount) noexcept;
+    bool SetActorHealth(std::size_t spriteIndex, std::int32_t health) noexcept;
+    bool AddActorHealth(std::size_t spriteIndex, std::int32_t amount) noexcept;
+    bool KillActor(std::size_t spriteIndex) noexcept;
+    bool ConsumeWasHitByWeapon(std::size_t spriteIndex) noexcept;
     bool ApplyEffect(std::size_t spriteIndex, Duke3DActorEffect effect,
                      double durationSeconds) noexcept;
     bool HasLivingActorWithinRadius(const BuildVector3 &position, std::int32_t sector,
@@ -122,6 +126,7 @@ private:
         Duke3DActorState state = Duke3DActorState::Dormant;
         Duke3DActorEffect effect = Duke3DActorEffect::None;
         bool alive = true;
+        bool wasHitByWeapon = false;
         BuildVector3 homePosition{};
         bool patrolOutbound = true;
     };
@@ -170,4 +175,5 @@ private:
     std::size_t killCount_ = 0;
     std::uint8_t difficulty_ = 1;
     std::uint8_t spawnSkill_ = 1;
+    bool mapActorsBuilt_ = false;
 };
