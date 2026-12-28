@@ -702,7 +702,7 @@ void Duke3DWeaponSystem::FireHitscan(const WeaponProfile &profile)
         if (profile.effect != Duke3DActorEffect::None)
             actors_->ApplyEffect(spriteIndex, profile.effect, profile.effectDuration);
         if (profile.damage > 0 &&
-            !actors_->ApplyDamage(spriteIndex, profile.damage) && worldObjects_)
+            !actors_->ApplyDamage(spriteIndex, profile.damage, true) && worldObjects_)
             worldObjects_->ApplyDamage(spriteIndex, profile.damage);
     }
 }
@@ -804,7 +804,7 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
             else if (hit.type == BuildRayHit::Type::Sprite && hit.sprite >= 0)
             {
                 const std::size_t spriteIndex = static_cast<std::size_t>(hit.sprite);
-                if (!actors_->ApplyDamage(spriteIndex, projectile.damage) && worldObjects_)
+                if (!actors_->ApplyDamage(spriteIndex, projectile.damage, true) && worldObjects_)
                     worldObjects_->ApplyDamage(spriteIndex, projectile.damage);
             }
             ShowImpact(projectile, projectile.position, projectile.sector);
