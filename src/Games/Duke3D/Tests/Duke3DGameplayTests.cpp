@@ -2078,6 +2078,51 @@ static void TestScriptRuntime()
     Require(nativeActorCon.GetActorVariable(secondConActorIndex, "actor_ticks") == 8,
             "per-actor gamevars are isolated between sprites");
 
+    const Duke3DPlayerState::SaveData healthBeforeConHealth =
+        player.GetState().CaptureSaveData();
+    const std::string godModeHealthSource =
+        "actor 1680 42\\n"
+        "    addphealth -10\\n"
+        "enda\\n";
+    Duke3DConRuntime godModeHealthCon;
+    Require(godModeHealthCon.LoadFromText(imports, player, interactions, actors,
+                                          godModeHealthSource, &error),
+            "god-mode addphealth actor script compiles");
+    player.GetMutableState().SetGodMode(true);
+    const std::int32_t godModeHealth = player.GetState().GetHealth();
+    Require(godModeHealthCon.RunActor(conActorIndex, 1680, 100.0),
+            "god-mode addphealth actor script executes");
+    Require(player.GetState().GetHealth() == godModeHealth,
+            "addphealth does not damage a god-mode player");
+    player.GetMutableState().SetGodMode(false);
+
+    const std::string atomicHealthSource =
+        "define ATOMICHEALTH 1680\\n"
+        "actor 1680 42\\n"
+        "    addphealth 80\\n"
+        "enda\\n";
+    Duke3DConRuntime atomicHealthCon;
+    Require(atomicHealthCon.LoadFromText(imports, player, interactions, actors,
+                                         atomicHealthSource, &error),
+            "Atomic Health tile definition compiles");
+    const std::int32_t healthBeforeAtomic = player.GetState().GetHealth();
+    Require(atomicHealthCon.RunActor(conActorIndex, 1680, 100.0),
+            "Atomic Health actor script executes");
+    Require(player.GetState().GetHealth() ==
+                std::min(200, healthBeforeAtomic + 80),
+            "addphealth on ATOMICHEALTH permits the double-health cap");
+
+    Duke3DConRuntime regularHealthCon;
+    Require(regularHealthCon.LoadFromText(imports, player, interactions, actors,
+                                          godModeHealthSource, &error),
+            "ordinary addphealth actor script compiles");
+    const std::int32_t overchargedHealth = player.GetState().GetHealth();
+    Require(regularHealthCon.RunActor(conActorIndex, 1680, 100.0),
+            "ordinary addphealth actor script executes");
+    Require(player.GetState().GetHealth() == overchargedHealth - 10,
+            "ordinary addphealth can damage but not heal overcharged health");
+    player.GetMutableState().RestoreSaveData(healthBeforeConHealth);
+
     Require(!actorCon.RunActor(conActorIndex, 9999, 100.0),
             "tiles without an actor declaration have no CON actor body");
 
