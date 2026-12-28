@@ -326,7 +326,8 @@ std::size_t Duke3DActorSystem::BuildActorsFromMap()
 }
 
 bool Duke3DActorSystem::ApplyDamage(std::size_t spriteIndex,
-                                    std::int32_t amount) noexcept
+                                    std::int32_t amount,
+                                    bool byPlayerWeapon) noexcept
 {
     if (amount <= 0) return false;
 
@@ -345,7 +346,7 @@ bool Duke3DActorSystem::ApplyDamage(std::size_t spriteIndex,
 
     const std::int32_t finalDamage = static_cast<std::int32_t>(std::min<double>(
         static_cast<double>(INT32_MAX), std::ceil(scaledAmount)));
-    actor->wasHitByWeapon = true;
+    actor->wasHitByWeapon = actor->wasHitByWeapon || byPlayerWeapon;
     actor->health = std::max(0, actor->health - finalDamage);
     if (actor->health == 0)
     {
