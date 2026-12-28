@@ -1904,6 +1904,8 @@ static void TestScriptRuntime()
                               "state broken_control\n ifvare ready 1\n {\n"
                               " addhealth 5\nends\n", &error),
             "CON parser rejects an unclosed conditional block");
+    Require(error.find("unterminated CON conditional block") != std::string::npos,
+            "unclosed conditional blocks report a useful parse error");
     Require(!con.LoadFromText(imports, player, interactions, actors,
                               "state orphan_else\n else\n addhealth 5\nends\n", &error),
             "CON parser rejects an else without a preceding condition");
