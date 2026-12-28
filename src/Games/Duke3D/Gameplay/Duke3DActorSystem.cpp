@@ -351,6 +351,7 @@ bool Duke3DActorSystem::ApplyDamage(std::size_t spriteIndex,
     if (actor->health == 0)
     {
         actor->alive = false;
+        if (conRuntime_) conRuntime_->ForgetActorState(spriteIndex);
         actor->state = Duke3DActorState::Dead;
         actor->stateTimer = 0.0;
         actor->effect = Duke3DActorEffect::None;
@@ -398,6 +399,7 @@ bool Duke3DActorSystem::KillActor(std::size_t spriteIndex) noexcept
     if (!actor || !actor->alive) return false;
     actor->health = 0;
     actor->alive = false;
+    if (conRuntime_) conRuntime_->ForgetActorState(spriteIndex);
     actor->state = Duke3DActorState::Dead;
     actor->stateTimer = 0.0;
     actor->effect = Duke3DActorEffect::None;
