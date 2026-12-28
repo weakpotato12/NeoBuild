@@ -2112,6 +2112,14 @@ static void TestScriptRuntime()
                 player.GetState().GetInventoryCount(Duke3DInventoryItem::ProtectiveBoots) == 1 &&
                 player.GetState().HasKeycard(Duke3DKeycard::Blue),
             "addinventory maps supported items, armor and palette-specific keycards");
+    Require(pickupCommandCon.RunActor(conActorIndex, 1680, 100.0),
+            "native inventory script can be invoked on a later actor update");
+    Require(player.GetState().GetArmor() == armorBefore + 40 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Steroids) == 2 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::NightVision) == 1 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Medkit) == 1 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::ProtectiveBoots) == 1,
+            "addinventory overwrites item quantities while armor continues to accumulate");
     const std::string unsupportedInventorySource =
         "actor 1680 42\\n"
         "    addhealth 5\\n"
