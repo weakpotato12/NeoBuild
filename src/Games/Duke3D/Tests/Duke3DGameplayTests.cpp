@@ -1769,8 +1769,15 @@ static void TestScriptRuntime()
                                   invalidInventorySource, &error),
             "script loader rejects unknown inventory item names");
 
+    BuildSprite spawnParent;
+    spawnParent.texture = 500;
+    spawnParent.sector = 0;
+    world.sprites.push_back(spawnParent);
+    const std::size_t spawnParentIndex = world.sprites.size() - 1;
+
     BuildSprite conActor;
     conActor.texture = 1680;
+    conActor.owner = static_cast<std::int16_t>(spawnParentIndex);
     conActor.sector = 0;
     conActor.position = { 512.0, 512.0, 0.0 };
     world.sprites.push_back(conActor);
@@ -2022,6 +2029,8 @@ static void TestScriptRuntime()
         "    ifhitweapon addvar actor_result 2\\n"
         "    ifactor 1680 addvar actor_result 2048\\n"
         "    ifactor 999 addvar actor_result 4096\\n"
+        "    ifspawnedby 500 addvar actor_result 262144\\n"
+        "    ifspawnedby 501 addvar actor_result 524288\\n"
         "    ifonwater addvar actor_result 8192\\n"
         "    ifinwater addvar actor_result 16384\\n"
         "    ifoutside addvar actor_result 32768\\n"
@@ -2059,7 +2068,7 @@ static void TestScriptRuntime()
             "native actor context executes with geometry visibility and weapon-hit inputs");
     Require(!nativeActorOwnsUpdate,
             "symbolic action/AI/move values leave unimplemented actor motion on fallback AI");
-    Require(nativeActorCon.GetVariables().at("actor_result") == 109567,
+    Require(nativeActorCon.GetVariables().at("actor_result") == 371711,
             "visibility, hit, AI, action, move, counters, strength, player health and random predicates execute");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 8,
             "gamevar flag 2 stores an independent actor-local value");
@@ -2070,7 +2079,7 @@ static void TestScriptRuntime()
             "actor-local state survives a subsequent update");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 9,
             "actor-local variables persist across calls for the same sprite");
-    Require(nativeActorCon.GetVariables().at("actor_result") == 219131,
+    Require(nativeActorCon.GetVariables().at("actor_result") == 743419,
             "false visibility and hit predicates skip only their own branches");
     Require(nativeActorCon.RunActor(secondConActorIndex, 1680, 100.0,
                                     true, false, 42),
@@ -2200,7 +2209,7 @@ static void TestScriptRuntime()
 
     const std::string unsupportedActorSource =
         "actor 1680 42\\n"
-        "    ifspawnedby 0 addphealth -50\\n"
+        "    ifunknownnative 0 addphealth -50\\n"
         "enda\\n";
     Duke3DConRuntime unsupportedActorCon;
     Require(unsupportedActorCon.LoadFromText(imports, player, interactions, actors,
