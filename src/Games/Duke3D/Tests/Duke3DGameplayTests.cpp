@@ -1830,7 +1830,7 @@ static void TestScriptRuntime()
 
     const std::string malformedCon =
         "actor 1680 10\n"
-        "    strength 0\n";
+        "    strength -1\n";
     Require(!con.LoadFromText(imports, player, interactions, actors,
                               malformedCon, &error),
             "CON parser rejects malformed and unterminated actor blocks");

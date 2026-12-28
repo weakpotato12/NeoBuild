@@ -23,7 +23,7 @@ constexpr std::size_t MaximumLines = 16384;
 constexpr std::size_t MaximumHandlers = 64;
 constexpr std::size_t MaximumInstructions = 4096;
 constexpr std::size_t MaximumVariables = 256;
-constexpr std::size_t MaximumDefinitions = 512;
+constexpr std::size_t MaximumDefinitions = 2048;
 constexpr std::size_t MaximumNesting = 8;
 constexpr std::size_t MaximumExecutionSteps = 2048;
 constexpr std::size_t MaximumMessageLength = 160;
@@ -429,8 +429,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         if (command == "define" && tokens.size() == 3)
         {
             std::int32_t value = 0;
-            if (!ParseInteger(tokens[2].value, value) || !IsName(tokens[1].value) ||
-                constants_.size() >= MaximumDefinitions)
+            if (!parseValue(tokens[2], value) || !IsName(tokens[1].value) ||
+                (constants_.find(Lowercase(tokens[1].value)) == constants_.end() &&
+                 constants_.size() >= MaximumDefinitions))
                 return fail(tokens.front(), "invalid or excessive define declaration");
             constants_[Lowercase(tokens[1].value)] = value;
         } else if (command == "gamevar" && (tokens.size() == 3 || tokens.size() == 4))
@@ -479,7 +480,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 if (actorCommand == "strength")
                 {
                     if (actorLine.size() != 2 || !parseValue(actorLine[1], strength) ||
-                        strength <= 0 || strength > 1000000)
+                            strength < 0 || strength > 1000000)
                         return fail(actorLine.front(), "actor strength is invalid");
                 }
             }
@@ -488,8 +489,6 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         } else if (command == "state" && tokens.size() == 2 && IsName(tokens[1].value))
         {
             const std::string name = Lowercase(tokens[1].value);
-            if (states_.find(name) != states_.end())
-                return fail(tokens.front(), "state name is duplicated");
             std::vector<Instruction> body;
             std::optional<Instruction> pendingCondition;
             bool ended = false;

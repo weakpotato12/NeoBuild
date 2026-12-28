@@ -40,8 +40,8 @@ not used to parse or emulate CON.
 
 The loader limits expanded source to 4 MiB, include files to 32, include depth
 to 8, token count to 131,072, line count to 16,384, token length to 4,096
-bytes, definitions and quotes to 512 each, gamevars to 256, event handlers to
-64, and compiled instructions to 4,096. Execution is bounded to 2,048
+bytes, definitions to 2,048 and quotes to 512, gamevars to 256, event handlers
+to 64, and compiled instructions to 4,096. Execution is bounded to 2,048
 instructions per invocation and state-call nesting of 8. Include cycles,
 unsafe include paths, missing included files, unterminated strings/comments,
 malformed recognized declarations and unclosed actor/state/event blocks reject
@@ -63,3 +63,10 @@ overrides, `gamestartup`, an `EVENT_INIT` condition and state call, player
 health/message effects, kill/pickup/game events, an unclosed actor block, and
 an unfinished quoted string. These are generated fixtures, not copied retail
 CON data and not original-executable comparisons.
+
+The supplied shareware Duke3D GRP also passed real-module startup in
+`duke3d-shareware-smoke`: `GAME.CON`, `DEFS.CON` and `USER.CON` expand into the
+bounded runtime, stock duplicate state names use last-definition-wins behavior,
+and stock `strength 0` actor declarations are accepted. Unsupported stock
+instructions remain explicitly counted and skipped; this is bounded parsing,
+not original CON compatibility.
