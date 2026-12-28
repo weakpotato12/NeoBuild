@@ -104,7 +104,8 @@ private:
         StrengthGreater,
         PlayerHealthLess,
         RandomThreshold,
-        IsDead
+        IsDead,
+        ActorTileEquals
     };
 
     struct ActorLocalState
