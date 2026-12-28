@@ -14,6 +14,7 @@
 #include <cmath>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -592,6 +593,116 @@ bool Duke3DActorSystem::StopConSound(std::int32_t soundNumber)
     if (!CanPlayGlobalConSound(soundNumber) || !sounds_)
         return false;
     return sounds_->StopAllNumbered(soundNumber) > 0;
+}
+
+bool Duke3DActorSystem::CanMutateActorSprite(std::size_t spriteIndex) const noexcept
+{
+    const Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive || !imports_ || !imports_->sprites)
+        return false;
+    const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    return sprite && sprite->texture >= 0 && sprite->sector >= 0;
+}
+
+bool Duke3DActorSystem::CanAdjustActorHeight(const BuildSprite &sprite) const noexcept
+{
+    if (!imports_ || !imports_->world || sprite.texture < 0 ||
+        static_cast<std::size_t>(sprite.texture) >= imports_->world->artTiles.size() ||
+        sprite.sector < 0 ||
+        static_cast<std::size_t>(sprite.sector) >= imports_->world->sectors.size())
+        return false;
+
+    const BuildArtTileInfo &tile =
+        imports_->world->artTiles[static_cast<std::size_t>(sprite.texture)];
+    if (!tile.valid || tile.height == 0)
+        return false;
+
+    const BuildSector &sector =
+        imports_->world->sectors[static_cast<std::size_t>(sprite.sector)];
+    const std::int64_t clearance = static_cast<std::int64_t>(sector.floorZ) -
+        static_cast<std::int64_t>(sector.ceilingZ);
+    const std::int64_t currentHeight =
+        static_cast<std::int64_t>(sprite.yRepeat) *
+        (static_cast<std::int64_t>(tile.height) + 8) * 4;
+    return clearance > currentHeight;
+}
+
+bool Duke3DActorSystem::SetActorSizeTo(std::size_t spriteIndex,
+                                       std::int32_t xRepeat,
+                                       std::int32_t yRepeat) noexcept
+{
+    if (!CanMutateActorSprite(spriteIndex) || xRepeat < 0 || xRepeat > 255 ||
+        yRepeat < 0 || yRepeat > 255)
+        return false;
+
+    BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    if (!sprite) return false;
+
+    if (sprite->xRepeat < xRepeat) ++sprite->xRepeat;
+    else if (sprite->xRepeat > xRepeat) --sprite->xRepeat;
+
+    if (sprite->yRepeat > yRepeat)
+        --sprite->yRepeat;
+    else if (sprite->yRepeat < yRepeat && CanAdjustActorHeight(*sprite))
+        ++sprite->yRepeat;
+
+    return true;
+}
+
+bool Duke3DActorSystem::SetActorSizeAt(std::size_t spriteIndex,
+                                       std::int32_t xRepeat,
+                                       std::int32_t yRepeat) noexcept
+{
+    if (!CanMutateActorSprite(spriteIndex) || xRepeat < 0 || xRepeat > 255 ||
+        yRepeat < 0 || yRepeat > 255)
+        return false;
+
+    BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    if (!sprite) return false;
+    sprite->xRepeat = static_cast<std::uint8_t>(xRepeat);
+    sprite->yRepeat = static_cast<std::uint8_t>(yRepeat);
+    return true;
+}
+
+bool Duke3DActorSystem::SetActorCstat(std::size_t spriteIndex,
+                                      std::int32_t flags) noexcept
+{
+    if (!CanMutateActorSprite(spriteIndex) ||
+        flags < std::numeric_limits<std::int16_t>::min() ||
+        flags > std::numeric_limits<std::uint16_t>::max())
+        return false;
+
+    BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    if (!sprite) return false;
+    sprite->flags = static_cast<std::uint16_t>(flags);
+    return true;
+}
+
+bool Duke3DActorSystem::AddActorCstat(std::size_t spriteIndex,
+                                      std::int32_t flags) noexcept
+{
+    if (!CanMutateActorSprite(spriteIndex) ||
+        flags < std::numeric_limits<std::int16_t>::min() ||
+        flags > std::numeric_limits<std::uint16_t>::max())
+        return false;
+
+    BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    if (!sprite) return false;
+    sprite->flags = static_cast<std::uint16_t>(
+        sprite->flags | static_cast<std::uint16_t>(flags));
+    return true;
+}
+
+bool Duke3DActorSystem::SetActorPalette(std::size_t spriteIndex,
+                                        std::int32_t palette) noexcept
+{
+    if (!CanMutateActorSprite(spriteIndex) || palette < 0 || palette > 255)
+        return false;
+
+    BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    if (!sprite) return false;
+    sprite->palette = static_cast<std::uint8_t>(palette);
+    return true;
 }
 
 bool Duke3DActorSystem::ApplyEffect(std::size_t spriteIndex,

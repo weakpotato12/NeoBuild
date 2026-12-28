@@ -114,6 +114,14 @@ public:
     bool PlayGlobalConSound(std::int32_t soundNumber,
                             std::int32_t playerSpriteIndex);
     bool StopConSound(std::int32_t soundNumber);
+    bool CanMutateActorSprite(std::size_t spriteIndex) const noexcept;
+    bool SetActorSizeTo(std::size_t spriteIndex,
+                        std::int32_t xRepeat, std::int32_t yRepeat) noexcept;
+    bool SetActorSizeAt(std::size_t spriteIndex,
+                        std::int32_t xRepeat, std::int32_t yRepeat) noexcept;
+    bool SetActorCstat(std::size_t spriteIndex, std::int32_t flags) noexcept;
+    bool AddActorCstat(std::size_t spriteIndex, std::int32_t flags) noexcept;
+    bool SetActorPalette(std::size_t spriteIndex, std::int32_t palette) noexcept;
     bool ApplyEffect(std::size_t spriteIndex, Duke3DActorEffect effect,
                      double durationSeconds) noexcept;
     bool HasLivingActorWithinRadius(const BuildVector3 &position, std::int32_t sector,
@@ -191,6 +199,7 @@ private:
                                          const BuildVector3 &position,
                                          std::int32_t sector);
     void RemoveActorFromWorld(Actor &actor) noexcept;
+    bool CanAdjustActorHeight(const BuildSprite &sprite) const noexcept;
 
     const BuildGameImports *imports_ = nullptr;
     Duke3DSoundBank *sounds_ = nullptr;

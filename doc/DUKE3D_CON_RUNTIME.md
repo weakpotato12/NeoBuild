@@ -156,6 +156,14 @@ Actor-body native commands currently include:
   Numbered sounds are limited to IDs 0–449 and must exist in the loaded sound
   definitions/assets; missing sounds are silent without forcing actor fallback.
   Exact Atomic multiplayer routing and sound counter timing are not reproduced.
+- `sizeto XREPEAT YREPEAT` moves each repeat toward its target by one unit per
+  actor update. Vertical growth is allowed only when the current ART tile height
+  fits within the sector's ceiling/floor clearance; shrinking remains allowed.
+  `sizeat XREPEAT YREPEAT` assigns both repeat values immediately.
+- `cstat FLAGS` replaces the sprite cstat bitfield, while `cstator FLAGS`
+  ORs additional bits into it. `spritepal PALETTE` changes the sprite palette.
+  These commands affect the live sprite only and leave the actor's stable source
+  tile unchanged. Values are range-checked before actor script execution.
 - `addammo WEAPON AMOUNT` adds ammunition to the weapon's mapped ammo pool;
   `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition,
   selecting it when the current weapon is kick. Weapon indices follow the Duke
@@ -191,9 +199,10 @@ CON grammar or preprocessor. It does not provide general expressions, full
 variable flags/scopes, original per-player state, directional actor action
 views, complete AI flag semantics, native actor-local physics, broad
 projectile/weapon scripting, actor construction, advanced audio routing,
-inventory commands, sector/wall mutation, rendering, file or native calls, multiplayer
-synchronization, or complete event sequencing. Commands such as `sizeto`,
-Holoduke inventory and most environment predicates remain non-executable.
+unrestricted debris/guts/glass effects and tile-changing commands such as
+`cactor`, inventory commands, sector/wall mutation, rendering, file or native
+calls, multiplayer synchronization, or complete event sequencing. Holoduke
+inventory and most environment predicates remain non-executable.
 `shoot` and `spawn` execute only within the bounded cases documented above.
 `addammo`, `addweapon` and the documented `addinventory` subset are
 executable. If an unsupported actor command occurs inside an actor body, that
@@ -226,9 +235,9 @@ by tile, state calls that retain actor context, distance predicates, geometry
 visibility inputs, weapon-only `ifhitweapon` signaling, AI/action/move state
 comparisons, action-definition parsing and relative frame playback, bounded
 AI/move definition parsing and collision-clipped actor movement, bounded
-parent-owned visual spawn, configured ranged-projectile shoot and numbered
-actor sound commands, stable source-tile damage/save behavior, actor counters
-and health commands, actor-local gamevar
+parent-owned visual spawn, configured ranged-projectile shoot, numbered actor
+sound commands and live sprite size/cstat/palette controls, stable source-tile
+damage/save behavior, actor counters and health commands, actor-local gamevar
 persistence and isolation between sprites, `useractor` registration and state
 execution, unsupported-predicate/command fail-closed behavior, execution-budget
 preflight, `killit` termination, god-mode suppression, Atomic Health's
