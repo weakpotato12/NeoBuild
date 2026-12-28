@@ -530,6 +530,70 @@ bool Duke3DActorSystem::ShootFromCon(std::size_t spriteIndex,
     return true;
 }
 
+bool Duke3DActorSystem::CanPlayConSound(std::size_t spriteIndex,
+                                        std::int32_t soundNumber) const noexcept
+{
+    if (soundNumber < 0 || soundNumber > 449)
+        return false;
+
+    const Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive || !imports_ || !imports_->sprites)
+        return false;
+
+    const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    return sprite && sprite->sector >= 0 &&
+        imports_->world &&
+        static_cast<std::size_t>(sprite->sector) < imports_->world->sectors.size();
+}
+
+bool Duke3DActorSystem::CanPlayGlobalConSound(std::int32_t soundNumber) const noexcept
+{
+    return soundNumber >= 0 && soundNumber <= 449;
+}
+
+bool Duke3DActorSystem::PlayConSound(std::size_t spriteIndex,
+                                     std::int32_t soundNumber,
+                                     bool onlyIfNotPlaying)
+{
+    if (!CanPlayConSound(spriteIndex, soundNumber) || !sounds_)
+        return false;
+
+    if (onlyIfNotPlaying && sounds_->IsNumberedPlaying(soundNumber))
+        return false;
+
+    const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    if (!sprite) return false;
+    return sounds_->PlayNumberedAt(soundNumber, sprite->position,
+        sprite->sector, {}, false, static_cast<std::int32_t>(spriteIndex)) > 0;
+}
+
+bool Duke3DActorSystem::PlayGlobalConSound(std::int32_t soundNumber,
+                                           std::int32_t playerSpriteIndex)
+{
+    if (!CanPlayGlobalConSound(soundNumber) || !sounds_)
+        return false;
+
+    if (playerSpriteIndex >= 0 && imports_ && imports_->sprites)
+    {
+        const BuildSprite *playerSprite = imports_->sprites->Get(
+            static_cast<std::size_t>(playerSpriteIndex));
+        if (playerSprite && playerSprite->sector >= 0)
+            return sounds_->PlayNumberedAt(soundNumber, playerSprite->position,
+                playerSprite->sector, {}, false, playerSpriteIndex) > 0;
+    }
+
+    // Headless/menu contexts have no player sprite; retain the command as a
+    // centered direct sound rather than failing the containing actor script.
+    return sounds_->PlayNumbered(soundNumber) > 0;
+}
+
+bool Duke3DActorSystem::StopConSound(std::int32_t soundNumber)
+{
+    if (!CanPlayGlobalConSound(soundNumber) || !sounds_)
+        return false;
+    return sounds_->StopAllNumbered(soundNumber) > 0;
+}
+
 bool Duke3DActorSystem::ApplyEffect(std::size_t spriteIndex,
                                     Duke3DActorEffect effect,
                                     double durationSeconds) noexcept

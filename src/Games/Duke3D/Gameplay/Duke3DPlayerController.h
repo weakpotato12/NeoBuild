@@ -33,6 +33,7 @@ public:
 
     const Duke3DPlayerState &GetState() const noexcept;
     Duke3DPlayerState &GetMutableState() noexcept;
+    std::int32_t GetPlayerSpriteIndex() const noexcept { return playerSprite_; }
     BuildVector2 GetHorizontalVelocity() const noexcept
     {
         return {

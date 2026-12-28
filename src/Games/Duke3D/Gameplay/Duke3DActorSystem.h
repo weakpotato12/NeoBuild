@@ -106,6 +106,14 @@ public:
                          std::int32_t projectileTile) const noexcept;
     bool ShootFromCon(std::size_t spriteIndex,
                       std::int32_t projectileTile);
+    bool CanPlayConSound(std::size_t spriteIndex,
+                         std::int32_t soundNumber) const noexcept;
+    bool CanPlayGlobalConSound(std::int32_t soundNumber) const noexcept;
+    bool PlayConSound(std::size_t spriteIndex, std::int32_t soundNumber,
+                      bool onlyIfNotPlaying);
+    bool PlayGlobalConSound(std::int32_t soundNumber,
+                            std::int32_t playerSpriteIndex);
+    bool StopConSound(std::int32_t soundNumber);
     bool ApplyEffect(std::size_t spriteIndex, Duke3DActorEffect effect,
                      double durationSeconds) noexcept;
     bool HasLivingActorWithinRadius(const BuildVector3 &position, std::int32_t sector,

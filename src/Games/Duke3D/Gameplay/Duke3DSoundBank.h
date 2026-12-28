@@ -152,6 +152,36 @@ public:
         return true;
     }
 
+    bool IsNumberedPlaying(std::int32_t number)
+    {
+        if (!audio_ || number < 0) return false;
+        PruneVoices();
+        return std::any_of(activeVoices_.begin(), activeVoices_.end(),
+            [number](const ActiveVoice &voice) { return voice.number == number; });
+    }
+
+    std::size_t StopAllNumbered(std::int32_t number)
+    {
+        if (!audio_ || number < 0) return 0;
+        PruneVoices();
+
+        std::size_t stopped = 0;
+        for (std::size_t index = activeVoices_.size(); index > 0;)
+        {
+            --index;
+            if (activeVoices_[index].number != number) continue;
+
+            const BuildVoiceHandle handle = activeVoices_[index].handle;
+            audio_->Stop(handle);
+            activeVoices_.erase(activeVoices_.begin() +
+                static_cast<std::ptrdiff_t>(index));
+            ambienceVoices_.erase(std::remove(ambienceVoices_.begin(),
+                ambienceVoices_.end(), handle), ambienceVoices_.end());
+            ++stopped;
+        }
+        return stopped;
+    }
+
     bool StopNumberedFromOwner(std::int32_t number, std::int32_t owner) noexcept
     {
         if (!audio_ || number < 0 || owner < 0) return false;
