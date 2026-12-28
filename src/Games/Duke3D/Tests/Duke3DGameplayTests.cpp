@@ -1812,8 +1812,7 @@ static void TestScriptRuntime()
         "        else\n"
         "            addvar control_result 4\n"
         "    }\n"
-        "    else\n"
-        "    {\n"
+        "    else {\n"
         "        addvar control_result 8\n"
         "    }\n"
         "ends\n"
@@ -1908,6 +1907,30 @@ static void TestScriptRuntime()
     Require(!con.LoadFromText(imports, player, interactions, actors,
                               "state orphan_else\n else\n addhealth 5\nends\n", &error),
             "CON parser rejects an else without a preceding condition");
+    const std::string unsupportedCondition =
+        "gamevar guarded_value 0 0\n"
+        "state unsupported_guard\n"
+        "    ifai 0\n"
+        "    {\n"
+        "        addvar guarded_value 100\n"
+        "    }\n"
+        "    else\n"
+        "    {\n"
+        "        addvar guarded_value 200\n"
+        "    }\n"
+        "ends\n"
+        "gamestartup\n"
+        "    state unsupported_guard\n"
+        "enda\n";
+    Duke3DConRuntime unsupportedCon;
+    Require(unsupportedCon.LoadFromText(imports, player, interactions, actors,
+                                         unsupportedCondition, &error),
+            "unsupported predicate block remains parseable");
+    Require(unsupportedCon.GetUnsupportedCommandCount() == 1,
+            "unsupported predicate is counted explicitly");
+    unsupportedCon.TriggerMapStart();
+    Require(unsupportedCon.GetVariables().at("guarded_value") == 0,
+            "unsupported predicates do not execute either conditional branch");
     std::string largeState = "gamevar large_count 0 0\nstate large_body\n";
     for (std::size_t index = 0; index < 4097; ++index)
         largeState += "    addvar large_count 1\n";
