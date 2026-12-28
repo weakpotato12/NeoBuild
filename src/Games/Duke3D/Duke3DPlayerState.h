@@ -251,6 +251,15 @@ public:
                 100, static_cast<std::int64_t>(health_) + amount));
     }
 
+    // CON addphealth changes health directly; it does not consume armor.
+    void AdjustHealth(std::int32_t amount) noexcept
+    {
+        if (amount == 0 || health_ <= 0) return;
+        const std::int64_t adjusted = static_cast<std::int64_t>(health_) + amount;
+        health_ = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            adjusted, 0, 100));
+    }
+
     void AddAmmo(Duke3DAmmo type, std::int32_t amount) noexcept
     {
         const std::size_t index = static_cast<std::size_t>(type);
