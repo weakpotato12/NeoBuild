@@ -1,6 +1,6 @@
 # Build digest
 
-commit: 730ce98f4239
+commit: 3e22414de129
 
 - windows-arm32-debug: success
 - windows-arm32-release: success
