@@ -2096,6 +2096,8 @@ static void TestScriptRuntime()
     Require(pickupCommandCon.LoadFromText(imports, player, interactions, actors,
                                           pickupCommandSource, &error),
             "native ammo, weapon and inventory commands compile");
+    Require(player.GetMutableState().SelectWeapon(Duke3DWeapon::Kick),
+            "test setup selects kick before scripted weapon pickup");
     const std::int32_t bulletsBefore = player.GetState().GetAmmo(Duke3DAmmo::Bullets);
     const std::int32_t shellsBefore = player.GetState().GetAmmo(Duke3DAmmo::Shells);
     const std::int32_t armorBefore = player.GetState().GetArmor();
@@ -2103,8 +2105,9 @@ static void TestScriptRuntime()
             "native ammo, weapon and inventory commands execute");
     Require(player.GetState().GetAmmo(Duke3DAmmo::Bullets) == bulletsBefore + 10 &&
                 player.GetState().GetAmmo(Duke3DAmmo::Shells) == shellsBefore + 5 &&
-                player.GetState().OwnsWeapon(Duke3DWeapon::Shotgun),
-            "addammo and addweapon use Duke weapon-to-ammunition mappings");
+                player.GetState().OwnsWeapon(Duke3DWeapon::Shotgun) &&
+                player.GetState().GetCurrentWeapon() == Duke3DWeapon::Shotgun,
+            "addammo and addweapon map ammo and auto-equip from the kick weapon");
     Require(player.GetState().GetArmor() == armorBefore + 20 &&
                 player.GetState().GetInventoryCount(Duke3DInventoryItem::Steroids) == 2 &&
                 player.GetState().GetInventoryCount(Duke3DInventoryItem::NightVision) == 1 &&
