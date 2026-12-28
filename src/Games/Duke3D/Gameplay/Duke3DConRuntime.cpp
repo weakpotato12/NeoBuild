@@ -506,6 +506,23 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     state.actionCount = state.actionCount == INT32_MAX
         ? state.actionCount : state.actionCount + 1;
     state.terminated = false;
+    std::int16_t sectorLotag = 0;
+    std::uint16_t ceilingFlags = 0;
+    std::int32_t verticalGapZ = 0;
+    if (imports_ && imports_->world &&
+        spriteIndex < imports_->world->sprites.size())
+    {
+        const BuildSprite &sprite = imports_->world->sprites[spriteIndex];
+        if (sprite.sector >= 0 &&
+            static_cast<std::size_t>(sprite.sector) < imports_->world->sectors.size())
+        {
+            const BuildSector &sector = imports_->world->sectors[
+                static_cast<std::size_t>(sprite.sector)];
+            sectorLotag = sector.lotag;
+            ceilingFlags = sector.ceilingFlags;
+            verticalGapZ = (sector.floorZ - sector.ceilingZ) >> 8;
+        }
+    }
     const ActorContext context{
         spriteIndex,
         tile,
@@ -513,6 +530,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         canSeePlayer,
         hitByWeapon,
         actorHealth,
+        sectorLotag,
+        ceilingFlags,
+        verticalGapZ,
         &state
     };
     std::size_t executionSteps = 0;
@@ -847,6 +867,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 operation == "ifpdistl" || operation == "ifpdistg" ||
                 operation == "ifcansee" || operation == "ifhitweapon" ||
                 operation == "ifdead" || operation == "ifactor" ||
+                operation == "ifonwater" || operation == "ifinwater" ||
+                operation == "ifoutside" || operation == "ifgapzl" ||
                 operation == "ifai" ||
                 operation == "ifaction" || operation == "ifmove" ||
                 operation == "ifactioncount" || operation == "ifcount" ||
@@ -884,12 +906,19 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 conditional.nativeCondition = operation == "ifpdistl"
                     ? NativeCondition::PlayerDistanceLess
                     : NativeCondition::PlayerDistanceGreater;
-            } else if (operation == "ifactor")
+            } else if (operation == "ifactor" || operation == "ifgapzl")
             {
                 if (!parseValue(tokens[cursor], conditional.compareValue))
-                    return fail(commandToken, "invalid actor tile operand");
-                conditional.nativeCondition = NativeCondition::ActorTileEquals;
-            } else if (operation == "ifcansee")
+                    return fail(commandToken, "invalid " + operation + " operand");
+                conditional.nativeCondition = operation == "ifactor"
+                    ? NativeCondition::ActorTileEquals : NativeCondition::GapZLess;
+            } else if (operation == "ifonwater")
+                conditional.nativeCondition = NativeCondition::OnWater;
+            else if (operation == "ifinwater")
+                conditional.nativeCondition = NativeCondition::InWater;
+            else if (operation == "ifoutside")
+                conditional.nativeCondition = NativeCondition::Outside;
+            else if (operation == "ifcansee")
                 conditional.nativeCondition = NativeCondition::CanSeePlayer;
             else if (operation == "ifhitweapon")
                 conditional.nativeCondition = NativeCondition::HitByWeapon;
@@ -1422,6 +1451,18 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     break;
                 case NativeCondition::ActorTileEquals:
                     condition = actorContext->tile == instruction.compareValue;
+                    break;
+                case NativeCondition::OnWater:
+                    condition = actorContext->sectorLotag == 1;
+                    break;
+                case NativeCondition::InWater:
+                    condition = actorContext->sectorLotag == 2;
+                    break;
+                case NativeCondition::Outside:
+                    condition = (actorContext->ceilingFlags & 1u) != 0;
+                    break;
+                case NativeCondition::GapZLess:
+                    condition = actorContext->verticalGapZ < instruction.compareValue;
                     break;
                 case NativeCondition::None:
                     break;
