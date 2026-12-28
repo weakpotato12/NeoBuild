@@ -461,6 +461,12 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     instruction.value == 10;
                 if (!supportedInventory || instruction.value2 < 0)
                     return false;
+                if (instruction.value == 6 &&
+                    (!actorContext ||
+                     (actorContext->spritePalette != 0 &&
+                      actorContext->spritePalette != 21 &&
+                      actorContext->spritePalette != 23)))
+                    return false;
             }
             if (instruction.operation == Operation::SetActorAction ||
                 instruction.operation == Operation::SetActorAI ||
@@ -708,6 +714,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "{" || operation == "}" ||
             operation == "else" || operation == "include" ||
             operation == "action" || operation == "ai" || operation == "move" ||
+            operation == "addammo" || operation == "addweapon" ||
+            operation == "addinventory" ||
             operation == "definelevelname" || operation == "definevolumename" ||
             operation == "defineskillname" || operation == "definesound" ||
             operation == "music" || operation == "money" ||
