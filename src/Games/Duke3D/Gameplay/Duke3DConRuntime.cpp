@@ -418,6 +418,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     if (script == actorScripts_.end()) return false;
 
     std::set<std::string> activeStates;
+    std::set<std::string> createdVariables;
+    std::size_t validationSteps = 0;
     std::function<bool(const std::vector<Instruction> &, std::size_t)> isSupported;
     isSupported = [&](const std::vector<Instruction> &instructions,
                       std::size_t depth)
@@ -425,8 +427,19 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         if (depth >= MaximumNesting) return false;
         for (const Instruction &instruction : instructions)
         {
-            if (instruction.operation == Operation::NoOp)
+            if (++validationSteps > MaximumExecutionSteps ||
+                instruction.operation == Operation::NoOp)
                 return false;
+
+            if (instruction.operation == Operation::SetVariable ||
+                instruction.operation == Operation::AddVariable ||
+                instruction.operation == Operation::SetVariableFromVariable ||
+                instruction.operation == Operation::AddVariableFromVariable)
+            {
+                if (variables_.find(instruction.name) == variables_.end())
+                    createdVariables.insert(instruction.name);
+            }
+
             if (instruction.operation == Operation::Conditional)
             {
                 if (!instruction.conditionSupported ||
@@ -447,9 +460,11 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         return true;
     };
 
-    // Never execute a partial actor routine. Skipping unsupported instructions
-    // inside a stock actor body could otherwise duplicate effects with fallback AI.
-    if (!isSupported(script->second, 0)) return false;
+    // Never execute a partial actor routine. Preflight the complete reachable
+    // program against runtime limits before allowing any command to mutate state.
+    if (!isSupported(script->second, 0) ||
+        variables_.size() + createdVariables.size() > MaximumVariables)
+        return false;
 
     const ActorContext context{
         spriteIndex,
