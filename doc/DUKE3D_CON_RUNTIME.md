@@ -133,8 +133,9 @@ variable flags/scopes, original per-player state, actor action frames, original
 AI/move execution, native actor-local physics, projectile and weapon scripting,
 spawning, sounds, inventory commands, sector/wall mutation, rendering, file or
 native calls, multiplayer synchronization, or complete event sequencing.
-Commands such as `shoot`, `spawn`, `sizeto`, `addweapon`, inventory
-commands and most environment predicates remain non-executable. If they occur
+Commands such as `shoot`, `spawn`, `sizeto`, Holoduke inventory and most
+environment predicates remain non-executable. `addammo`, `addweapon` and
+the documented `addinventory` subset are executable. If they occur
 inside an actor body, that complete body is skipped and built-in simplified AI
 remains the fallback. This deliberately avoids partial execution masquerading
 as compatibility.
