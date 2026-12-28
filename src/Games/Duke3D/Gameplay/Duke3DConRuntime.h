@@ -116,6 +116,7 @@ private:
         std::int32_t count = 0;
         std::int32_t actionCount = 0;
         std::uint32_t randomSeed = 1;
+        bool terminated = false;
     };
 
     struct ActorContext
