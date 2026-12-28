@@ -187,7 +187,7 @@ static std::vector<std::uint8_t> MakeSyntheticAnmFixture()
     const std::vector<std::uint8_t> secondFrame = {
         0x81, 1, 2,
         0x80, 0x02, 0x00,             // Long skip, kind zero.
-        0x80, 0x01, 0x40,             // Long skip, kind one.
+        0x80, 0xff, 0x3f,             // Long skip, kind zero, 16383-byte count.
         0x80, 0x02, 0x80, 3, 4,       // Long dump.
         0x80, 0x02, 0xc0, 5,          // Long run.
         0x80, 0, 0
@@ -327,12 +327,12 @@ static void TestAnmAnimation()
     assert(decoder.DecodeFrame(1, pixels, &error));
     assert(decoder.GetPalette() == fixedPalette);
     assert(pixels[0] == 1 && pixels[1] == 2);
-    // The first short skip moves one pixel, then the following short dump writes pixel 2.
-    // The two long skips therefore place the long dump at index 16,389.
-    assert(std::all_of(pixels.begin() + 2, pixels.begin() + 16389,
+    // The first short dump writes pixels 0 and 1. The two long skips
+    // advance past 16387 pixels before the long dump.
+    assert(std::all_of(pixels.begin() + 2, pixels.begin() + 16387,
                        [](std::uint8_t pixel) { return pixel == 1; }));
-    assert(pixels[16389] == 3 && pixels[16390] == 4);
-    assert(pixels[16391] == 5 && pixels[16392] == 5);
+    assert(pixels[16387] == 3 && pixels[16388] == 4);
+    assert(pixels[16389] == 5 && pixels[16390] == 5);
 
     assert(decoder.DecodeFrame(2, pixels, &error));
     assert(pixels[0] == 1 && pixels[1] == 2); // Empty record holds the previous image.
@@ -341,10 +341,10 @@ static void TestAnmAnimation()
     // This fixture's final record is a partial loop delta: it rewrites pixel 1.
     // Other changed pixels remain as they were in the preceding displayed frame.
     assert(pixels[0] == 1 && pixels[1] == 1);
-    assert(std::all_of(pixels.begin() + 2, pixels.begin() + 16389,
+    assert(std::all_of(pixels.begin() + 2, pixels.begin() + 16387,
                        [](std::uint8_t pixel) { return pixel == 1; }));
-    assert(pixels[16389] == 3 && pixels[16390] == 4);
-    assert(pixels[16391] == 5 && pixels[16392] == 5);
+    assert(pixels[16387] == 3 && pixels[16388] == 4);
+    assert(pixels[16389] == 5 && pixels[16390] == 5);
 
     // Seeking backwards resets the image before applying the requested delta chain.
     assert(decoder.DecodeFrame(1, pixels, &error));
@@ -354,17 +354,13 @@ static void TestAnmAnimation()
 
     // Both long skips must stay inside ANIMLIB's 64 KiB image work buffer.
     std::vector<std::uint8_t> overflowingRunSkip = anm;
-    const auto replaceWord = [&overflowingRunSkip](const std::array<std::uint8_t, 3> &pattern)
-    {
-        const auto found = std::search(
-            overflowingRunSkip.begin(), overflowingRunSkip.end(),
-            pattern.begin(), pattern.end());
-        assert(found != overflowingRunSkip.end());
-        found[1] = 0xff;
-        found[2] = 0x7f;
-    };
-    replaceWord({ 0x80, 0x02, 0x00 });
-    replaceWord({ 0x80, 0x01, 0x40 });
+    const std::array<std::uint8_t, 3> dumpPattern = { 0x80, 0x02, 0x80 };
+    const auto foundDump = std::search(
+        overflowingRunSkip.begin(), overflowingRunSkip.end(),
+        dumpPattern.begin(), dumpPattern.end());
+    assert(foundDump != overflowingRunSkip.end());
+    foundDump[1] = 0xff;
+    foundDump[2] = 0xbf;
     BuildAnmAnimation overflowDecoder;
     assert(overflowDecoder.Load(overflowingRunSkip, &error));
     assert(overflowDecoder.DecodeFrame(0, pixels, &error));
@@ -653,6 +649,63 @@ static void TestLzwBlocksAndRecordStreams()
     assert(compression.Decompress(dictionaryBlock, decoded));
     assert(decoded == std::vector<std::uint8_t>{ 65 });
 
+    const auto readStringCount = [](const std::vector<std::uint8_t> &block)
+    {
+        return static_cast<std::size_t>(block[2]) |
+            (static_cast<std::size_t>(block[3]) << 8u);
+    };
+    const std::vector<std::uint8_t> rawInput = { 0, 1, 2, 3, 4, 5, 6, 7 };
+    assert(compression.Compress(rawInput, encoded));
+    assert(readStringCount(encoded) == 0);
+    assert(encoded.size() == rawInput.size() + 4u);
+    assert(compression.Decompress(encoded, decoded));
+    assert(decoded == rawInput);
+    assert(compression.Compress(rawInput, encoded, BuildLzwCompression::Format::Early));
+    assert(readStringCount(encoded) == 0);
+    assert(compression.Decompress(encoded, decoded, BuildLzwCompression::Format::Early));
+    assert(decoded == rawInput);
+
+    const std::vector<std::uint8_t> repeatedInput(4096, 65);
+    assert(compression.Compress(repeatedInput, encoded));
+    assert(readStringCount(encoded) > 256u);
+    assert(encoded.size() < repeatedInput.size() + 4u);
+    assert(compression.Decompress(encoded, decoded));
+    assert(decoded == repeatedInput);
+    assert(compression.Compress(repeatedInput, encoded, BuildLzwCompression::Format::Early));
+    assert(readStringCount(encoded) > 256u);
+    assert(compression.Decompress(encoded, decoded, BuildLzwCompression::Format::Early));
+    assert(decoded == repeatedInput);
+
+    std::vector<std::uint8_t> boundaryInput(8192);
+    std::uint32_t randomState = 0x92d68ca2u;
+    for (std::uint8_t &value : boundaryInput)
+    {
+        randomState = randomState * 1664525u + 1013904223u;
+        value = static_cast<std::uint8_t>(randomState >> 30u);
+    }
+
+    assert(compression.Compress(boundaryInput, encoded, BuildLzwCompression::Format::Standard));
+    const std::size_t standardStringCount = readStringCount(encoded);
+    assert(standardStringCount > 256u + 257u);
+    assert(compression.Decompress(encoded, decoded, BuildLzwCompression::Format::Standard));
+    assert(decoded == boundaryInput);
+
+    assert(compression.Compress(boundaryInput, encoded, BuildLzwCompression::Format::Early));
+    const std::size_t earlyStringCount = readStringCount(encoded);
+    assert(earlyStringCount > 256u + 256u);
+    assert(compression.Decompress(encoded, decoded, BuildLzwCompression::Format::Early));
+    assert(decoded == boundaryInput);
+
+    const std::vector<std::uint8_t> shortHeader = { 1, 0, 0 };
+    assert(!compression.Decompress(shortHeader, decoded));
+    const std::vector<std::uint8_t> truncatedRawBlock = { 3, 0, 0, 0, 1, 2 };
+    assert(!compression.Decompress(truncatedRawBlock, decoded));
+    const std::vector<std::uint8_t> truncatedDictionaryBlock = { 1, 0, 1, 1 };
+    assert(!compression.Decompress(truncatedDictionaryBlock, decoded));
+    assert(!compression.Decompress(truncatedDictionaryBlock, decoded, BuildLzwCompression::Format::Early));
+    const std::vector<std::uint8_t> truncatedRecordBlock = { 6, 0, 1, 0, 0, 0 };
+    assert(!compression.DecompressRecords(truncatedRecordBlock, 1, 1, decoded));
+
     const std::vector<std::uint8_t> records = {
         10, 20, 30, 40,
         11, 22, 33, 44,
@@ -661,6 +714,9 @@ static void TestLzwBlocksAndRecordStreams()
     };
     assert(compression.CompressRecords(records, 4, 4, encoded));
     assert(compression.DecompressRecords(encoded, 4, 4, decoded));
+    assert(decoded == records);
+    assert(compression.CompressRecords(records, 4, 4, encoded, BuildLzwCompression::Format::Early));
+    assert(compression.DecompressRecords(encoded, 4, 4, decoded, BuildLzwCompression::Format::Early));
     assert(decoded == records);
 
     std::vector<std::uint8_t> largeRecord(20 * 1024);

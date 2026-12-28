@@ -544,8 +544,12 @@ bool BuildReliableUdpNetwork::Send(std::uint32_t peerIndex,
     packet.sequence = peer.nextOutgoingSequence++;
     packet.payload = payload;
     peer.outgoing.push_back(std::move(packet));
-    state_->TransmitBatch(peerIndex, false);
-    return true;
+    if (state_->TransmitBatch(peerIndex, false)) return true;
+
+    peer.outgoing.pop_back();
+    peer.nextOutgoingSequence =
+        static_cast<std::uint8_t>(peer.nextOutgoingSequence - 1u);
+    return false;
 }
 
 bool BuildReliableUdpNetwork::Receive(BuildNetworkPacket &packet)

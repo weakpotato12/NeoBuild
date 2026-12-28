@@ -22,18 +22,25 @@ public:
 
     bool Compress(const std::vector<std::uint8_t> &source,
                   std::vector<std::uint8_t> &destination) override;
+    bool Compress(const std::vector<std::uint8_t> &source,
+                  std::vector<std::uint8_t> &destination, Format format);
     bool Decompress(const std::vector<std::uint8_t> &source,
                     std::vector<std::uint8_t> &destination) override;
+    bool Decompress(const std::vector<std::uint8_t> &source,
+                    std::vector<std::uint8_t> &destination, Format format);
 
     bool CompressRecords(const std::vector<std::uint8_t> &records,
                          std::size_t recordSize, std::size_t recordCount,
-                         std::vector<std::uint8_t> &destination);
+                         std::vector<std::uint8_t> &destination,
+                         Format format = Format::Standard);
     bool DecompressRecords(const std::vector<std::uint8_t> &source,
                            std::size_t recordSize, std::size_t recordCount,
                            std::vector<std::uint8_t> &records,
                            Format format = Format::Standard) const;
 
 private:
+    bool EncodeBlock(const std::vector<std::uint8_t> &source,
+                     std::vector<std::uint8_t> &destination, Format format) const;
     bool DecodeBlock(const std::uint8_t *source, std::size_t sourceSize,
                      std::vector<std::uint8_t> &destination,
                      Format format = Format::Standard) const;

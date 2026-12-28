@@ -223,6 +223,7 @@ int BuildApplication::RunMainLoop(const BuildApplicationOptions &options, std::s
     {
         gameSession_.BeginInputFrame();
         if (!platform.PollEvents(events)) break;
+        if (timer) timer->Pump();
 
         for (const BuildInputEvent &event : events)
         {

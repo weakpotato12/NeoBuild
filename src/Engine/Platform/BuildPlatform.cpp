@@ -75,6 +75,32 @@ static BuildKey TranslateSDLKey(SDL_Scancode scanCode) noexcept
     case SDL_SCANCODE_MINUS: return BuildKey::Minus;
     case SDL_SCANCODE_EQUALS: return BuildKey::Equals;
     case SDL_SCANCODE_GRAVE: return BuildKey::Grave;
+    case SDL_SCANCODE_SLASH: return BuildKey::Slash;
+    case SDL_SCANCODE_BACKSLASH: return BuildKey::Backslash;
+    case SDL_SCANCODE_SEMICOLON: return BuildKey::Semicolon;
+    case SDL_SCANCODE_APOSTROPHE: return BuildKey::Apostrophe;
+    case SDL_SCANCODE_LEFTBRACKET: return BuildKey::LeftBracket;
+    case SDL_SCANCODE_RIGHTBRACKET: return BuildKey::RightBracket;
+    case SDL_SCANCODE_CAPSLOCK: return BuildKey::CapsLock;
+    case SDL_SCANCODE_NUMLOCKCLEAR: return BuildKey::NumLock;
+    case SDL_SCANCODE_SCROLLLOCK: return BuildKey::ScrollLock;
+    case SDL_SCANCODE_PRINTSCREEN: return BuildKey::PrintScreen;
+    case SDL_SCANCODE_PAUSE: return BuildKey::Pause;
+    case SDL_SCANCODE_KP_0: return BuildKey::Keypad0;
+    case SDL_SCANCODE_KP_1: return BuildKey::Keypad1;
+    case SDL_SCANCODE_KP_2: return BuildKey::Keypad2;
+    case SDL_SCANCODE_KP_3: return BuildKey::Keypad3;
+    case SDL_SCANCODE_KP_4: return BuildKey::Keypad4;
+    case SDL_SCANCODE_KP_5: return BuildKey::Keypad5;
+    case SDL_SCANCODE_KP_6: return BuildKey::Keypad6;
+    case SDL_SCANCODE_KP_7: return BuildKey::Keypad7;
+    case SDL_SCANCODE_KP_8: return BuildKey::Keypad8;
+    case SDL_SCANCODE_KP_9: return BuildKey::Keypad9;
+    case SDL_SCANCODE_KP_DIVIDE: return BuildKey::KeypadDivide;
+    case SDL_SCANCODE_KP_MULTIPLY: return BuildKey::KeypadMultiply;
+    case SDL_SCANCODE_KP_MINUS: return BuildKey::KeypadMinus;
+    case SDL_SCANCODE_KP_PLUS: return BuildKey::KeypadPlus;
+    case SDL_SCANCODE_KP_PERIOD: return BuildKey::KeypadPeriod;
     case SDL_SCANCODE_F1: return BuildKey::F1;
     case SDL_SCANCODE_F2: return BuildKey::F2;
     case SDL_SCANCODE_F3: return BuildKey::F3;
@@ -319,6 +345,7 @@ bool BuildPlatform::AttachExternalWindow(void *window, void *graphicsContext,
     running_ = true;
     hasFocus_ = true;
     mouseCaptured_ = false;
+    mouseCaptureRequested_ = false;
     ownsWindow_ = false;
     ownsGraphicsContext_ = false;
     ownsTextInput_ = false;
@@ -355,6 +382,7 @@ void BuildPlatform::DestroyWindow() noexcept
     running_ = false;
     headless_ = true;
     hasFocus_ = false;
+    mouseCaptureRequested_ = false;
     windowWidth_ = 0;
     windowHeight_ = 0;
 }
@@ -420,6 +448,14 @@ bool BuildPlatform::TranslateNativeEvent(const void *nativeEvent,
         event.type = BuildInputEventType::MouseWheel;
         event.wheelX = source.wheel.x;
         event.wheelY = source.wheel.y;
+        event.wheelFlipped = (source.wheel.direction & SDL_MOUSEWHEEL_FLIPPED) != 0;
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+        event.preciseWheelX = source.wheel.preciseX;
+        event.preciseWheelY = source.wheel.preciseY;
+#else
+        event.preciseWheelX = static_cast<double>(source.wheel.x);
+        event.preciseWheelY = static_cast<double>(source.wheel.y);
+#endif
         break;
     default:
         break;
@@ -464,6 +500,13 @@ bool BuildPlatform::PollEvents(std::vector<BuildInputEvent> &events)
                 } else if (nativeEvent.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
                 {
                     hasFocus_ = true;
+                    if (mouseCaptureRequested_ && window_)
+                    {
+                        SDL_SetRelativeMouseMode(SDL_TRUE);
+                        SDL_SetWindowGrab(static_cast<SDL_Window *>(window_), SDL_TRUE);
+                        SDL_ShowCursor(SDL_DISABLE);
+                        mouseCaptured_ = true;
+                    }
                     event.type = BuildInputEventType::FocusGained;
                 } else if (nativeEvent.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
                     nativeEvent.window.event == SDL_WINDOWEVENT_RESIZED)
@@ -517,6 +560,14 @@ bool BuildPlatform::PollEvents(std::vector<BuildInputEvent> &events)
                 event.type = BuildInputEventType::MouseWheel;
                 event.wheelX = nativeEvent.wheel.x;
                 event.wheelY = nativeEvent.wheel.y;
+                event.wheelFlipped = (nativeEvent.wheel.direction & SDL_MOUSEWHEEL_FLIPPED) != 0;
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+                event.preciseWheelX = nativeEvent.wheel.preciseX;
+                event.preciseWheelY = nativeEvent.wheel.preciseY;
+#else
+                event.preciseWheelX = static_cast<double>(nativeEvent.wheel.x);
+                event.preciseWheelY = static_cast<double>(nativeEvent.wheel.y);
+#endif
                 break;
             default:
                 break;
@@ -550,6 +601,7 @@ bool BuildPlatform::MakeGraphicsContextCurrent()
 bool BuildPlatform::SetMouseCapture(bool captured)
 {
 #if defined(BUILD_ENGINE_HAS_SDL2)
+    mouseCaptureRequested_ = captured;
     if (!window_) return false;
     if (captured && !hasFocus_) return false;
     if (mouseCaptured_ == captured) return true;

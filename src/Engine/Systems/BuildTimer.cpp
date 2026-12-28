@@ -92,8 +92,8 @@ std::size_t BuildTimer::Pump(std::size_t maximumCallbacks)
 
         if (event.repeat > std::chrono::milliseconds::zero())
         {
-            event.due += event.repeat;
-            if (event.due <= now) event.due = now + event.repeat;
+            while (event.due <= now)
+                event.due += event.repeat;
             auto inserted = events_.emplace(EventKey{ event.due, event.id }, event);
             eventLookup_[event.id] = inserted.first;
         }
