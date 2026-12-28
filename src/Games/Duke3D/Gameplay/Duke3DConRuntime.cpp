@@ -1097,11 +1097,18 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         {
             std::int32_t actorType = 0;
             std::int32_t tile = 0;
-            if (!parseValue(tokens[cursor + 1], actorType) ||
-                cursor + 2 >= tokens.size() ||
+            const std::string typeName = Lowercase(tokens[cursor + 1].value);
+            if (!parseValue(tokens[cursor + 1], actorType))
+            {
+                if (typeName == "notbadguy" || typeName == "item") actorType = 0;
+                else if (typeName == "enemy" || typeName == "badguy") actorType = 1;
+                else if (typeName == "badguyjunk") actorType = 2;
+                else return fail(commandToken, "useractor type is invalid");
+            }
+            if (cursor + 2 >= tokens.size() ||
                 !parseValue(tokens[cursor + 2], tile) || tile < 0 || tile > INT16_MAX ||
                 actorType < 0 || actorType > 2)
-                return fail(commandToken, "useractor type or tile is invalid");
+                return fail(commandToken, "useractor tile is invalid");
 
             const std::size_t headerLine = commandToken.line;
             cursor += 3;
@@ -1124,6 +1131,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             definition.tile = tile;
             definition.health = strength;
             definition.attackType = Duke3DActorAttackType::Passive;
+            definition.role = actorType == 2
+                ? Duke3DActorRole::Guard : Duke3DActorRole::Chaser;
             definition.moveSpeed = 0.0;
             definition.contactDamage = 0;
             definition.projectileSpeed = 0.0;
@@ -1222,7 +1231,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         }
     }
 
-    if (variables_.size() > MaximumVariables || actorStrengths_.size() > MaximumDefinitions)
+    if (variables_.size() > MaximumVariables ||
+        actorVariableDefaults_.size() > MaximumVariables ||
+        actorStrengths_.size() > MaximumDefinitions)
     {
         if (error) *error = "CON definition table limit exceeded";
         return false;
@@ -1251,9 +1262,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
     if (depth >= MaximumNesting) return false;
     const auto readVariable = [this, actorContext](const std::string &name)
     {
-        if (actorContext && actorContext->state &&
-            actorScopedVariables_.find(name) != actorScopedVariables_.end())
+        if (actorScopedVariables_.find(name) != actorScopedVariables_.end())
         {
+            if (!actorContext || !actorContext->state) return actorVariableDefaults_.at(name);
             const auto value = actorContext->state->variables.find(name);
             return value == actorContext->state->variables.end()
                 ? actorVariableDefaults_.at(name) : value->second;
@@ -1264,9 +1275,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
     const auto writeVariable = [this, actorContext](const std::string &name,
                                                     std::int32_t value)
     {
-        if (actorContext && actorContext->state &&
-            actorScopedVariables_.find(name) != actorScopedVariables_.end())
+        if (actorScopedVariables_.find(name) != actorScopedVariables_.end())
         {
+            if (!actorContext || !actorContext->state) return false;
             auto &locals = actorContext->state->variables;
             if (locals.find(name) == locals.end() && locals.size() >= MaximumVariables)
                 return false;
@@ -1327,7 +1338,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                         actorContext->state->count >= instruction.compareValue;
                     break;
                 case NativeCondition::StrengthGreater:
-                    condition = actorContext->actorHealth >= instruction.compareValue;
+                    condition = (actors_
+                        ? actors_->GetHealth(actorContext->spriteIndex)
+                        : actorContext->actorHealth) >= instruction.compareValue;
                     break;
                 case NativeCondition::PlayerHealthLess:
                     condition = player_ &&
@@ -1347,7 +1360,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     }
                     break;
                 case NativeCondition::IsDead:
-                    condition = actorContext->actorHealth <= 0;
+                    condition = (actors_
+                        ? actors_->GetHealth(actorContext->spriteIndex)
+                        : actorContext->actorHealth) <= 0;
                     break;
                 case NativeCondition::None:
                     break;
