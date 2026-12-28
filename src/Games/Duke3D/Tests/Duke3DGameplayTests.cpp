@@ -1671,6 +1671,8 @@ static void TestScriptRuntime()
 
     BuildWorld &world = engine.GetWorld();
     BuildTestRoom(world);
+    world.sectors[0].lotag = 1;
+    world.sectors[0].ceilingFlags = 1;
     world.walls[1].lotag = 5;
     world.walls[1].hitag = 2;
     BuildGameImports imports = MakeGameImports(engine.GetImports());
@@ -1767,12 +1769,33 @@ static void TestScriptRuntime()
                                   invalidInventorySource, &error),
             "script loader rejects unknown inventory item names");
 
+    BuildSprite spawnParent;
+    spawnParent.texture = 32001;
+    spawnParent.sector = 0;
+    world.sprites.push_back(spawnParent);
+    const std::size_t spawnParentIndex = world.sprites.size() - 1;
+
     BuildSprite conActor;
     conActor.texture = 1680;
+    conActor.owner = static_cast<std::int16_t>(spawnParentIndex);
     conActor.sector = 0;
     conActor.position = { 512.0, 512.0, 0.0 };
     world.sprites.push_back(conActor);
     const std::size_t conActorIndex = world.sprites.size() - 1;
+    BuildSprite secondConActor = conActor;
+    secondConActor.position.x += 256.0;
+    world.sprites.push_back(secondConActor);
+    const std::size_t secondConActorIndex = world.sprites.size() - 1;
+    BuildSprite userActorSprite = conActor;
+    userActorSprite.texture = 32000;
+    userActorSprite.position.y += 256.0;
+    world.sprites.push_back(userActorSprite);
+    const std::size_t userActorIndex = world.sprites.size() - 1;
+    BuildSprite rejectedUserActorSprite = conActor;
+    rejectedUserActorSprite.texture = 32001;
+    rejectedUserActorSprite.position.y += 512.0;
+    world.sprites.push_back(rejectedUserActorSprite);
+    const std::size_t rejectedUserActorIndex = world.sprites.size() - 1;
     Duke3DActorSystem actors;
     Require(actors.Initialize(imports), "actor system initializes for CON test");
 
@@ -1859,8 +1882,8 @@ static void TestScriptRuntime()
             "bounded CON source parses");
     Require(con.GetUnsupportedCommandCount() == 0,
             "CON parser recognizes braces and stock control lines");
-    Require(actors.GetHealth(conActorIndex) == 45,
-            "CON actor strength overrides built-in health metadata");
+    Require(actors.GetHealth(conActorIndex) == 42,
+            "actor header strength sets the built-in actor health override; body strength remains a runtime command");
     con.TriggerMapStart();
     Require(con.GetVariables().at("ready") == 1,
             "gamestartup initializes a CON gamevar");
@@ -1960,6 +1983,272 @@ static void TestScriptRuntime()
     Require(inlineCon.GetVariables().at("inline_value") == 19,
             "inline nested branches, else and following commands retain token boundaries");
 
+    const std::string actorConSource =
+        "state actor_distance_reaction\\n"
+        "    ifpdistl 128 addphealth -2\\n"
+        "    else ifpdistg 128 addphealth 1\\n"
+        "ends\\n"
+        "actor 1680 42\\n"
+        "    state actor_distance_reaction\\n"
+        "enda\\n";
+    Duke3DConRuntime actorCon;
+    Require(actorCon.LoadFromText(imports, player, interactions, actors,
+                                  actorConSource, &error),
+            "actor CON blocks compile into per-tile executable scripts");
+    const std::int32_t actorHealthBefore = player.GetState().GetHealth();
+    const std::int32_t actorArmorBefore = player.GetState().GetArmor();
+    player.GetMutableState().SetArmor(10);
+    Require(actorCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor tile invokes its CON body with sprite context");
+    Require(player.GetState().GetHealth() == actorHealthBefore - 2,
+            "ifpdistl evaluates the current actor-to-player distance through a called state");
+    Require(player.GetState().GetArmor() == 10,
+            "addphealth changes player health directly without absorbing armor");
+    Require(actorCon.RunActor(conActorIndex, 1680, 200.0),
+            "actor script can run on a later actor update");
+    Require(player.GetState().GetHealth() == actorHealthBefore - 1,
+            "ifpdistg executes the alternate player-health branch");
+    Require(actorCon.RunActor(conActorIndex, 1680, 128.0),
+            "distance boundary keeps the actor script available");
+    Require(player.GetState().GetHealth() == actorHealthBefore - 1,
+            "ifpdistl and ifpdistg are strict comparisons at the threshold");
+    player.GetMutableState().SetArmor(actorArmorBefore);
+
+    const std::string nativeActorSource =
+        "gamevar actor_result 0 0\\n"
+        "gamevar actor_ticks 7 2\\n"
+        "actor 1680 42\\n"
+        "    strength 30\\n"
+        "    addstrength 5\\n"
+        "    action act_idle\\n"
+        "    ai ai_chase\\n"
+        "    move move_forward\\n"
+        "    count 5\\n"
+        "    addvar actor_ticks 1\\n"
+        "    ifcansee addvar actor_result 1\\n"
+        "    ifhitweapon addvar actor_result 2\\n"
+        "    ifactor 1680 addvar actor_result 2048\\n"
+        "    ifactor 999 addvar actor_result 4096\\n"
+        "    ifspawnedby 32001 addvar actor_result 262144\\n"
+        "    ifspawnedby 32002 addvar actor_result 524288\\n"
+        "    ifonwater addvar actor_result 8192\\n"
+        "    ifinwater addvar actor_result 16384\\n"
+        "    ifoutside addvar actor_result 32768\\n"
+        "    ifgapzl 65 addvar actor_result 65536\\n"
+        "    ifgapzl 64 addvar actor_result 131072\\n"
+        "    ifai ai_chase addvar actor_result 4\\n"
+        "    ifaction act_idle addvar actor_result 8\\n"
+        "    ifmove move_forward addvar actor_result 16\\n"
+        "    ifcount 5 addvar actor_result 32\\n"
+        "    resetcount\\n"
+        "    ifcount 1 addvar actor_result 64\\n"
+        "    ifactioncount 0 addvar actor_result 64\\n"
+        "    ifstrength 35 addvar actor_result 128\\n"
+        "    ifphealthl 100 addvar actor_result 256\\n"
+        "    ifrnd 255 addvar actor_result 512\\n"
+        "    ifdead addvar actor_result 1024\\n"
+        "enda\\n";
+    Duke3DConRuntime nativeActorCon;
+    Require(nativeActorCon.LoadFromText(imports, player, interactions, actors,
+                                        nativeActorSource, &error),
+            "native actor predicates and state commands compile");
+    Require(actors.ApplyDamage(conActorIndex, 1),
+            "non-weapon actor damage is accepted");
+    Require(!actors.ConsumeWasHitByWeapon(conActorIndex),
+            "non-weapon damage does not set the CON ifhitweapon flag");
+    Require(actors.ApplyDamage(conActorIndex, 1, true),
+            "player weapon damage is accepted");
+    const bool wasHitByWeapon = actors.ConsumeWasHitByWeapon(conActorIndex);
+    Require(wasHitByWeapon && !actors.ConsumeWasHitByWeapon(conActorIndex),
+            "player weapon hit state is a one-shot actor-tic flag");
+    bool nativeActorOwnsUpdate = true;
+    Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
+                                    true, wasHitByWeapon, 42,
+                                    &nativeActorOwnsUpdate),
+            "native actor context executes with geometry visibility and weapon-hit inputs");
+    Require(!nativeActorOwnsUpdate,
+            "symbolic action/AI/move values leave unimplemented actor motion on fallback AI");
+    Require(nativeActorCon.GetVariables().at("actor_result") == 371711,
+            "visibility, hit, AI, action, move, counters, strength, player health and random predicates execute");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 8,
+            "gamevar flag 2 stores an independent actor-local value");
+    Require(actors.GetHealth(conActorIndex) == 35,
+            "strength and addstrength update the live actor health");
+    Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
+                                    false, false, 35),
+            "actor-local state survives a subsequent update");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 9,
+            "actor-local variables persist across calls for the same sprite");
+    Require(nativeActorCon.GetVariables().at("actor_result") == 743419,
+            "false visibility and hit predicates skip only their own branches");
+    Require(nativeActorCon.RunActor(secondConActorIndex, 1680, 100.0,
+                                    true, false, 42),
+            "the same tile program can run for another actor sprite");
+    Require(nativeActorCon.GetActorVariable(secondConActorIndex, "actor_ticks") == 8,
+            "per-actor gamevars are isolated between sprites");
+
+    world.sprites[conActorIndex].palette = 21;
+    const Duke3DPlayerState::SaveData playerBeforeConPickups =
+        player.GetState().CaptureSaveData();
+    const std::string pickupCommandSource =
+        "actor 1680 42\\n"
+        "    addammo 1 10\\n"
+        "    addweapon 2 5\\n"
+        "    addinventory 0 2\\n"
+        "    addinventory 1 20\\n"
+        "    addinventory 6 1\\n"
+        "    addinventory 7 1\\n"
+        "    addinventory 9 1\\n"
+        "    addinventory 10 1\\n"
+        "enda\\n";
+    Duke3DConRuntime pickupCommandCon;
+    Require(pickupCommandCon.LoadFromText(imports, player, interactions, actors,
+                                          pickupCommandSource, &error),
+            "native ammo, weapon and inventory commands compile");
+    Require(player.GetMutableState().SelectWeapon(Duke3DWeapon::Kick),
+            "test setup selects kick before scripted weapon pickup");
+    const std::int32_t bulletsBefore = player.GetState().GetAmmo(Duke3DAmmo::Bullets);
+    const std::int32_t shellsBefore = player.GetState().GetAmmo(Duke3DAmmo::Shells);
+    const std::int32_t armorBefore = player.GetState().GetArmor();
+    Require(pickupCommandCon.RunActor(conActorIndex, 1680, 100.0),
+            "native ammo, weapon and inventory commands execute");
+    Require(player.GetState().GetAmmo(Duke3DAmmo::Bullets) == bulletsBefore + 10 &&
+                player.GetState().GetAmmo(Duke3DAmmo::Shells) == shellsBefore + 5 &&
+                player.GetState().OwnsWeapon(Duke3DWeapon::Shotgun) &&
+                player.GetState().GetCurrentWeapon() == Duke3DWeapon::Shotgun,
+            "addammo and addweapon map ammo and auto-equip from the kick weapon");
+    Require(player.GetState().GetArmor() == armorBefore + 20 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Steroids) == 2 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::NightVision) == 1 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Medkit) == 1 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::ProtectiveBoots) == 1 &&
+                player.GetState().HasKeycard(Duke3DKeycard::Blue),
+            "addinventory maps supported items, armor and palette-specific keycards");
+    Require(pickupCommandCon.RunActor(conActorIndex, 1680, 100.0),
+            "native inventory script can be invoked on a later actor update");
+    Require(player.GetState().GetArmor() == armorBefore + 40 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Steroids) == 2 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::NightVision) == 1 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Medkit) == 1 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::ProtectiveBoots) == 1,
+            "addinventory overwrites item quantities while armor continues to accumulate");
+    const std::string unsupportedInventorySource =
+        "actor 1680 42\\n"
+        "    addhealth 5\\n"
+        "    addinventory 3 1\\n"
+        "enda\\n";
+    Duke3DConRuntime unsupportedInventoryCon;
+    Require(unsupportedInventoryCon.LoadFromText(imports, player, interactions, actors,
+                                                  unsupportedInventorySource, &error),
+            "unsupported Holoduke inventory command parses");
+    const std::int32_t healthBeforeUnsupportedInventory =
+        player.GetState().GetHealth();
+    Require(!unsupportedInventoryCon.RunActor(conActorIndex, 1680, 100.0) &&
+                player.GetState().GetHealth() == healthBeforeUnsupportedInventory,
+            "unsupported Holoduke inventory rejects the entire actor body before side effects");
+    Require(player.GetMutableState().RestoreSaveData(playerBeforeConPickups),
+            "player state is restored after CON pickup tests");
+
+    const Duke3DPlayerState::SaveData healthBeforeConHealth =
+        player.GetState().CaptureSaveData();
+    const std::string godModeHealthSource =
+        "actor 1680 42\\n"
+        "    addphealth -10\\n"
+        "enda\\n";
+    Duke3DConRuntime godModeHealthCon;
+    Require(godModeHealthCon.LoadFromText(imports, player, interactions, actors,
+                                          godModeHealthSource, &error),
+            "god-mode addphealth actor script compiles");
+    player.GetMutableState().SetGodMode(true);
+    const std::int32_t godModeHealth = player.GetState().GetHealth();
+    Require(godModeHealthCon.RunActor(conActorIndex, 1680, 100.0),
+            "god-mode addphealth actor script executes");
+    Require(player.GetState().GetHealth() == godModeHealth,
+            "addphealth does not damage a god-mode player");
+    player.GetMutableState().SetGodMode(false);
+
+    const std::string atomicHealthSource =
+        "define ATOMICHEALTH 1680\\n"
+        "actor 1680 42\\n"
+        "    addphealth 80\\n"
+        "enda\\n";
+    Duke3DConRuntime atomicHealthCon;
+    Require(atomicHealthCon.LoadFromText(imports, player, interactions, actors,
+                                         atomicHealthSource, &error),
+            "Atomic Health tile definition compiles");
+    const std::int32_t healthBeforeAtomic = player.GetState().GetHealth();
+    Require(atomicHealthCon.RunActor(conActorIndex, 1680, 100.0),
+            "Atomic Health actor script executes");
+    Require(player.GetState().GetHealth() ==
+                std::min(200, healthBeforeAtomic + 80),
+            "addphealth on ATOMICHEALTH permits the double-health cap");
+    const Duke3DPlayerState::SaveData atomicHealthSave =
+        player.GetState().CaptureSaveData();
+    Duke3DPlayerState restoredAtomicHealth;
+    Require(restoredAtomicHealth.RestoreSaveData(atomicHealthSave) &&
+                restoredAtomicHealth.GetHealth() == player.GetState().GetHealth(),
+            "Atomic Health overcharge survives player save-state validation");
+    Duke3DPlayerState::SaveData invalidAtomicHealthSave = atomicHealthSave;
+    invalidAtomicHealthSave.health = 201;
+    Require(!restoredAtomicHealth.RestoreSaveData(invalidAtomicHealthSave),
+            "player save-state validation rejects health above the Atomic Health cap");
+
+    Duke3DConRuntime regularHealthCon;
+    Require(regularHealthCon.LoadFromText(imports, player, interactions, actors,
+                                          godModeHealthSource, &error),
+            "ordinary addphealth actor script compiles");
+    const std::int32_t overchargedHealth = player.GetState().GetHealth();
+    Require(regularHealthCon.RunActor(conActorIndex, 1680, 100.0),
+            "ordinary addphealth actor script executes");
+    Require(player.GetState().GetHealth() == overchargedHealth - 10,
+            "ordinary addphealth can damage but not heal overcharged health");
+    player.GetMutableState().RestoreSaveData(healthBeforeConHealth);
+
+    Require(!actorCon.RunActor(conActorIndex, 9999, 100.0),
+            "tiles without an actor declaration have no CON actor body");
+
+    const std::string unsupportedActorSource =
+        "actor 1680 42\\n"
+        "    ifunknownnative 0 addphealth -50\\n"
+        "enda\\n";
+    Duke3DConRuntime unsupportedActorCon;
+    Require(unsupportedActorCon.LoadFromText(imports, player, interactions, actors,
+                                             unsupportedActorSource, &error),
+            "unsupported stock actor blocks remain loadable");
+    const std::int32_t healthBeforeUnsupportedActor = player.GetState().GetHealth();
+    Require(!unsupportedActorCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor scripts containing unsupported predicates do not execute partially");
+    Require(player.GetState().GetHealth() == healthBeforeUnsupportedActor,
+            "skipped partial actor scripts do not duplicate fallback AI effects");
+
+    const std::string unknownActorCommandSource =
+        "actor 1680 42\\n"
+        "    addphealth -50\\n"
+        "    unknownnativecommand 0\\n"
+        "enda\\n";
+    Duke3DConRuntime unknownActorCommandCon;
+    Require(unknownActorCommandCon.LoadFromText(imports, player, interactions, actors,
+                                                unknownActorCommandSource, &error),
+            "unknown actor commands remain parseable and bounded");
+    Require(!unknownActorCommandCon.RunActor(conActorIndex, 1680, 100.0),
+            "unknown ordinary commands mark the whole actor program unsupported");
+    Require(player.GetState().GetHealth() == healthBeforeUnsupportedActor,
+            "supported commands are not partially executed before an unknown actor command");
+
+    std::string oversizedActorSource = "actor 1680 42\\n";
+    for (std::size_t index = 0; index < 2049; ++index)
+        oversizedActorSource += "    addphealth -1\\n";
+    oversizedActorSource += "enda\\n";
+    Duke3DConRuntime oversizedActorCon;
+    Require(oversizedActorCon.LoadFromText(imports, player, interactions, actors,
+                                           oversizedActorSource, &error),
+            "oversized actor scripts parse within the compile-time instruction bound");
+    const std::int32_t healthBeforeOversizedActor = player.GetState().GetHealth();
+    Require(!oversizedActorCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor scripts above the per-update execution budget are rejected at preflight");
+    Require(player.GetState().GetHealth() == healthBeforeOversizedActor,
+            "execution-budget rejection occurs before actor script side effects");
+
     std::string largeState = "gamevar large_count 0 0\nstate large_body\n";
     for (std::size_t index = 0; index < 4097; ++index)
         largeState += "    addvar large_count 1\n";
@@ -1976,20 +2265,49 @@ static void TestScriptRuntime()
                              atomicControl, &error),
             "CON runtime recognizes globalsound and state declarations with modifiers");
     const std::string userActorState =
-        "state inner_state\n"
-        "    addhealth 1\n"
-        "ends\n"
-        "useractor enemy 1680 20\n"
-        "    state inner_state\n"
-        "enda\n";
-    Require(con.LoadFromText(imports, player, interactions, actors,
-                             userActorState, &error),
-            "CON parser skips useractor blocks containing state calls");
-    Require(con.LoadFromText(imports, player, interactions, actors,
-                             "actor 1680 -1 extra_action\n"
-                             "    strength -1\n"
-                             "enda\n", &error),
-            "CON parser accepts actor extra tokens and negative sentinel strength");
+        "state inner_state\\n"
+        "    addhealth 1\\n"
+        "ends\\n"
+        "useractor enemy 32000 20\\n"
+        "    state inner_state\\n"
+        "enda\\n";
+    Duke3DConRuntime userActorCon;
+    Require(userActorCon.LoadFromText(imports, player, interactions, actors,
+                                      userActorState, &error),
+            "CON parser compiles useractor declarations into actor scripts");
+    const std::int32_t userActorHealth = player.GetState().GetHealth();
+    Require(actors.IsActor(userActorIndex) && actors.GetHealth(userActorIndex) == 20,
+            "useractor declaration registers its matching live map sprite");
+    Require(userActorCon.RunActor(userActorIndex, 32000, 100.0),
+            "useractor tile invokes its declared state program");
+    Require(player.GetState().GetHealth() == std::min(100, userActorHealth + 1),
+            "useractor scripts execute their supported state commands");
+    Duke3DConRuntime invalidUserActorCon;
+    Require(!invalidUserActorCon.LoadFromText(imports, player, interactions, actors,
+                                              "useractor enemy 32001 20\\n"
+                                              "    addhealth 1\\n", &error),
+            "malformed useractor declarations reject the CON file");
+    Require(!actors.IsActor(rejectedUserActorIndex),
+            "a rejected CON file cannot leave a partially registered useractor tile");
+
+    const std::string killActorSource =
+        "gamevar after_killit 0 0\\n"
+        "gamevar kill_state 0 2\\n"
+        "actor 1680 42\\n"
+        "    setvar kill_state 77\\n"
+        "    killit\\n"
+        "    addvar after_killit 1\\n"
+        "enda\\n";
+    Duke3DConRuntime killActorCon;
+    Require(killActorCon.LoadFromText(imports, player, interactions, actors,
+                                     killActorSource, &error),
+            "killit actor program parses");
+    Require(killActorCon.RunActor(conActorIndex, 1680, 100.0),
+            "killit actor program executes");
+    Require(actors.GetHealth(conActorIndex) == 0 &&
+                killActorCon.GetVariables().at("after_killit") == 0 &&
+                killActorCon.GetActorVariable(conActorIndex, "kill_state") == 0,
+            "killit removes the actor, terminates its body and clears per-actor state");
 
     std::int32_t negativeValue = 0;
     std::int32_t hexValue = 0;

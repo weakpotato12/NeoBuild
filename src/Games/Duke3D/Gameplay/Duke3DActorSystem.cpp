@@ -3,6 +3,7 @@
 #include "Duke3DDataFile.h"
 #include "Duke3DSpawnRules.h"
 #include "Duke3DPlayerController.h"
+#include "Duke3DConRuntime.h"
 
 #include <Core/BuildWorld.h>
 #include <Geometry/BuildGeometry.h>
@@ -61,6 +62,7 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
     definitions_.clear();
     killCount_ = 0;
     difficulty_ = 1;
+    mapActorsBuilt_ = false;
 
     // These are the standard actor tile numbers, with simple rules so maps
     // can be played without first writing a separate actor list.
@@ -189,6 +191,7 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
     }
 
     BuildActorsFromMap();
+    mapActorsBuilt_ = true;
     SetDifficulty(difficulty_);
     return true;
 }
@@ -197,11 +200,13 @@ void Duke3DActorSystem::Shutdown() noexcept
 {
     imports_ = nullptr;
     sounds_ = nullptr;
+    conRuntime_ = nullptr;
     definitions_.clear();
     actors_.clear();
     projectiles_.clear();
     impacts_.clear();
     killCount_ = 0;
+    mapActorsBuilt_ = false;
 }
 
 void Duke3DActorSystem::SetDifficulty(std::uint8_t difficulty) noexcept
@@ -242,6 +247,24 @@ bool Duke3DActorSystem::RegisterDefinition(const Duke3DActorDefinition &definiti
         return false;
 
     definitions_[definition.tile] = definition;
+    if (mapActorsBuilt_ && imports_ && imports_->world)
+    {
+        for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
+        {
+            const BuildSprite &sprite = imports_->world->sprites[index];
+            if (sprite.texture != definition.tile || sprite.sector < 0 ||
+                (sprite.flags & HiddenSpriteFlag) != 0 || IsActor(index))
+                continue;
+            Actor actor;
+            actor.spriteIndex = index;
+            actor.health = definition.health;
+            actor.maximumHealth = definition.health;
+            actor.homePosition = sprite.position;
+            actor.patrolOutbound = true;
+            actors_.push_back(actor);
+        }
+        SetDifficulty(difficulty_);
+    }
     return true;
 }
 
@@ -303,7 +326,8 @@ std::size_t Duke3DActorSystem::BuildActorsFromMap()
 }
 
 bool Duke3DActorSystem::ApplyDamage(std::size_t spriteIndex,
-                                    std::int32_t amount) noexcept
+                                    std::int32_t amount,
+                                    bool byPlayerWeapon) noexcept
 {
     if (amount <= 0) return false;
 
@@ -322,10 +346,12 @@ bool Duke3DActorSystem::ApplyDamage(std::size_t spriteIndex,
 
     const std::int32_t finalDamage = static_cast<std::int32_t>(std::min<double>(
         static_cast<double>(INT32_MAX), std::ceil(scaledAmount)));
+    actor->wasHitByWeapon = actor->wasHitByWeapon || byPlayerWeapon;
     actor->health = std::max(0, actor->health - finalDamage);
     if (actor->health == 0)
     {
         actor->alive = false;
+        if (conRuntime_) conRuntime_->ForgetActorState(spriteIndex);
         actor->state = Duke3DActorState::Dead;
         actor->stateTimer = 0.0;
         actor->effect = Duke3DActorEffect::None;
@@ -342,6 +368,54 @@ bool Duke3DActorSystem::ApplyDamage(std::size_t spriteIndex,
             sounds_->PlayAt("enemy_pain", soundPosition, soundSector, {}, static_cast<std::int32_t>(spriteIndex));
     }
     return true;
+}
+
+
+bool Duke3DActorSystem::SetActorHealth(std::size_t spriteIndex,
+                                       std::int32_t health) noexcept
+{
+    Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive) return false;
+    if (health <= 0) return KillActor(spriteIndex);
+    actor->health = std::clamp(health, 1, 1000000);
+    actor->maximumHealth = std::max(actor->maximumHealth, actor->health);
+    return true;
+}
+
+bool Duke3DActorSystem::AddActorHealth(std::size_t spriteIndex,
+                                       std::int32_t amount) noexcept
+{
+    Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive || amount == 0) return false;
+    const std::int64_t updated = static_cast<std::int64_t>(actor->health) + amount;
+    if (updated <= 0) return KillActor(spriteIndex);
+    return SetActorHealth(spriteIndex, static_cast<std::int32_t>(
+        std::min<std::int64_t>(updated, 1000000)));
+}
+
+bool Duke3DActorSystem::KillActor(std::size_t spriteIndex) noexcept
+{
+    Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive) return false;
+    actor->health = 0;
+    actor->alive = false;
+    if (conRuntime_) conRuntime_->ForgetActorState(spriteIndex);
+    actor->state = Duke3DActorState::Dead;
+    actor->stateTimer = 0.0;
+    actor->effect = Duke3DActorEffect::None;
+    actor->effectRemaining = 0.0;
+    RemoveActorFromWorld(*actor);
+    ++killCount_;
+    return true;
+}
+
+bool Duke3DActorSystem::ConsumeWasHitByWeapon(std::size_t spriteIndex) noexcept
+{
+    Actor *actor = FindActor(spriteIndex);
+    if (!actor) return false;
+    const bool wasHit = actor->wasHitByWeapon;
+    actor->wasHitByWeapon = false;
+    return wasHit;
 }
 
 bool Duke3DActorSystem::ApplyEffect(std::size_t spriteIndex,
@@ -396,7 +470,8 @@ bool Duke3DActorSystem::HasLivingActorWithinRadius(const BuildVector3 &position,
 void Duke3DActorSystem::ApplyRadiusDamage(const BuildVector3 &position,
                                           std::int32_t sector,
                                           double radius,
-                                          std::int32_t damage) noexcept
+                                          std::int32_t damage,
+                                          bool byPlayerWeapon) noexcept
 {
     if (!imports_ || !imports_->world || radius <= 0.0 || damage <= 0)
         return;
@@ -427,7 +502,7 @@ void Duke3DActorSystem::ApplyRadiusDamage(const BuildVector3 &position,
         const double scale = std::max(0.0, 1.0 - distance / radius);
         const std::int32_t scaledDamage = std::max(1, static_cast<std::int32_t>(
             std::lround(static_cast<double>(damage) * scale)));
-        ApplyDamage(actor.spriteIndex, scaledDamage);
+        ApplyDamage(actor.spriteIndex, scaledDamage, byPlayerWeapon);
     }
 }
 
@@ -581,16 +656,11 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     if (actor.effectRemaining <= 0.0)
         actor.effect = Duke3DActorEffect::None;
 
-    if (actor.effect == Duke3DActorEffect::Frozen)
-        return;
-
-    if (actor.state == Duke3DActorState::Pain && actor.stateTimer > 0.0)
-        return;
-
     const BuildCamera &camera = imports_->world->camera;
     const double dx = camera.position.x - sprite->position.x;
     const double dy = camera.position.y - sprite->position.y;
     const double distance = std::sqrt(dx * dx + dy * dy);
+
     const BuildVector3 actorEye{
         sprite->position.x,
         sprite->position.y,
@@ -598,6 +668,24 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     };
     const bool canSeePlayer = imports_->geometry->CanSee(
         actorEye, sprite->sector, camera.position, camera.sector);
+
+    // A supported actor CON body owns this update. Visibility and the one-tick
+    // weapon-hit flag are sampled before the script; unsupported bodies remain
+    // wholly non-executable and fall back to the independent AI.
+    const bool hitByWeapon = actor.wasHitByWeapon;
+    actor.wasHitByWeapon = false;
+    bool conOwnsActorUpdate = false;
+    if (conRuntime_ && conRuntime_->RunActor(
+        actor.spriteIndex, sprite->texture, distance, canSeePlayer,
+        hitByWeapon, actor.health, &conOwnsActorUpdate) &&
+        conOwnsActorUpdate)
+        return;
+
+    if (actor.effect == Duke3DActorEffect::Frozen)
+        return;
+
+    if (actor.state == Duke3DActorState::Pain && actor.stateTimer > 0.0)
+        return;
 
     if (definition->attackType == Duke3DActorAttackType::Passive)
     {

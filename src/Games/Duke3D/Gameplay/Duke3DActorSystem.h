@@ -10,6 +10,7 @@
 #include <vector>
 
 class Duke3DPlayerController;
+class Duke3DConRuntime;
 
 enum class Duke3DActorState : std::uint8_t
 {
@@ -88,14 +89,21 @@ public:
     // Skill used to decide which map actors exist. Set before Initialize.
     void SetSpawnSkill(std::uint8_t skill) noexcept { spawnSkill_ = skill; }
     std::size_t BuildActorsFromMap();
-    bool ApplyDamage(std::size_t spriteIndex, std::int32_t amount) noexcept;
+    bool ApplyDamage(std::size_t spriteIndex, std::int32_t amount,
+                     bool byPlayerWeapon = false) noexcept;
+    bool SetActorHealth(std::size_t spriteIndex, std::int32_t health) noexcept;
+    bool AddActorHealth(std::size_t spriteIndex, std::int32_t amount) noexcept;
+    bool KillActor(std::size_t spriteIndex) noexcept;
+    bool ConsumeWasHitByWeapon(std::size_t spriteIndex) noexcept;
     bool ApplyEffect(std::size_t spriteIndex, Duke3DActorEffect effect,
                      double durationSeconds) noexcept;
     bool HasLivingActorWithinRadius(const BuildVector3 &position, std::int32_t sector,
                                     double radius) const noexcept;
     void ApplyRadiusDamage(const BuildVector3 &position, std::int32_t sector,
-                           double radius, std::int32_t damage) noexcept;
+                           double radius, std::int32_t damage,
+                           bool byPlayerWeapon = false) noexcept;
     void FixedUpdate(double deltaSeconds, Duke3DPlayerController &player);
+    void SetConRuntime(Duke3DConRuntime *runtime) noexcept { conRuntime_ = runtime; }
 
     bool IsActor(std::size_t spriteIndex) const noexcept;
     std::int32_t GetHealth(std::size_t spriteIndex) const noexcept;
@@ -120,6 +128,7 @@ private:
         Duke3DActorState state = Duke3DActorState::Dormant;
         Duke3DActorEffect effect = Duke3DActorEffect::None;
         bool alive = true;
+        bool wasHitByWeapon = false;
         BuildVector3 homePosition{};
         bool patrolOutbound = true;
     };
@@ -160,6 +169,7 @@ private:
 
     const BuildGameImports *imports_ = nullptr;
     Duke3DSoundBank *sounds_ = nullptr;
+    Duke3DConRuntime *conRuntime_ = nullptr;
     std::unordered_map<std::int32_t, Duke3DActorDefinition> definitions_;
     std::vector<Actor> actors_;
     std::vector<Projectile> projectiles_;
@@ -167,4 +177,5 @@ private:
     std::size_t killCount_ = 0;
     std::uint8_t difficulty_ = 1;
     std::uint8_t spawnSkill_ = 1;
+    bool mapActorsBuilt_ = false;
 };

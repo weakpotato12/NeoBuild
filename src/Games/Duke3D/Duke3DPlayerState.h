@@ -114,6 +114,8 @@ public:
 
     std::int32_t GetHealth() const noexcept { return health_; }
     std::int32_t GetArmor() const noexcept { return armor_; }
+    bool IsGodMode() const noexcept { return godMode_; }
+    void SetGodMode(bool enabled) noexcept { godMode_ = enabled; }
     Duke3DWeapon GetCurrentWeapon() const noexcept { return currentWeapon_; }
 
     std::int32_t GetCurrentAmmo() const noexcept
@@ -251,6 +253,25 @@ public:
                 100, static_cast<std::int64_t>(health_) + amount));
     }
 
+    // CON addphealth changes health directly; it does not consume armor.
+    void AdjustHealth(std::int32_t amount, bool atomicHealth = false) noexcept
+    {
+        if (godMode_ || amount == 0 || health_ <= 0) return;
+
+        const std::int64_t adjusted =
+            static_cast<std::int64_t>(health_) + amount;
+        std::int64_t result = std::max<std::int64_t>(0, adjusted);
+        if (amount > 0)
+        {
+            const std::int32_t maximum = atomicHealth ? 200 : 100;
+            // A non-Atomic Health actor cannot heal a player who is already
+            // above normal maximum health.
+            if (!atomicHealth && health_ > 100) return;
+            result = std::min<std::int64_t>(result, maximum);
+        }
+        health_ = static_cast<std::int32_t>(result);
+    }
+
     void AddAmmo(Duke3DAmmo type, std::int32_t amount) noexcept
     {
         const std::size_t index = static_cast<std::size_t>(type);
@@ -280,6 +301,13 @@ public:
         if (!OwnsWeapon(weapon)) return false;
         currentWeapon_ = weapon;
         return true;
+    }
+
+    void SetInventoryCount(Duke3DInventoryItem item, std::int32_t amount) noexcept
+    {
+        const std::size_t index = static_cast<std::size_t>(item);
+        if (index < inventory_.size())
+            inventory_[index] = Clamp(amount, 0, 99);
     }
 
     void AddInventory(Duke3DInventoryItem item, std::int32_t amount) noexcept
@@ -408,7 +436,7 @@ public:
     bool RestoreSaveData(const SaveData &data) noexcept
     {
         const std::size_t weaponIndex = static_cast<std::size_t>(data.currentWeapon);
-        if (data.health < 0 || data.health > 100 || data.armor < 0 || data.armor > 100 ||
+        if (data.health < 0 || data.health > 200 || data.armor < 0 || data.armor > 100 ||
             weaponIndex >= data.ownedWeapons.size() || !data.ownedWeapons[weaponIndex] ||
             !std::isfinite(data.steroidsRemaining) || data.steroidsRemaining < 0.0 ||
             data.steroidsRemaining > 120.0 || !std::isfinite(data.jetpackRemaining) ||
@@ -467,6 +495,7 @@ private:
 
     std::int32_t health_ = 100;
     std::int32_t armor_ = 0;
+    bool godMode_ = false;
     Duke3DWeapon currentWeapon_ = Duke3DWeapon::Pistol;
     AmmoArray ammunition_{};
     WeaponArray ownedWeapons_{};
