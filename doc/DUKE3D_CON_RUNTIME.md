@@ -41,8 +41,19 @@ it is not a compatibility claim.
   bands (0–3 advance each actor-script update, 4–7 every second update, 8–11
   every third, and so on). The view type is retained but directional view
   selection is not applied yet.
-- Top-level `ai` and `move` declarations are recognized and ignored. Their
-  original AI and movement definitions are not compiled.
+- Top-level `move NAME HORIZONTAL [VERTICAL]` definitions compile into
+  horizontal and vertical velocity targets; omitted components default to zero.
+- Top-level `ai NAME ACTION MOVE [FLAGS...]` definitions bind an action,
+  movement definition and supported movement flags. `ai NAME` in an actor
+  body selects all three and resets the associated actor counters. The current
+  flag subset is `geth`, `getv`, `faceplayer`, `faceplayerslow`,
+  `faceplayersmart`, `jumptoplayer`, `spin`, `randomangle`,
+  `seekplayer` and `fleeenemy`.
+- Actor-body `move NAME [FLAGS...]` selects a compiled movement definition.
+  Horizontal motion is collision-clipped through the engine geometry service;
+  vertical motion is bounded by the current sector's ceiling and floor.
+  `dodgebullet` and `furthestdir` are recognized but cause the actor body to
+  fail preflight until their behavior is implemented.
 
 At the current game integration boundary, map setup completes before
 `gamestartup` and `EVENT_INIT` are invoked. Each fixed gameplay update runs
@@ -74,10 +85,9 @@ Actor-body native conditions currently include:
   including its projectile splash explosions. Hits from actor projectiles and
   generic radius damage do not set this flag. The signal is consumed for the
   actor's next script update.
-- `ifai`, `ifaction`, `ifmove`: compare a symbolic name previously assigned
-  by the corresponding actor command. `action` names now select bounded
-  sequential frame playback; `ai` and `move` remain state storage only and
-  do not execute original AI or movement definitions.
+- `ifai`, `ifaction`, `ifmove`: compare the currently selected AI, action
+  and move names. AI selection binds its declared action, movement definition
+  and movement flags; move selection binds its declared velocity targets.
 - `ifcount` / `ifactioncount`: compare the per-sprite script counters.
   Counters advance once per actor-script update and can be set/reset by the
   commands below. This timing is an approximation, not the original actor tic
@@ -114,9 +124,12 @@ Actor-body native commands currently include:
   script dispatch, health definitions and save/restore. This is sequential,
   sequential playback only; view-angle selection, interpolation and
   exact original tic scheduling remain open.
-- `ai NAME` and `move NAME` store symbolic state names only. They do not
-  execute original AI or movement definitions, so the built-in simplified AI
-  remains the fallback.
+- `ai NAME` applies a compiled AI descriptor and resets action, move and
+  script counters. `move NAME [FLAGS...]` selects a compiled move and its
+  movement flags. Horizontal acceleration, vertical acceleration, turning,
+  spin, jump impulse and random initial angle are implemented approximately.
+  Movement uses engine collision clipping; the original integer velocity,
+  sprite-specific collision and actor sleep behavior are not reproduced.
 - `addammo WEAPON AMOUNT` adds ammunition to the weapon's mapped ammo pool;
   `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition,
   selecting it when the current weapon is kick. Weapon indices follow the Duke
@@ -149,7 +162,7 @@ except for the symbolic `action`/`ai`/`move` subset described above.
 The parser has a bounded keyword/operand catalog and is not a complete Atomic
 CON grammar or preprocessor. It does not provide general expressions, full
 variable flags/scopes, original per-player state, directional actor action
-views, original AI/move execution, native actor-local physics, projectile and
+views, complete AI flag semantics, native actor-local physics, projectile and
 weapon scripting,
 spawning, sounds, inventory commands, sector/wall mutation, rendering, file or
 native calls, multiplayer synchronization, or complete event sequencing.
@@ -184,7 +197,8 @@ startup and event handlers, variable operations and comparisons, nested and
 same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
 visibility inputs, weapon-only `ifhitweapon` signaling, AI/action/move state
-comparisons, action-definition parsing and relative frame playback, stable
+comparisons, action-definition parsing and relative frame playback, bounded
+AI/move definition parsing and collision-clipped actor movement, stable
 source-tile damage/save behavior, actor counters and health commands, actor-local gamevar
 persistence and isolation between sprites, `useractor` registration and state
 execution, unsupported-predicate/command fail-closed behavior, execution-budget

@@ -99,6 +99,25 @@ bool ParseInteger(const std::string &text, std::int32_t &value)
     return Duke3DParseInteger(text, value);
 }
 
+bool AddActorMoveFlag(const std::string &name, Duke3DActorMotion &motion)
+{
+    if (name == "geth") motion.accelerateHorizontal = true;
+    else if (name == "getv") motion.accelerateVertical = true;
+    else if (name == "faceplayer") motion.facePlayer = true;
+    else if (name == "faceplayerslow") motion.facePlayerSlow = true;
+    else if (name == "faceplayersmart") motion.facePlayerSmart = true;
+    else if (name == "jumptoplayer") motion.jumpToPlayer = true;
+    else if (name == "spin") motion.spin = true;
+    else if (name == "randomangle") motion.randomAngle = true;
+    else if (name == "seekplayer") motion.seekPlayer = true;
+    else if (name == "fleeenemy") motion.fleeEnemy = true;
+    else if (name == "dodgebullet" || name == "furthestdir")
+        motion.supported = false;
+    else
+        return false;
+    return true;
+}
+
 bool Lex(const std::string &source, TokenLines &lines, std::string *error)
 {
     lines.clear();
@@ -392,6 +411,8 @@ void Duke3DConRuntime::Shutdown() noexcept
     constants_.clear();
     states_.clear();
     actions_.clear();
+    moves_.clear();
+    aiDefinitions_.clear();
     actorScripts_.clear();
     actorStates_.clear();
     actorVariableDefaults_.clear();
@@ -436,7 +457,6 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         spriteIndex < imports_->world->sprites.size())
         actorSpritePalette = imports_->world->sprites[spriteIndex].palette;
 
-    bool usesSymbolicActorState = false;
     std::set<std::string> activeStates;
     std::set<std::string> createdVariables;
     std::function<bool(const std::vector<Instruction> &, std::size_t,
@@ -473,10 +493,30 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     actorSpritePalette != 23)
                     return false;
             }
-            if (instruction.operation == Operation::SetActorAction ||
-                instruction.operation == Operation::SetActorAI ||
-                instruction.operation == Operation::SetActorMove)
-                usesSymbolicActorState = true;
+            if (instruction.operation == Operation::SetActorAction &&
+                instruction.name != "0" &&
+                actions_.find(instruction.name) == actions_.end())
+                return false;
+            if (instruction.operation == Operation::SetActorAI)
+            {
+                const auto definition = aiDefinitions_.find(instruction.name);
+                if (definition == aiDefinitions_.end() ||
+                    !definition->second.motion.supported)
+                    return false;
+                if (definition->second.action != "0" &&
+                    actions_.find(definition->second.action) == actions_.end())
+                    return false;
+                if (definition->second.move != "0" &&
+                    moves_.find(definition->second.move) == moves_.end())
+                    return false;
+            }
+            if (instruction.operation == Operation::SetActorMove)
+            {
+                if ((instruction.name != "0" &&
+                     moves_.find(instruction.name) == moves_.end()) ||
+                    !instruction.motion.supported)
+                    return false;
+            }
 
             std::size_t instructionCost = 1;
             if (instruction.operation == Operation::SetVariable ||
@@ -536,6 +576,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     state.count = state.count == INT32_MAX ? state.count : state.count + 1;
     state.actionCount = state.actionCount == INT32_MAX
         ? state.actionCount : state.actionCount + 1;
+    state.moveCount = state.moveCount == INT32_MAX
+        ? state.moveCount : state.moveCount + 1;
+    state.motion.moveCounter = state.moveCount;
     state.terminated = false;
     std::int16_t sectorLotag = 0;
     std::uint16_t ceilingFlags = 0;
@@ -592,7 +635,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     activeActorStateErasePending_ = false;
     if (eraseActiveState) actorStates_.erase(spriteIndex);
     if (ownsActorUpdate)
-        *ownsActorUpdate = executed && !usesSymbolicActorState;
+        *ownsActorUpdate = executed;
     return executed;
 }
 
@@ -631,6 +674,47 @@ bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
         return false;
 
     *tile = static_cast<std::int32_t>(resolvedTile);
+    return true;
+}
+
+bool Duke3DConRuntime::GetActorMotion(std::size_t spriteIndex,
+                                      Duke3DActorMotion *motion) const noexcept
+{
+    if (!motion) return false;
+    *motion = {};
+
+    const auto actor = actorStates_.find(spriteIndex);
+    if (actor == actorStates_.end()) return false;
+
+    *motion = actor->second.motion;
+    motion->moveCounter = actor->second.moveCount;
+    if (actor->second.move != "0" && !actor->second.move.empty())
+    {
+        const auto definition = moves_.find(actor->second.move);
+        if (definition == moves_.end()) return false;
+        motion->horizontalSpeed = definition->second.horizontalSpeed;
+        motion->verticalSpeed = definition->second.verticalSpeed;
+    }
+
+    return motion->horizontalSpeed != 0 || motion->verticalSpeed != 0 ||
+        motion->accelerateHorizontal || motion->accelerateVertical ||
+        motion->facePlayer || motion->facePlayerSlow || motion->facePlayerSmart ||
+        motion->jumpToPlayer || motion->spin || motion->seekPlayer ||
+        motion->fleeEnemy || motion->randomAngle;
+}
+
+bool Duke3DConRuntime::ConsumeActorRandomAngle(std::size_t spriteIndex,
+                                                std::int32_t *angle) noexcept
+{
+    if (!angle) return false;
+    const auto actor = actorStates_.find(spriteIndex);
+    if (actor == actorStates_.end() || !actor->second.randomAnglePending)
+        return false;
+
+    ActorLocalState &state = actor->second;
+    state.randomSeed = state.randomSeed * 1664525u + 1013904223u;
+    *angle = static_cast<std::int32_t>((state.randomSeed >> 16) & 2047u);
+    state.randomAnglePending = false;
     return true;
 }
 
@@ -1119,15 +1203,31 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "resetactioncount" ? Operation::ResetActorActionCount
                                                     : Operation::KillActor;
             ++cursor;
-        } else if ((operation == "action" || operation == "ai" ||
-                    operation == "move") && cursor + 1 < tokens.size())
+        } else if ((operation == "action" || operation == "ai") &&
+                   cursor + 1 < tokens.size())
         {
             instruction.name = Lowercase(tokens[cursor + 1].value);
             if (!IsName(instruction.name))
                 return fail(commandToken, "invalid actor " + operation + " name");
             instruction.operation = operation == "action" ? Operation::SetActorAction
-                : operation == "ai" ? Operation::SetActorAI : Operation::SetActorMove;
+                                                            : Operation::SetActorAI;
             cursor += 2;
+        } else if (operation == "move" && cursor + 1 < tokens.size())
+        {
+            instruction.name = Lowercase(tokens[cursor + 1].value);
+            if (!IsName(instruction.name))
+                return fail(commandToken, "invalid actor move name");
+            instruction.operation = Operation::SetActorMove;
+            const std::size_t line = commandToken.line;
+            cursor += 2;
+            while (cursor < tokens.size() && tokens[cursor].line == line)
+            {
+                if (!AddActorMoveFlag(Lowercase(tokens[cursor].value),
+                                      instruction.motion))
+                    return fail(commandToken, "unsupported move flag " +
+                        tokens[cursor].value);
+                ++cursor;
+            }
         } else if (operation == "state" && cursor + 1 < tokens.size())
         {
             instruction.operation = Operation::CallState;
@@ -1408,8 +1508,72 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 actions_.size() >= MaximumDefinitions)
                 return fail(commandToken, "action definition limit exceeded");
             actions_[name] = definition;
-        } else if (command == "ai" || command == "move" ||
-                   command == "include" || command == "definelevelname" ||
+        } else if (command == "move")
+        {
+            if (cursor + 1 >= tokens.size() ||
+                tokens[cursor + 1].line != commandToken.line ||
+                !IsName(tokens[cursor + 1].value))
+                return fail(commandToken, "move declaration is missing a valid name");
+
+            const std::string name = Lowercase(tokens[cursor + 1].value);
+            MoveDefinition definition;
+            std::int32_t values[2] = { 0, 0 };
+            std::size_t valueCount = 0;
+            cursor += 2;
+            while (cursor < tokens.size() && tokens[cursor].line == commandToken.line)
+            {
+                if (valueCount >= 2 ||
+                    !parseValue(tokens[cursor], values[valueCount]))
+                    return fail(commandToken, "invalid move declaration operands");
+                ++valueCount;
+                ++cursor;
+            }
+            definition.horizontalSpeed = values[0];
+            definition.verticalSpeed = values[1];
+            if (moves_.find(name) == moves_.end() &&
+                moves_.size() >= MaximumDefinitions)
+                return fail(commandToken, "move definition limit exceeded");
+            moves_[name] = definition;
+        } else if (command == "ai")
+        {
+            if (cursor + 1 >= tokens.size() ||
+                tokens[cursor + 1].line != commandToken.line ||
+                !IsName(tokens[cursor + 1].value))
+                return fail(commandToken, "AI declaration is missing a valid name");
+
+            const std::string name = Lowercase(tokens[cursor + 1].value);
+            AIDefinition definition;
+            const std::size_t line = commandToken.line;
+            cursor += 2;
+            if (cursor < tokens.size() && tokens[cursor].line == line)
+            {
+                definition.action = Lowercase(tokens[cursor].value);
+                if (!IsName(definition.action))
+                    return fail(commandToken, "AI declaration has an invalid action reference");
+                ++cursor;
+            } else
+                definition.action = "0";
+            if (cursor < tokens.size() && tokens[cursor].line == line)
+            {
+                definition.move = Lowercase(tokens[cursor].value);
+                if (!IsName(definition.move))
+                    return fail(commandToken, "AI declaration has an invalid move reference");
+                ++cursor;
+            } else
+                definition.move = "0";
+            while (cursor < tokens.size() && tokens[cursor].line == line)
+            {
+                if (!AddActorMoveFlag(Lowercase(tokens[cursor].value),
+                                      definition.motion))
+                    return fail(commandToken, "unsupported AI movement flag " +
+                        tokens[cursor].value);
+                ++cursor;
+            }
+            if (aiDefinitions_.find(name) == aiDefinitions_.end() &&
+                aiDefinitions_.size() >= MaximumDefinitions)
+                return fail(commandToken, "AI definition limit exceeded");
+            aiDefinitions_[name] = definition;
+        } else if (command == "include" || command == "definelevelname" ||
                    command == "definevolumename" || command == "defineskillname" ||
                    command == "definesound" || command == "music" ||
                    command == "money" || command == "endofgame" ||
@@ -1432,9 +1596,24 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         }
     }
 
+    for (const auto &entry : aiDefinitions_)
+    {
+        const AIDefinition &definition = entry.second;
+        if ((definition.action != "0" &&
+             actions_.find(definition.action) == actions_.end()) ||
+            (definition.move != "0" &&
+             moves_.find(definition.move) == moves_.end()))
+        {
+            if (error) *error = "AI definition references an unknown action or move";
+            return false;
+        }
+    }
+
     if (variables_.size() > MaximumVariables ||
         actorVariableDefaults_.size() > MaximumVariables ||
-        actorStrengths_.size() > MaximumDefinitions)
+        actorStrengths_.size() > MaximumDefinitions ||
+        moves_.size() > MaximumDefinitions ||
+        aiDefinitions_.size() > MaximumDefinitions)
     {
         if (error) *error = "CON definition table limit exceeded";
         return false;
@@ -1744,16 +1923,39 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actorContext && actorContext->state)
             {
                 actorContext->state->action = instruction.name;
+                actorContext->state->count = 0;
                 actorContext->state->actionCount = 0;
             }
             break;
         case Operation::SetActorAI:
             if (actorContext && actorContext->state)
-                actorContext->state->ai = instruction.name;
+            {
+                const auto definition = aiDefinitions_.find(instruction.name);
+                if (definition != aiDefinitions_.end())
+                {
+                    ActorLocalState &state = *actorContext->state;
+                    state.ai = instruction.name;
+                    state.action = definition->second.action;
+                    state.move = definition->second.move;
+                    state.motion = definition->second.motion;
+                    state.count = 0;
+                    state.actionCount = 0;
+                    state.moveCount = 0;
+                    state.motion.moveCounter = 0;
+                    state.randomAnglePending = state.motion.randomAngle;
+                }
+            }
             break;
         case Operation::SetActorMove:
             if (actorContext && actorContext->state)
-                actorContext->state->move = instruction.name;
+            {
+                ActorLocalState &state = *actorContext->state;
+                state.move = instruction.name;
+                state.motion = instruction.motion;
+                state.moveCount = 0;
+                state.motion.moveCounter = 0;
+                state.randomAnglePending = state.motion.randomAngle;
+            }
             break;
         case Operation::SetActorStrength:
             if (actors_ && actorContext)

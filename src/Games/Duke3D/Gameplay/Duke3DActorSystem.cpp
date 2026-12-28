@@ -578,6 +578,7 @@ std::vector<Duke3DActorSaveState> Duke3DActorSystem::CaptureSaveState() const
     for (const Actor &actor : actors_)
     {
         state.push_back({ actor.spriteIndex, actor.baseTile, actor.health,
+            actor.horizontalVelocity, actor.verticalVelocity,
             actor.attackCooldown, actor.stateTimer, actor.effectRemaining,
             actor.state, actor.effect, actor.alive });
     }
@@ -594,6 +595,10 @@ bool Duke3DActorSystem::RestoreSaveState(
         if (saved.spriteIndex != actors_[index].spriteIndex ||
             saved.baseTile != actors_[index].baseTile ||
             saved.baseTile < 0 || saved.baseTile > INT16_MAX || saved.health < 0 ||
+            !std::isfinite(saved.horizontalVelocity) ||
+            !std::isfinite(saved.verticalVelocity) ||
+            std::abs(saved.horizontalVelocity) > 1000000.0 ||
+            std::abs(saved.verticalVelocity) > 1000000.0 ||
             (saved.alive && saved.health == 0) || (!saved.alive && saved.health != 0) ||
             !std::isfinite(saved.attackCooldown) || saved.attackCooldown < 0.0 ||
             !std::isfinite(saved.stateTimer) || saved.stateTimer < 0.0 ||
@@ -613,6 +618,8 @@ bool Duke3DActorSystem::RestoreSaveState(
         Actor &actor = actors_[index];
         actor.baseTile = state[index].baseTile;
         actor.health = state[index].health;
+        actor.horizontalVelocity = state[index].horizontalVelocity;
+        actor.verticalVelocity = state[index].verticalVelocity;
         actor.attackCooldown = state[index].attackCooldown;
         actor.stateTimer = state[index].stateTimer;
         actor.effectRemaining = state[index].effectRemaining;
@@ -649,6 +656,116 @@ const Duke3DActorSystem::Actor *Duke3DActorSystem::FindActor(
     const auto found = std::find_if(actors_.begin(), actors_.end(),
         [spriteIndex](const Actor &actor) { return actor.spriteIndex == spriteIndex; });
     return found == actors_.end() ? nullptr : &*found;
+}
+
+void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
+                                          double deltaSeconds)
+{
+    if (!conRuntime_ || !imports_ || !imports_->geometry || !imports_->world)
+        return;
+
+    Duke3DActorMotion motion;
+    if (!conRuntime_->GetActorMotion(actor.spriteIndex, &motion) ||
+        !motion.supported)
+        return;
+
+    std::int32_t randomAngle = 0;
+    if (motion.randomAngle &&
+        conRuntime_->ConsumeActorRandomAngle(actor.spriteIndex, &randomAngle))
+        sprite.angle = static_cast<std::int16_t>(randomAngle);
+
+    const BuildCamera &camera = imports_->world->camera;
+    const double dx = camera.position.x - sprite.position.x;
+    const double dy = camera.position.y - sprite.position.y;
+
+    if (motion.facePlayer || motion.facePlayerSmart ||
+        motion.facePlayerSlow || motion.seekPlayer || motion.fleeEnemy)
+    {
+        std::int32_t targetAngle = imports_->geometry->GetAngle(
+            static_cast<std::int32_t>(dx), static_cast<std::int32_t>(dy)) & 2047;
+        if (motion.fleeEnemy) targetAngle = (targetAngle + 1024) & 2047;
+
+        if (motion.facePlayerSlow)
+        {
+            const std::int32_t current = sprite.angle & 2047;
+            const std::int32_t difference =
+                ((targetAngle - current + 3072) & 2047) - 1024;
+            const std::int32_t maximumTurn = std::max(1,
+                static_cast<std::int32_t>(std::lround(deltaSeconds * 30.0 * 32.0)));
+            const std::int32_t turn = std::clamp(
+                difference, -maximumTurn, maximumTurn);
+            sprite.angle = static_cast<std::int16_t>((current + turn) & 2047);
+        } else
+            sprite.angle = static_cast<std::int16_t>(targetAngle);
+    }
+
+    const double ticScale = std::clamp(deltaSeconds * 30.0, 0.0, 4.0);
+    const double response = std::clamp(ticScale * 0.5, 0.0, 1.0);
+    if (motion.accelerateHorizontal)
+        actor.horizontalVelocity +=
+            (static_cast<double>(motion.horizontalSpeed) -
+             actor.horizontalVelocity) * response;
+    if (motion.accelerateVertical)
+        actor.verticalVelocity +=
+            (static_cast<double>(motion.verticalSpeed) * 16.0 -
+             actor.verticalVelocity) * response;
+
+    if (motion.jumpToPlayer && motion.moveCounter < 16)
+    {
+        const double phase = (512.0 + motion.moveCounter * 16.0) *
+            (6.28318530717958647692 / 2048.0);
+        actor.verticalVelocity -= std::sin(phase) * 512.0 * ticScale;
+    }
+    if (motion.spin)
+        sprite.angle = static_cast<std::int16_t>(
+            (static_cast<std::int32_t>(sprite.angle) +
+             std::max(1, static_cast<std::int32_t>(std::lround(ticScale * 8.0)))) & 2047);
+
+    double horizontalDistance = actor.horizontalVelocity * ticScale;
+    if (actor.effect == Duke3DActorEffect::Shrunk)
+        horizontalDistance *= ShrunkMoveScale;
+
+    if (std::abs(horizontalDistance) > 0.001)
+    {
+        const double radians = static_cast<double>(sprite.angle & 2047) *
+            (6.28318530717958647692 / 2048.0);
+        const BuildVector3 delta{
+            std::cos(radians) * horizontalDistance,
+            std::sin(radians) * horizontalDistance,
+            0.0
+        };
+        const Duke3DActorDefinition *definition = FindDefinition(actor.baseTile);
+        const double radius = definition ? definition->collisionRadius : 64.0;
+        const BuildMoveResult moved = imports_->geometry->ClipMove(
+            sprite.position, sprite.sector, delta, radius,
+            MovementClipHeight, MovementClipHeight, ActorClipMask);
+        sprite.position = moved.position;
+        sprite.sector = static_cast<std::int16_t>(moved.sector);
+    }
+
+    if (std::abs(actor.verticalVelocity) > 0.001)
+    {
+        sprite.position.z += actor.verticalVelocity * ticScale;
+        if (sprite.sector >= 0 &&
+            static_cast<std::size_t>(sprite.sector) < imports_->world->sectors.size())
+        {
+            const BuildSector &sector =
+                imports_->world->sectors[static_cast<std::size_t>(sprite.sector)];
+            const double ceilingLimit = sector.ceilingZ + MovementClipHeight;
+            const double floorLimit = sector.floorZ - MovementClipHeight;
+            if (sprite.position.z < ceilingLimit)
+            {
+                sprite.position.z = ceilingLimit;
+                if (actor.verticalVelocity < 0.0)
+                    actor.verticalVelocity = 0.0;
+            } else if (sprite.position.z > floorLimit)
+            {
+                sprite.position.z = floorLimit;
+                if (actor.verticalVelocity > 0.0)
+                    actor.verticalVelocity = 0.0;
+            }
+        }
+    }
 }
 
 void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
@@ -699,7 +816,11 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
             sprite->texture = static_cast<std::int16_t>(actionTile);
     }
     if (actorScriptExecuted && conOwnsActorUpdate)
+    {
+        if (actor.effect != Duke3DActorEffect::Frozen)
+            UpdateConMovement(actor, *sprite, deltaSeconds);
         return;
+    }
 
     if (actor.effect == Duke3DActorEffect::Frozen)
         return;

@@ -2017,12 +2017,15 @@ static void TestScriptRuntime()
     const std::string nativeActorSource =
         "gamevar actor_result 0 0\\n"
         "gamevar actor_ticks 7 2\\n"
+        "action act_idle 0\\n"
+        "move move_forward 48 0\\n"
+        "ai ai_chase act_idle move_forward geth randomangle\\n"
         "actor 1680 42\\n"
         "    strength 30\\n"
         "    addstrength 5\\n"
         "    action act_idle\\n"
         "    ai ai_chase\\n"
-        "    move move_forward\\n"
+        "    move move_forward geth randomangle\\n"
         "    count 5\\n"
         "    addvar actor_ticks 1\\n"
         "    ifcansee addvar actor_result 1\\n"
@@ -2066,8 +2069,14 @@ static void TestScriptRuntime()
                                     true, wasHitByWeapon, 42,
                                     &nativeActorOwnsUpdate),
             "native actor context executes with geometry visibility and weapon-hit inputs");
-    Require(!nativeActorOwnsUpdate,
-            "symbolic action/AI/move values leave unimplemented actor motion on fallback AI");
+    Require(nativeActorOwnsUpdate,
+            "compiled action, AI and move definitions execute as one actor-owned update");
+    Duke3DActorMotion nativeActorMotion;
+    Require(nativeActorCon.GetActorMotion(conActorIndex, &nativeActorMotion) &&
+                nativeActorMotion.horizontalSpeed == 48 &&
+                nativeActorMotion.accelerateHorizontal &&
+                nativeActorMotion.randomAngle,
+            "AI and move selection resolve their declared speed and movement flags");
     Require(nativeActorCon.GetVariables().at("actor_result") == 371711,
             "visibility, hit, AI, action, move, counters, strength, player health and random predicates execute");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 8,
@@ -2119,6 +2128,18 @@ static void TestScriptRuntime()
             "the same tile program can run for another actor sprite");
     Require(nativeActorCon.GetActorVariable(secondConActorIndex, "actor_ticks") == 8,
             "per-actor gamevars are isolated between sprites");
+
+    actors.SetConRuntime(&nativeActorCon);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    const std::vector<Duke3DActorSaveState> movingActorState =
+        actors.CaptureSaveState();
+    const auto movingActor = std::find_if(movingActorState.begin(), movingActorState.end(),
+        [conActorIndex](const Duke3DActorSaveState &entry)
+        { return entry.spriteIndex == conActorIndex; });
+    Require(movingActor != movingActorState.end() &&
+                movingActor->horizontalVelocity > 0.0,
+            "the actor system applies acceleration from a selected CON move");
+    actors.SetConRuntime(nullptr);
 
     world.sprites[conActorIndex].palette = 21;
     const Duke3DPlayerState::SaveData playerBeforeConPickups =
