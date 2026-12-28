@@ -2017,15 +2017,19 @@ static void TestScriptRuntime()
     const std::string nativeActorSource =
         "gamevar actor_result 0 0\\n"
         "gamevar actor_ticks 7 2\\n"
+        "gamevar actor_initialized 0 2\\n"
         "action act_idle 0\\n"
         "move move_forward 48 0\\n"
         "ai ai_chase act_idle move_forward geth randomangle\\n"
         "actor 1680 42\\n"
         "    strength 30\\n"
         "    addstrength 5\\n"
-        "    action act_idle\\n"
-        "    ai ai_chase\\n"
-        "    move move_forward geth randomangle\\n"
+        "    ifvare actor_initialized 0\\n"
+        "    {\\n"
+        "        ai ai_chase\\n"
+        "        move move_forward geth randomangle\\n"
+        "        setvar actor_initialized 1\\n"
+        "    }\\n"
         "    count 5\\n"
         "    addvar actor_ticks 1\\n"
         "    ifcansee addvar actor_result 1\\n"
@@ -2088,7 +2092,7 @@ static void TestScriptRuntime()
             "actor-local state survives a subsequent update");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 9,
             "actor-local variables persist across calls for the same sprite");
-    Require(nativeActorCon.GetVariables().at("actor_result") == 743419,
+    Require(nativeActorCon.GetVariables().at("actor_result") == 743483,
             "false visibility and hit predicates skip only their own branches");
 
     const std::string actorActionSource =
@@ -2140,6 +2144,20 @@ static void TestScriptRuntime()
                 movingActor->horizontalVelocity > 0.0,
             "the actor system applies acceleration from a selected CON move");
     actors.SetConRuntime(nullptr);
+
+    const std::string unsupportedMoveSource =
+        "action act_idle 0\\n"
+        "move unsafe_move 32 0\\n"
+        "ai unsafe_ai act_idle unsafe_move dodgebullet\\n"
+        "actor 1680 42\\n"
+        "    ai unsafe_ai\\n"
+        "enda\\n";
+    Duke3DConRuntime unsupportedMoveCon;
+    Require(unsupportedMoveCon.LoadFromText(imports, player, interactions, actors,
+                                             unsupportedMoveSource, &error),
+            "unsupported AI movement flags are retained as explicit unsupported metadata");
+    Require(!unsupportedMoveCon.RunActor(conActorIndex, 1680, 100.0),
+            "an actor script using dodgebullet remains fail-closed before side effects");
 
     world.sprites[conActorIndex].palette = 21;
     const Duke3DPlayerState::SaveData playerBeforeConPickups =

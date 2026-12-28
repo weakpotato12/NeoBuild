@@ -52,8 +52,8 @@ it is not a compatibility claim.
 - Actor-body `move NAME [FLAGS...]` selects a compiled movement definition.
   Horizontal motion is collision-clipped through the engine geometry service;
   vertical motion is bounded by the current sector's ceiling and floor.
-  `dodgebullet` and `furthestdir` are recognized but cause the actor body to
-  fail preflight until their behavior is implemented.
+  `dodgebullet` and `furthestdir` are recognized but mark their descriptor
+  unsupported, so any actor body that selects one fails preflight.
 
 At the current game integration boundary, map setup completes before
 `gamestartup` and `EVENT_INIT` are invoked. Each fixed gameplay update runs
@@ -121,8 +121,7 @@ Actor-body native commands currently include:
 - `action NAME` selects a compiled action descriptor and resets the action
   counter each time the command is invoked. The actor system displays
   the resulting relative tile frame while keeping the source tile stable for
-  script dispatch, health definitions and save/restore. This is sequential,
-  sequential playback only; view-angle selection, interpolation and
+  script dispatch, health definitions and save/restore. This is sequential playback only; view-angle selection, interpolation and
   exact original tic scheduling remain open.
 - `ai NAME` applies a compiled AI descriptor and resets action, move and
   script counters. `move NAME [FLAGS...]` selects a compiled move and its
@@ -151,11 +150,12 @@ brace-delimited block, nested conditions, nearest-`else` binding, and
 multiple statements on one physical line. Actor scripts and reachable states
 are preflighted before execution. Both branches are validated, but the
 execution budget uses the worst branch because only one branch runs. An
-unsupported instruction/predicate, cyclic or over-deep state call, exceeded
-instruction budget or global gamevar capacity makes the entire actor body
-non-executable. No supported prefix is run before falling back to the
-simplified built-in AI. A fully supported actor body owns that actor update,
-except for the symbolic `action`/`ai`/`move` subset described above.
+unsupported instruction/predicate or movement flag, cyclic or over-deep state
+call, unresolved AI/action/move reference, exceeded instruction budget or
+global gamevar capacity makes the entire actor body non-executable. No
+supported prefix is run before falling back to the simplified built-in AI.
+A fully supported actor body owns that actor update, with the documented
+approximate action and movement implementations.
 
 ## Explicit gaps
 
