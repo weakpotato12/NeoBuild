@@ -818,6 +818,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
     {
         const Token commandToken = tokens[cursor];
         const std::string command = Lowercase(commandToken.value);
+        if (command == "{" || command == "}" ||
+            command == "else" || command == "ends" || command == "enda")
+            return fail(commandToken, "unexpected top-level " + command);
+
         if (command == "define" && cursor + 2 < tokens.size())
         {
             std::int32_t value = 0;
