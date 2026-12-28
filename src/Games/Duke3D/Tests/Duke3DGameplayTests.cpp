@@ -2020,35 +2020,34 @@ static void TestScriptRuntime()
     player.GetMutableState().SetArmor(actorArmorBefore);
 
     const std::string actorBreakSource =
-        "gamevar break_once 0 2\\n"
-        "gamevar break_prefix 0 2\\n"
-        "gamevar break_suffix 0 2\\n"
-        "gamevar break_next_tick 0 2\\n"
-        "gamevar state_break_once 0 2\\n"
+        "gamevar block_break_once 0 2\\n"
+        "gamevar block_break_prefix 0 2\\n"
+        "gamevar block_break_suffix 0 2\\n"
+        "gamevar after_block 0 2\\n"
         "gamevar state_break_prefix 0 2\\n"
         "gamevar state_break_suffix 0 2\\n"
-        "gamevar caller_break_suffix 0 2\\n"
+        "gamevar after_state 0 2\\n"
+        "gamevar root_break_count 0 2\\n"
+        "gamevar root_break_suffix 0 2\\n"
         "state break_state\\n"
-        "    ifvare state_break_once 0\\n"
-        "    {\\n"
-        "        setvar state_break_prefix 1\\n"
-        "        setvar state_break_once 1\\n"
-        "        break\\n"
-        "        setvar state_break_suffix 100\\n"
-        "    }\\n"
-        "    setvar state_break_suffix 1\\n"
+        "    setvar state_break_prefix 1\\n"
+        "    break\\n"
+        "    setvar state_break_suffix 100\\n"
         "ends\\n"
         "actor 1680 42\\n"
-        "    ifvare break_once 0\\n"
+        "    ifvare block_break_once 0\\n"
         "    {\\n"
-        "        setvar break_prefix 1\\n"
-        "        setvar break_once 1\\n"
+        "        setvar block_break_prefix 1\\n"
+        "        setvar block_break_once 1\\n"
         "        break\\n"
-        "        setvar break_suffix 100\\n"
+        "        setvar block_break_suffix 100\\n"
         "    }\\n"
-        "    addvar break_next_tick 1\\n"
+        "    addvar after_block 1\\n"
         "    state break_state\\n"
-        "    addvar caller_break_suffix 1\\n"
+        "    addvar after_state 1\\n"
+        "    addvar root_break_count 1\\n"
+        "    break\\n"
+        "    setvar root_break_suffix 100\\n"
         "enda\\n";
     Duke3DConRuntime actorBreakRuntime;
     Require(actorBreakRuntime.LoadFromText(imports, player, interactions, actors,
@@ -2056,22 +2055,21 @@ static void TestScriptRuntime()
             "actor break command compiles as a native control-flow operation");
     Require(actorBreakRuntime.RunActor(conActorIndex, 1680, 100.0),
             "break exits the current actor pass without failing the script");
-    Require(actorBreakRuntime.GetActorVariable(conActorIndex, "break_prefix") == 1 &&
-                actorBreakRuntime.GetActorVariable(conActorIndex, "break_suffix") == 0 &&
-                actorBreakRuntime.GetActorVariable(conActorIndex, "break_next_tick") == 0,
-            "break skips the remaining actor statements for the current update");
-    Require(actorBreakRuntime.RunActor(conActorIndex, 1680, 100.0) &&
-                actorBreakRuntime.GetActorVariable(conActorIndex, "break_once") == 1 &&
-                actorBreakRuntime.GetActorVariable(conActorIndex, "break_next_tick") == 1 &&
+    Require(actorBreakRuntime.GetActorVariable(conActorIndex, "block_break_prefix") == 1 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "block_break_suffix") == 0 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "after_block") == 1 &&
                 actorBreakRuntime.GetActorVariable(conActorIndex, "state_break_prefix") == 1 &&
                 actorBreakRuntime.GetActorVariable(conActorIndex, "state_break_suffix") == 0 &&
-                actorBreakRuntime.GetActorVariable(conActorIndex, "caller_break_suffix") == 0,
-            "break in a called state unwinds its caller for the current actor update");
+                actorBreakRuntime.GetActorVariable(conActorIndex, "after_state") == 1 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "root_break_count") == 1 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "root_break_suffix") == 0,
+            "break exits its nearest block or state parse loop while the caller continues");
     Require(actorBreakRuntime.RunActor(conActorIndex, 1680, 100.0) &&
-                actorBreakRuntime.GetActorVariable(conActorIndex, "break_next_tick") == 2 &&
-                actorBreakRuntime.GetActorVariable(conActorIndex, "state_break_suffix") == 1 &&
-                actorBreakRuntime.GetActorVariable(conActorIndex, "caller_break_suffix") == 1,
-            "break is cleared on the next update while actor-local gamevars persist");
+                actorBreakRuntime.GetActorVariable(conActorIndex, "after_block") == 2 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "after_state") == 2 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "root_break_count") == 2 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "root_break_suffix") == 0,
+            "top-level break ends only that actor pass and starts normally on the next update");
 
     const BuildSprite visualActorBefore = world.sprites[conActorIndex];
     const std::string actorVisualCommandSource =

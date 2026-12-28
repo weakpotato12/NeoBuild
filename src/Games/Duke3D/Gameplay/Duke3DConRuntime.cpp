@@ -635,7 +635,6 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     state.moveCount = state.moveCount == INT32_MAX
         ? state.moveCount : state.moveCount + 1;
     state.motion.moveCounter = state.moveCount;
-    state.breakRequested = false;
     state.terminated = false;
     std::int16_t sectorLotag = 0;
     std::uint16_t ceilingFlags = 0;
@@ -1792,11 +1791,13 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         variables_[name] = value;
         return true;
     };
+    bool breakCurrentScope = false;
     for (const Instruction &instruction : instructions)
     {
         if (actorContext && actorContext->state &&
-            (actorContext->state->terminated ||
-             actorContext->state->breakRequested))
+            actorContext->state->terminated)
+            return true;
+        if (breakCurrentScope)
             return true;
         if (++executionSteps > MaximumExecutionSteps) return false;
 
@@ -1921,8 +1922,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::Conditional:
             break;
         case Operation::BreakActorScript:
-            if (actorContext && actorContext->state)
-                actorContext->state->breakRequested = true;
+            breakCurrentScope = true;
             break;
         case Operation::SetVariable:
             if (!writeVariable(instruction.name, instruction.value)) return false;
