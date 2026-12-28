@@ -33,11 +33,16 @@ variable conditions `ifvare`, `ifvarn`, `ifvarl`, `ifvarg`, `ifvarvare`,
 `ifvarvarn`, `ifvarvarl` and `ifvarvarg` are evaluated by the runtime. Each
 condition owns the next statement or brace-delimited block; an optional `else`
 attaches to that condition, including nested conditions. Single-command branches
-and nested brace blocks are both supported. Variable-to-variable operations and
-comparisons read missing variables as zero, matching the runtime's zero-initialized
-gamevar table. Other original `if...` predicates are parsed as unsupported
-conditions and neither branch is executed, rather than falling through and
-running commands without evaluating the predicate. A quote operand can be a numeric
+and nested brace blocks are both supported. The comparison conditions
+`ifvare`, `ifvarn`, `ifvarl`, `ifvarg` and the `ifvarvar*` forms operate on
+the bounded gamevar table used by generated NeoBuild fixtures. They are not
+claimed as native Duke3D v1.5 predicates; likewise, `gamevar` and `onevent`
+are NeoBuild extensions in this runtime slice. Original predicates such as
+`ifai`, `ifrnd` and `ifpdistl` are recognized structurally but remain
+unsupported and neither branch executes until their game-state evaluation is
+implemented. This avoids falling through and running commands without evaluating
+the predicate. Variable-to-variable operations and comparisons read missing
+variables as zero, matching the runtime's zero-initialized gamevar table. A quote operand can be a numeric
 `definequote` ID or literal token. Missing state calls and undefined quote IDs
 are harmless no-ops/messages using the supplied token.
 
