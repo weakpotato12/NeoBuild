@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <iostream>
@@ -357,10 +358,28 @@ bool CanActorShootTarget(const BuildGameImports &imports,
     const bool badGuy = actors && actors->IsBadGuy(spriteIndex);
     const bool largeBadGuy = badGuy && sprite.xRepeat > 56;
     const double threshold = largeBadGuy ? 3084.0 : 768.0;
-    const double maximumDistance = threshold + 1.0;
     const std::int32_t angleOffset = largeBadGuy ? 48 : 16;
     BuildVector3 origin = sprite.position;
     if (badGuy) origin.z -= 42.0 * 256.0;
+
+    // The original hitasprite query checks the complete map ray: the short
+    // clearance threshold does not limit detection of distant same-tile
+    // sprites or the special mirror-wall result.
+    double maximumDistance = threshold + 1.0;
+    const auto includeMapPoint = [&](double x, double y)
+    {
+        const double range = std::hypot(x - origin.x, y - origin.y);
+        if (std::isfinite(range))
+            maximumDistance = std::max(maximumDistance, range + 1.0);
+    };
+    for (const BuildWall &wall : world.walls)
+        includeMapPoint(static_cast<double>(wall.x), static_cast<double>(wall.y));
+    for (const BuildSprite &candidate : world.sprites)
+    {
+        if (candidate.texture < 0 || (candidate.flags & 0x8000u) != 0)
+            continue;
+        includeMapPoint(candidate.position.x, candidate.position.y);
+    }
 
     const auto trace = [&](std::int32_t offset)
     {

@@ -113,8 +113,8 @@ Actor-body native conditions currently include:
   Enemy rays start 42 * 256 Build-Z units below the sprite origin. This is a
   bounded geometry-backed approximation: actor classification comes from the
   registered non-passive actor definition, the ray query uses NeoBuild's
-  sprite shapes and clip mask, and no hit inside the tested range counts as
-  clear. It does not establish bit-exact Atomic `hitasprite` behavior.
+  sprite shapes and clip mask, and no hit along the full bounded map ray counts
+  as clear. It does not establish bit-exact Atomic `hitasprite` behavior.
 - `ifhitweapon`: true for a hit caused by the player weapon system,
   including its projectile splash explosions. Hits from actor projectiles and
   generic radius damage do not set this flag. The signal is consumed for the
