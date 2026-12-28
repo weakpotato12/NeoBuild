@@ -51,6 +51,7 @@ private:
     enum class Operation : std::uint8_t
     {
         NoOp,
+        Conditional,
         SetVariable,
         AddVariable,
         SetVariableFromVariable,
@@ -81,6 +82,9 @@ private:
         std::int32_t value = 0;
         std::int32_t compareValue = 0;
         bool compareVariable = false;
+        bool conditionSupported = false;
+        std::vector<Instruction> body;
+        std::vector<Instruction> alternative;
     };
 
     struct Handler
@@ -91,6 +95,8 @@ private:
 
     bool Parse(const std::string &source, std::string *error);
     bool Run(const std::vector<Instruction> &instructions, std::size_t depth = 0);
+    bool Run(const std::vector<Instruction> &instructions,
+             std::size_t depth, std::size_t &executionSteps);
     void RunEvent(Event event);
     void SetMessage(std::string message);
 
