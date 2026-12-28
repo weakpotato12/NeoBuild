@@ -96,6 +96,8 @@ private:
         AddPlayerAmmo,
         AddPlayerWeapon,
         AddPlayerInventory,
+        SpawnConSprite,
+        ShootConProjectile,
         SetActorCount,
         ResetActorCount,
         ResetActorActionCount,
