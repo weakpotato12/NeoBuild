@@ -2031,9 +2031,13 @@ static void TestScriptRuntime()
     const bool wasHitByWeapon = actors.ConsumeWasHitByWeapon(conActorIndex);
     Require(wasHitByWeapon && !actors.ConsumeWasHitByWeapon(conActorIndex),
             "player weapon hit state is a one-shot actor-tic flag");
+    bool nativeActorOwnsUpdate = true;
     Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
-                                    true, wasHitByWeapon, 42),
+                                    true, wasHitByWeapon, 42,
+                                    &nativeActorOwnsUpdate),
             "native actor context executes with geometry visibility and weapon-hit inputs");
+    Require(!nativeActorOwnsUpdate,
+            "symbolic action/AI/move values leave unimplemented actor motion on fallback AI");
     Require(nativeActorCon.GetVariables().at("actor_result") == 1023,
             "visibility, hit, AI, action, move, counters, strength, player health and random predicates execute");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 8,
