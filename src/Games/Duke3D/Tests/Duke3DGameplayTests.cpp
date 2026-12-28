@@ -1988,6 +1988,20 @@ static void TestScriptRuntime()
     Require(!actorCon.RunActor(conActorIndex, 9999, 100.0),
             "tiles without an actor declaration have no CON actor body");
 
+    const std::string unsupportedActorSource =
+        "actor 1680 42\\n"
+        "    ifai 0 addphealth -50\\n"
+        "enda\\n";
+    Duke3DConRuntime unsupportedActorCon;
+    Require(unsupportedActorCon.LoadFromText(imports, player, interactions, actors,
+                                             unsupportedActorSource, &error),
+            "unsupported stock actor blocks remain loadable");
+    const std::int32_t healthBeforeUnsupportedActor = player.GetState().GetHealth();
+    Require(!unsupportedActorCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor scripts containing unsupported predicates do not execute partially");
+    Require(player.GetState().GetHealth() == healthBeforeUnsupportedActor,
+            "skipped partial actor scripts do not duplicate fallback AI effects");
+
     std::string largeState = "gamevar large_count 0 0\nstate large_body\n";
     for (std::size_t index = 0; index < 4097; ++index)
         largeState += "    addvar large_count 1\n";
