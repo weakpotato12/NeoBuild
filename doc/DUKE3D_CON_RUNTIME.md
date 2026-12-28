@@ -100,6 +100,13 @@ Actor-body native commands currently include:
   Since the original action, AI and move systems are not connected, a script
   containing these commands does not take ownership of the actor update; the
   built-in simplified AI still runs as fallback.
+- `addammo WEAPON AMOUNT` adds ammunition to the weapon's mapped ammo pool;
+  `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition.
+  Weapon indices follow the Duke weapon enum; kick (0) has no ammo pool.
+- `addinventory TYPE AMOUNT` supports steroids (0), armor (1), scuba (2),
+  jetpack (4), palette-specific keycards (6), night vision (7), first aid (9)
+  and protective boots (10). Holoduke (3) and unrepresented inventory types
+  remain unsupported; the entire actor body is rejected if one is used.
 - `addphealth VALUE` adjusts player health directly, bypassing armor. It
   honors the player's god-mode flag, and permits a 200-health cap only when
   the executing actor tile matches the loaded `ATOMICHEALTH` definition.
