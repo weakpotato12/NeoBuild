@@ -2348,7 +2348,7 @@ static void TestScriptRuntime()
     world.walls[1] = shootingWallBefore;
     world.sprites[conActorIndex].position = { 512.0, 512.0, 8192.0 };
     world.sprites[secondConActorIndex].position = { 1600.0, 512.0, 8192.0 };
-    world.sprites[secondConActorIndex].flags = 1;
+    world.sprites[secondConActorIndex].flags = 0x0100u;
     world.sprites[secondConActorIndex].texture = 1680;
     world.sprites[secondConActorIndex].xRepeat = 16;
     world.sprites[secondConActorIndex].yRepeat = 32;

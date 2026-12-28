@@ -31,6 +31,7 @@ constexpr std::size_t MaximumVariables = 256;
 constexpr std::size_t MaximumDefinitions = 2048;
 constexpr std::size_t MaximumNesting = 8;
 constexpr std::size_t MaximumExecutionSteps = 2048;
+constexpr std::uint32_t Duke3DHitscanClipMask = 0x01000040u;
 constexpr std::size_t MaximumMessageLength = 160;
 
 struct Token
@@ -391,7 +392,7 @@ bool CanActorShootTarget(const BuildGameImports &imports,
             0.0
         };
         return imports.geometry->HitScan(origin, sprite.sector, direction,
-            maximumDistance, true, 0x00010001u,
+            maximumDistance, true, Duke3DHitscanClipMask,
             static_cast<std::int32_t>(spriteIndex));
     };
     const auto distance = [maximumDistance](const BuildRayHit &hit)

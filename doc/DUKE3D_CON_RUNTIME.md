@@ -114,7 +114,9 @@ Actor-body native conditions currently include:
   bounded geometry-backed approximation: actor classification comes from the
   registered non-passive actor definition, the ray query uses NeoBuild's
   sprite shapes and clip mask, and no hit along the full bounded map ray counts
-  as clear. It does not establish bit-exact Atomic `hitasprite` behavior.
+  as clear. The query uses the original Duke3D `CLIPMASK1` value
+  (`0x01000040`), not the engine's actor-movement clip mask. It does not
+  establish bit-exact Atomic `hitasprite` behavior.
 - `ifhitweapon`: true for a hit caused by the player weapon system,
   including its projectile splash explosions. Hits from actor projectiles and
   generic radius damage do not set this flag. The signal is consumed for the
