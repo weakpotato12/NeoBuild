@@ -191,8 +191,7 @@ CON grammar or preprocessor. It does not provide general expressions, full
 variable flags/scopes, original per-player state, directional actor action
 views, complete AI flag semantics, native actor-local physics, broad
 projectile/weapon scripting, actor construction, advanced audio routing,
-inventory commands, sector/wall mutation, rendering, file or native calls,
-multiplayer
+inventory commands, sector/wall mutation, rendering, file or native calls, multiplayer
 synchronization, or complete event sequencing. Commands such as `sizeto`,
 Holoduke inventory and most environment predicates remain non-executable.
 `shoot` and `spawn` execute only within the bounded cases documented above.
