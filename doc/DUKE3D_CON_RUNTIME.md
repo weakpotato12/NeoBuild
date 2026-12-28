@@ -48,12 +48,15 @@ it is not a compatibility claim.
   body selects all three and resets the associated actor counters. The current
   flag subset is `geth`, `getv`, `faceplayer`, `faceplayerslow`,
   `faceplayersmart`, `jumptoplayer`, `spin`, `randomangle`,
-  `seekplayer` and `fleeenemy`.
+  `seekplayer`, `fleeenemy` and `furthestdir`.
 - Actor-body `move NAME [FLAGS...]` selects a compiled movement definition.
   Horizontal motion is collision-clipped through the engine geometry service;
   vertical motion is bounded by the current sector's ceiling and floor.
-  `dodgebullet` and `furthestdir` are recognized but mark their descriptor
-  unsupported, so any actor body that selects one fails preflight.
+  `fleeenemy` and `furthestdir` choose the more open of two opposite
+  geometry hitscan directions every 32 actor move tics. The original
+  `furthestdir` player-owner assignment is not reproduced.
+  `dodgebullet` remains fail-closed until projectile-aware dodge behavior is
+  implemented.
 
 At the current game integration boundary, map setup completes before
 `gamestartup` and `EVENT_INIT` are invoked. Each fixed gameplay update runs
@@ -125,10 +128,15 @@ Actor-body native commands currently include:
   exact original tic scheduling remain open.
 - `ai NAME` applies a compiled AI descriptor and resets action, move and
   script counters. `move NAME [FLAGS...]` selects a compiled move and its
-  movement flags. Horizontal acceleration, vertical acceleration, turning,
-  spin, jump impulse and random initial angle are implemented approximately.
-  Movement uses engine collision clipping; the original integer velocity,
-  sprite-specific collision and actor sleep behavior are not reproduced.
+  movement flags. Active moves always converge toward their horizontal
+  velocity target and (while below the original vertical cap) vertical target;
+  `geth` and `getv` add the stronger half-delta convergence. Player-facing,
+  smart-facing, slow-facing, periodic seek, spin, jump impulse and two-ray
+  escape selection are implemented as bounded approximations. Movement uses
+  collision clipping and slope-aware z-ranges; exact integer overflow,
+  Holoduke/last-shot seek targets, the `furthestdir` owner update,
+  projectile dodging, sprite-specific collision and actor sleep behavior
+  remain open.
 - `addammo WEAPON AMOUNT` adds ammunition to the weapon's mapped ammo pool;
   `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition,
   selecting it when the current weapon is kick. Weapon indices follow the Duke

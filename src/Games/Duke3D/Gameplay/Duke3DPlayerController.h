@@ -33,6 +33,13 @@ public:
 
     const Duke3DPlayerState &GetState() const noexcept;
     Duke3DPlayerState &GetMutableState() noexcept;
+    BuildVector2 GetHorizontalVelocity() const noexcept
+    {
+        return {
+            static_cast<double>(horizontalVelocityX_),
+            static_cast<double>(horizontalVelocityY_)
+        };
+    }
     bool IsGrounded() const noexcept;
     std::uint8_t GetHardLandingCounter() const noexcept;
     std::uint8_t GetFallingCounter() const noexcept;
