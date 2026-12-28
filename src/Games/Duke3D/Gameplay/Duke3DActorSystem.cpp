@@ -729,10 +729,9 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
     {
         const double radians = static_cast<double>(sprite.angle & 2047) *
             (6.28318530717958647692 / 2048.0);
-        const BuildVector3 delta{
+        const BuildVector2 delta{
             std::cos(radians) * horizontalDistance,
-            std::sin(radians) * horizontalDistance,
-            0.0
+            std::sin(radians) * horizontalDistance
         };
         const Duke3DActorDefinition *definition = FindDefinition(actor.baseTile);
         const double radius = definition ? definition->collisionRadius : 64.0;
