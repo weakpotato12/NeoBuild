@@ -27,12 +27,17 @@ claim.
   pickups, respectively.
 - `action`, `ai` and `move` declaration lines are recognized and ignored.
 
-Executable instructions in startup, event and state bodies are `setvar`,
-`addvar`, `setvarvar`, `addvarvar`, the one-instruction conditions `ifvare`,
-`ifvarn`, `ifvarl`, `ifvarg`, `ifvarvare`, `ifvarvarn`, `ifvarvarl` and
-`ifvarvarg`, `state`, `addhealth`, and `quote`. Variable-to-variable
-operations and comparisons read missing variables as zero, matching the runtime's
-zero-initialized gamevar table. A quote operand can be a numeric
+Executable instructions in startup, event and state bodies include `setvar`,
+`addvar`, `setvarvar`, `addvarvar`, `state`, `addhealth`, and `quote`. The
+variable conditions `ifvare`, `ifvarn`, `ifvarl`, `ifvarg`, `ifvarvare`,
+`ifvarvarn`, `ifvarvarl` and `ifvarvarg` are evaluated by the runtime. Each
+condition owns the next statement or brace-delimited block; an optional `else`
+attaches to that condition, including nested conditions. Single-command branches
+and nested brace blocks are both supported. Variable-to-variable operations and
+comparisons read missing variables as zero, matching the runtime's zero-initialized
+gamevar table. Other original `if...` predicates are parsed as unsupported
+conditions and their branches are not executed, rather than falling through and
+running commands without evaluating the predicate. A quote operand can be a numeric
 `definequote` ID or literal token. Missing state calls and undefined quote IDs
 are harmless no-ops/messages using the supplied token.
 
@@ -60,8 +65,8 @@ bytes, definitions to 2,048 and quotes to 512, gamevars to 256, event handlers
 to 64, and compiled instructions to 65,536. Execution is bounded to 2,048
 instructions per invocation and state-call nesting of 8. Include cycles,
 unsafe include paths, missing included files, unterminated strings/comments,
-malformed recognized declarations and unclosed actor/state/event blocks reject
-the CON load.
+malformed recognized declarations, unmatched braces, and unclosed actor/state/event
+blocks reject the CON load.
 
 `gamestartup` currently runs once per map runtime because gameplay systems and
 the CON runtime are recreated at map start. It is not session-global. The
@@ -77,8 +82,9 @@ behavior.
 `Duke3DGameplayTests.cpp` exercises numeric declarations, actor strength
 overrides, `gamestartup`, an `EVENT_INIT` condition and state call, player
 health/message effects, variable-to-variable assignment/addition and all four
-variable-to-variable comparisons, kill/pickup/game events, an unclosed actor
-block, and an unfinished quoted string. These are generated fixtures, not copied retail
+variable-to-variable comparisons, nested brace blocks, single-command branches,
+true/false paths and nearest-`else` binding, malformed conditional blocks,
+kill/pickup/game events, an unclosed actor block, and an unfinished quoted string. These are generated fixtures, not copied retail
 CON data and not original-executable comparisons.
 
 The supplied shareware Duke3D GRP also passed real-module startup in
