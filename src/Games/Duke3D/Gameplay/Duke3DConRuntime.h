@@ -113,7 +113,8 @@ private:
         OnWater,
         InWater,
         Outside,
-        GapZLess
+        GapZLess,
+        SpawnedByTile
     };
 
     struct ActorLocalState
@@ -132,6 +133,7 @@ private:
     {
         std::size_t spriteIndex = 0;
         std::int32_t tile = -1;
+        std::int32_t spawnedByTile = -1;
         double playerDistance = 0.0;
         bool canSeePlayer = false;
         bool hitByWeapon = false;
