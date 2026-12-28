@@ -536,6 +536,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     std::uint16_t ceilingFlags = 0;
     std::uint8_t spritePalette = 0;
     std::int32_t verticalGapZ = 0;
+    std::int32_t spawnedByTile = -1;
     if (imports_ && imports_->world &&
         spriteIndex < imports_->world->sprites.size())
     {
@@ -548,6 +549,12 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             sectorLotag = sector.lotag;
             ceilingFlags = sector.ceilingFlags;
             spritePalette = sprite.palette;
+            if (sprite.owner >= 0 &&
+                static_cast<std::size_t>(sprite.owner) < imports_->world->sprites.size())
+            {
+                spawnedByTile = imports_->world->sprites[
+                    static_cast<std::size_t>(sprite.owner)].texture;
+            }
             const std::int64_t gap = (static_cast<std::int64_t>(sector.floorZ) -
                 static_cast<std::int64_t>(sector.ceilingZ)) >> 8;
             verticalGapZ = static_cast<std::int32_t>(std::clamp<std::int64_t>(
@@ -557,6 +564,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     const ActorContext context{
         spriteIndex,
         tile,
+        spawnedByTile,
         std::max(0.0, playerDistance),
         canSeePlayer,
         hitByWeapon,
@@ -899,7 +907,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 operation == "ifpdistl" || operation == "ifpdistg" ||
                 operation == "ifcansee" || operation == "ifhitweapon" ||
                 operation == "ifdead" || operation == "ifactor" ||
-                operation == "ifonwater" || operation == "ifinwater" ||
+                operation == "ifspawnedby" || operation == "ifonwater" || operation == "ifinwater" ||
                 operation == "ifoutside" || operation == "ifgapzl" ||
                 operation == "ifai" ||
                 operation == "ifaction" || operation == "ifmove" ||
@@ -938,12 +946,15 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 conditional.nativeCondition = operation == "ifpdistl"
                     ? NativeCondition::PlayerDistanceLess
                     : NativeCondition::PlayerDistanceGreater;
-            } else if (operation == "ifactor" || operation == "ifgapzl")
+            } else if (operation == "ifactor" || operation == "ifgapzl" ||
+                       operation == "ifspawnedby")
             {
                 if (!parseValue(tokens[cursor], conditional.compareValue))
                     return fail(commandToken, "invalid " + operation + " operand");
                 conditional.nativeCondition = operation == "ifactor"
-                    ? NativeCondition::ActorTileEquals : NativeCondition::GapZLess;
+                    ? NativeCondition::ActorTileEquals
+                    : operation == "ifgapzl" ? NativeCondition::GapZLess
+                                              : NativeCondition::SpawnedByTile;
             } else if (operation == "ifonwater")
                 conditional.nativeCondition = NativeCondition::OnWater;
             else if (operation == "ifinwater")
@@ -1505,6 +1516,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     break;
                 case NativeCondition::GapZLess:
                     condition = actorContext->verticalGapZ < instruction.compareValue;
+                    break;
+                case NativeCondition::SpawnedByTile:
+                    condition = actorContext->spawnedByTile == instruction.compareValue;
                     break;
                 case NativeCondition::None:
                     break;
