@@ -502,6 +502,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     state.count = state.count == INT32_MAX ? state.count : state.count + 1;
     state.actionCount = state.actionCount == INT32_MAX
         ? state.actionCount : state.actionCount + 1;
+    state.terminated = false;
     const ActorContext context{
         spriteIndex,
         tile,
@@ -1303,6 +1304,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
     };
     for (const Instruction &instruction : instructions)
     {
+        if (actorContext && actorContext->state &&
+            actorContext->state->terminated)
+            return true;
         if (++executionSteps > MaximumExecutionSteps) return false;
 
         if (instruction.operation == Operation::Conditional)
@@ -1471,15 +1475,29 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             break;
         case Operation::SetActorStrength:
             if (actors_ && actorContext)
+            {
                 actors_->SetActorHealth(actorContext->spriteIndex, instruction.value);
+                if (actorContext->state &&
+                    actors_->GetHealth(actorContext->spriteIndex) <= 0)
+                    actorContext->state->terminated = true;
+            }
             break;
         case Operation::AddActorStrength:
             if (actors_ && actorContext)
+            {
                 actors_->AddActorHealth(actorContext->spriteIndex, instruction.value);
+                if (actorContext->state &&
+                    actors_->GetHealth(actorContext->spriteIndex) <= 0)
+                    actorContext->state->terminated = true;
+            }
             break;
         case Operation::KillActor:
             if (actors_ && actorContext)
+            {
                 actors_->KillActor(actorContext->spriteIndex);
+                if (actorContext->state)
+                    actorContext->state->terminated = true;
+            }
             break;
         case Operation::Message:
             SetMessage(instruction.text);
