@@ -872,7 +872,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                    tokens[cursor].value != "}" &&
                    !isKeyword(Lowercase(tokens[cursor].value)))
                 ++cursor;
-            return true;
+            instruction.operation = Operation::NoOp;
         }
 
         return appendInstruction(commandToken, destination, std::move(instruction));
