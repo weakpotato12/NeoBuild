@@ -10,6 +10,7 @@
 #include <vector>
 
 class Duke3DPlayerController;
+class Duke3DConRuntime;
 
 enum class Duke3DActorState : std::uint8_t
 {
@@ -96,6 +97,7 @@ public:
     void ApplyRadiusDamage(const BuildVector3 &position, std::int32_t sector,
                            double radius, std::int32_t damage) noexcept;
     void FixedUpdate(double deltaSeconds, Duke3DPlayerController &player);
+    void SetConRuntime(Duke3DConRuntime *runtime) noexcept { conRuntime_ = runtime; }
 
     bool IsActor(std::size_t spriteIndex) const noexcept;
     std::int32_t GetHealth(std::size_t spriteIndex) const noexcept;
@@ -160,6 +162,7 @@ private:
 
     const BuildGameImports *imports_ = nullptr;
     Duke3DSoundBank *sounds_ = nullptr;
+    Duke3DConRuntime *conRuntime_ = nullptr;
     std::unordered_map<std::int32_t, Duke3DActorDefinition> definitions_;
     std::vector<Actor> actors_;
     std::vector<Projectile> projectiles_;
