@@ -1361,7 +1361,9 @@ void Duke3DActorSystem::HideProjectileSprite(std::int32_t spriteIndex) noexcept
     sprite->texture = -1;
     sprite->flags = static_cast<std::uint16_t>(sprite->flags | HiddenSpriteFlag);
     sprite->extra = TransientSpriteExtra;
-    if (sprite->status != ImpactSpriteStatus) sprite->status = ProjectileSpriteStatus;
+    if (sprite->status != ImpactSpriteStatus &&
+        sprite->status != ConSpawnSpriteStatus)
+        sprite->status = ProjectileSpriteStatus;
 }
 
 void Duke3DActorSystem::RemoveActorFromWorld(Actor &actor) noexcept

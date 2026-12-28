@@ -1796,6 +1796,11 @@ static void TestScriptRuntime()
     rejectedUserActorSprite.position.y += 512.0;
     world.sprites.push_back(rejectedUserActorSprite);
     const std::size_t rejectedUserActorIndex = world.sprites.size() - 1;
+    BuildSprite rangedConActor = conActor;
+    rangedConActor.texture = 1820;
+    rangedConActor.position.x += 512.0;
+    world.sprites.push_back(rangedConActor);
+    const std::size_t rangedConActorIndex = world.sprites.size() - 1;
     Duke3DActorSystem actors;
     Require(actors.Initialize(imports), "actor system initializes for CON test");
 
@@ -2143,6 +2148,85 @@ static void TestScriptRuntime()
                 movingActor->horizontalVelocity > 0.0,
             "the actor system applies acceleration from a selected CON move");
     actors.SetConRuntime(nullptr);
+
+    const std::string conSpawnSource =
+        "gamevar spawn_once 0 2\\n"
+        "actor 1680 42\\n"
+        "    ifvare spawn_once 0\\n"
+        "    {\\n"
+        "        spawn 32003 setvar spawn_once 1\\n"
+        "    }\\n"
+        "enda\\n";
+    Duke3DConRuntime conSpawnRuntime;
+    Require(conSpawnRuntime.LoadFromText(imports, player, interactions, actors,
+                                          conSpawnSource, &error),
+            "CON spawn command compiles with a bounded visual tile");
+    const std::size_t spriteCountBeforeSpawn = world.sprites.size();
+    Require(conSpawnRuntime.RunActor(conActorIndex, 1680, 100.0),
+            "CON spawn executes from a supported actor body");
+    Require(world.sprites.size() == spriteCountBeforeSpawn + 1,
+            "CON spawn appends one transient visual sprite");
+    const std::size_t spawnedVisualIndex = world.sprites.size() - 1;
+    const BuildSprite &spawnedVisual = world.sprites[spawnedVisualIndex];
+    Require(spawnedVisual.texture == 32003 &&
+                spawnedVisual.owner == static_cast<std::int16_t>(conActorIndex) &&
+                spawnedVisual.extra == INT16_MIN &&
+                spawnedVisual.position.x == world.sprites[conActorIndex].position.x,
+            "spawned visual preserves parent position and owner for ifspawnedby");
+    Require(conSpawnRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                world.sprites.size() == spriteCountBeforeSpawn + 1,
+            "actor-local gamevars can guard a one-time spawn");
+
+    const std::string rejectedActorSpawnSource =
+        "actor 1680 42\\n"
+        "    spawn 1820\\n"
+        "enda\\n";
+    Duke3DConRuntime rejectedActorSpawnRuntime;
+    Require(rejectedActorSpawnRuntime.LoadFromText(imports, player, interactions,
+                                                    actors, rejectedActorSpawnSource, &error),
+            "actor spawn syntax is parsed before runtime support validation");
+    const std::size_t beforeRejectedActorSpawn = world.sprites.size();
+    Require(!rejectedActorSpawnRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                world.sprites.size() == beforeRejectedActorSpawn,
+            "spawning a registered actor tile is rejected before side effects");
+
+    const std::string conShootSource =
+        "gamevar shoot_once 0 2\\n"
+        "actor 1820 100\\n"
+        "    ifvare shoot_once 0\\n"
+        "    {\\n"
+        "        shoot 32004 setvar shoot_once 1\\n"
+        "    }\\n"
+        "enda\\n";
+    Duke3DConRuntime conShootRuntime;
+    Require(conShootRuntime.LoadFromText(imports, player, interactions, actors,
+                                          conShootSource, &error),
+            "CON shoot command compiles with a projectile tile operand");
+    const std::size_t projectilesBeforeConShoot = actors.GetActiveProjectileCount();
+    Require(conShootRuntime.RunActor(rangedConActorIndex, 1820, 100.0),
+            "a configured ranged actor can execute CON shoot");
+    Require(actors.GetActiveProjectileCount() == projectilesBeforeConShoot + 1,
+            "CON shoot launches through the actor projectile pipeline");
+    const BuildSprite *shotVisual = nullptr;
+    for (const BuildSprite &sprite : world.sprites)
+        if (sprite.status == 98 && sprite.texture == 32004 &&
+            sprite.extra == INT16_MIN)
+            shotVisual = &sprite;
+    Require(shotVisual != nullptr,
+            "CON shoot uses its tile operand for the projectile visual");
+
+    const std::string rejectedShootSource =
+        "actor 1680 42\\n"
+        "    shoot 32004\\n"
+        "enda\\n";
+    Duke3DConRuntime rejectedShootRuntime;
+    Require(rejectedShootRuntime.LoadFromText(imports, player, interactions, actors,
+                                               rejectedShootSource, &error),
+            "CON shoot parses for non-ranged actors");
+    const std::size_t beforeRejectedShoot = actors.GetActiveProjectileCount();
+    Require(!rejectedShootRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                actors.GetActiveProjectileCount() == beforeRejectedShoot,
+            "unsupported hitscan/non-ranged shoot requests fail preflight");
 
     const std::string baselineMoveSource =
         "gamevar baseline_initialized 0 2\\n"
