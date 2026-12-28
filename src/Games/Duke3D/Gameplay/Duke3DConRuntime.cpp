@@ -516,6 +516,17 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     !actors_->CanShootFromCon(spriteIndex, instruction.value))
                     return false;
             }
+            if (instruction.operation == Operation::PlayActorSound ||
+                instruction.operation == Operation::PlayActorSoundOnce)
+            {
+                if (!actors_ ||
+                    !actors_->CanPlayConSound(spriteIndex, instruction.value))
+                    return false;
+            }
+            if ((instruction.operation == Operation::StopNumberedSound ||
+                 instruction.operation == Operation::PlayGlobalSound) &&
+                (!actors_ || !actors_->CanPlayGlobalConSound(instruction.value)))
+                return false;
             if (instruction.operation == Operation::SetActorAction &&
                 instruction.name != "0" &&
                 actions_.find(instruction.name) == actions_.end())
@@ -1217,6 +1228,18 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return fail(commandToken, "invalid " + operation + " tile");
             instruction.operation = operation == "spawn"
                 ? Operation::SpawnConSprite : Operation::ShootConProjectile;
+            cursor += 2;
+        } else if ((operation == "sound" || operation == "soundonce" ||
+                    operation == "stopsound" || operation == "globalsound") &&
+                   cursor + 1 < tokens.size())
+        {
+            if (!parseValue(tokens[cursor + 1], instruction.value) ||
+                instruction.value < 0 || instruction.value > 449)
+                return fail(commandToken, "invalid " + operation + " sound number");
+            instruction.operation = operation == "sound" ? Operation::PlayActorSound
+                : operation == "soundonce" ? Operation::PlayActorSoundOnce
+                : operation == "stopsound" ? Operation::StopNumberedSound
+                : Operation::PlayGlobalSound;
             cursor += 2;
         } else if ((operation == "count" || operation == "strength" ||
                     operation == "addstrength") && cursor + 1 < tokens.size())
@@ -1952,6 +1975,24 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actors_ && actorContext)
                 (void)actors_->ShootFromCon(actorContext->spriteIndex,
                                             instruction.value);
+            break;
+        case Operation::PlayActorSound:
+            if (actors_ && actorContext)
+                (void)actors_->PlayConSound(actorContext->spriteIndex,
+                                             instruction.value, false);
+            break;
+        case Operation::PlayActorSoundOnce:
+            if (actors_ && actorContext)
+                (void)actors_->PlayConSound(actorContext->spriteIndex,
+                                             instruction.value, true);
+            break;
+        case Operation::StopNumberedSound:
+            if (actors_) (void)actors_->StopConSound(instruction.value);
+            break;
+        case Operation::PlayGlobalSound:
+            if (actors_)
+                (void)actors_->PlayGlobalConSound(instruction.value,
+                    player_ ? player_->GetPlayerSpriteIndex() : -1);
             break;
         case Operation::SetActorCount:
             if (actorContext && actorContext->state)
