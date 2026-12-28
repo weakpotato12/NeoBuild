@@ -612,7 +612,7 @@ bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
         return false;
 
     const ActionDefinition &definition = action->second;
-    if (definition.frameCount <= 0 || definition.direction == 0)
+    if (definition.frameCount <= 0)
         return false;
 
     // Atomic CON delay values are grouped in four-value bands: 0..3 advance
