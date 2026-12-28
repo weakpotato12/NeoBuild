@@ -68,6 +68,9 @@ private:
         AddVariableFromVariable,
         AddHealth,
         AddPlayerHealth,
+        AddPlayerAmmo,
+        AddPlayerWeapon,
+        AddPlayerInventory,
         SetActorCount,
         ResetActorCount,
         ResetActorActionCount,
@@ -135,6 +138,7 @@ private:
         std::int32_t actorHealth = 0;
         std::int16_t sectorLotag = 0;
         std::uint16_t ceilingFlags = 0;
+        std::uint8_t spritePalette = 0;
         std::int32_t verticalGapZ = 0;
         ActorLocalState *state = nullptr;
     };
@@ -150,6 +154,7 @@ private:
         std::string compareVariableName;
         std::string text;
         std::int32_t value = 0;
+        std::int32_t value2 = 0;
         std::int32_t compareValue = 0;
         bool compareVariable = false;
         bool conditionSupported = false;
