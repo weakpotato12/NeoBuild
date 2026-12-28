@@ -395,9 +395,9 @@ void Duke3DConRuntime::Shutdown() noexcept
     actorStates_.clear();
     actorVariableDefaults_.clear();
     actorScopedVariables_.clear();
-    pendingActorStateErasures_.clear();
     activeActorSpriteIndex_ = static_cast<std::size_t>(-1);
     actorScriptRunning_ = false;
+    activeActorStateErasePending_ = false;
     handlers_.clear();
     startup_.clear();
     actorStrengths_.clear();
@@ -543,21 +543,21 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     std::size_t executionSteps = 0;
     actorScriptRunning_ = true;
     activeActorSpriteIndex_ = spriteIndex;
+    activeActorStateErasePending_ = false;
     const bool executed = Run(script->second, 0, executionSteps, &context);
     const bool terminated = state.terminated;
+    const bool eraseActiveState = terminated || activeActorStateErasePending_;
     actorScriptRunning_ = false;
     activeActorSpriteIndex_ = static_cast<std::size_t>(-1);
-    for (const std::size_t removedSprite : pendingActorStateErasures_)
-        actorStates_.erase(removedSprite);
-    pendingActorStateErasures_.clear();
-    if (terminated) actorStates_.erase(spriteIndex);
+    activeActorStateErasePending_ = false;
+    if (eraseActiveState) actorStates_.erase(spriteIndex);
     if (ownsActorUpdate)
         *ownsActorUpdate = executed && !usesSymbolicActorState;
     return executed;
 }
 
 std::int32_t Duke3DConRuntime::GetActorVariable(
-    std::size_t spriteIndex, const std::string &name) const noexcept
+    std::size_t spriteIndex, const std::string &name) const
 {
     const auto actor = actorStates_.find(spriteIndex);
     const std::string key = Lowercase(name);
@@ -575,7 +575,7 @@ std::int32_t Duke3DConRuntime::GetActorVariable(
 void Duke3DConRuntime::ForgetActorState(std::size_t spriteIndex) noexcept
 {
     if (actorScriptRunning_ && activeActorSpriteIndex_ == spriteIndex)
-        pendingActorStateErasures_.insert(spriteIndex);
+        activeActorStateErasePending_ = true;
     else
         actorStates_.erase(spriteIndex);
 }
