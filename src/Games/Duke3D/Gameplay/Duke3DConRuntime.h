@@ -53,6 +53,8 @@ private:
         NoOp,
         SetVariable,
         AddVariable,
+        SetVariableFromVariable,
+        AddVariableFromVariable,
         AddHealth,
         Message,
         CallState
@@ -73,9 +75,12 @@ private:
         Comparison comparison = Comparison::Always;
         std::string name;
         std::string conditionName;
+        std::string sourceVariable;
+        std::string compareVariableName;
         std::string text;
         std::int32_t value = 0;
         std::int32_t compareValue = 0;
+        bool compareVariable = false;
     };
 
     struct Handler
