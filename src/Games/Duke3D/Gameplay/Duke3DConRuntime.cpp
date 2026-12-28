@@ -561,7 +561,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             return 2;
         if (operation == "hitradius") return 5;
         if (operation == "action") return 5;
-        if (operation == "ai") return 3;
+        if (operation == "ai" || operation == "move") return 3;
         return std::nullopt;
     };
     const auto appendInstruction = [&](const Token &token,
@@ -801,9 +801,11 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         } else
         {
             ++unsupportedCommandCount_;
-            const std::size_t line = commandToken.line;
             ++cursor;
-            while (cursor < tokens.size() && tokens[cursor].line == line)
+            while (cursor < tokens.size() &&
+                   tokens[cursor].value != "{" &&
+                   tokens[cursor].value != "}" &&
+                   !isKeyword(Lowercase(tokens[cursor].value)))
                 ++cursor;
             return true;
         }
