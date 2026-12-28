@@ -36,6 +36,14 @@ it is not a compatibility claim.
 - Top-level `action`, `ai` and `move` declaration rows are recognized and
   ignored. Their original action/AI/movement definitions are not compiled.
 
+At the current game integration boundary, map setup completes before
+`gamestartup` and `EVENT_INIT` are invoked. Each fixed gameplay update runs
+the weapon system, actor system and pickup system first; accumulated actor
+kills are then dispatched as `EVENT_KILL`, followed by collected pickups as
+`EVENT_PICKUP`, and finally the CON fixed-update/`EVENT_GAME` handler. This is
+the module's current dispatch order, not a claim that every original Atomic
+event or callback ordering has been reproduced.
+
 ## Executable subset
 
 Startup, event, state and actor bodies support `setvar`, `addvar`,
@@ -138,7 +146,7 @@ visibility inputs, weapon-only `ifhitweapon` signaling, AI/action/move symbolic
 state comparisons, actor counters and health commands, actor-local gamevar
 persistence and isolation between sprites, `useractor` registration and state
 execution, unsupported-predicate/command fail-closed behavior, execution-budget
-preflight and malformed block/string handling. Tests do not copy retail CON
+preflight, `killit` termination and malformed block/string handling. Tests do not copy retail CON
 scripts or compare against original-executable output.
 
 The supplied shareware Duke3D GRP has also passed the existing
