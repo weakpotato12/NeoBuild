@@ -14,10 +14,12 @@ claim.
   optional flags value is parsed but does not implement original variable
   scoping or persistence rules.
 - `definequote INTEGER "text"` registers a message up to 160 bytes.
-- `actor TILE [STRENGTH] ... strength INTEGER ... enda` records an actor
-  strength override. It applies only to a tile already having a built-in
-  Duke3D actor definition; it does not register a new actor or supply its
-  behavior.
+- `actor TILE [STRENGTH] ... enda` compiles a per-tile actor script and records
+  an optional actor-strength override. The script is invoked for matching live
+  actors during the actor-system update. Its current supported slice is
+  `ifpdistl`, `ifpdistg`, `addphealth`, `state`, and the shared variable,
+  message, and health subset. It does not register a new actor definition or
+  replace the built-in AI behavior yet.
 - `useractor` blocks are bounded and skipped by the gameplay subset. Their
   nested `state` calls do not open top-level state declarations.
 - `state NAME ... ends` defines a callable state.
@@ -38,11 +40,14 @@ nested braces on a single physical line. The comparison conditions
 `ifvare`, `ifvarn`, `ifvarl`, `ifvarg` and the `ifvarvar*` forms operate on
 the bounded gamevar table used by generated NeoBuild fixtures. They are not
 claimed as native Duke3D v1.5 predicates; likewise, `gamevar` and `onevent`
-are NeoBuild extensions in this runtime slice. Original predicates such as
-`ifai`, `ifrnd` and `ifpdistl` are recognized structurally but remain
-unsupported and neither branch executes until their game-state evaluation is
-implemented. This avoids falling through and running commands without evaluating
-the predicate. Variable-to-variable operations and comparisons read missing
+are NeoBuild extensions in this runtime slice. Actor scripts evaluate native
+`ifpdistl` and `ifpdistg` against the current actor-to-player horizontal
+Euclidean distance, then execute `addphealth` as a signed player-health delta.
+These distance checks are a first implementation slice, not a claim of bit-exact
+original BUILD `ldist` behavior. Native predicates such as `ifai`, `ifrnd`,
+`ifaction`, `ifhitweapon`, `ifcount` and `ifmove` remain unsupported; their
+branches do not execute. This avoids falling through and running commands
+without evaluating the predicate. Variable-to-variable operations and comparisons read missing
 variables as zero, matching the runtime's zero-initialized gamevar table. A quote operand can be a numeric
 `definequote` ID or literal token. Missing state calls and undefined quote IDs
 are harmless no-ops/messages using the supplied token.
@@ -53,11 +58,14 @@ declarations still resolve by state name and nested executable `state` calls
 remain callable.
 
 Common stock non-predicate CONTROL instructions such as `break`, `fall`,
-`action`, `ai`, `spawn`, `shoot`, `killit`, `sizeto`, `addphealth`,
-`addweapon`, and inventory commands are recognized and skipped. Braces and
-`else` are parsed as control-flow structure, but commands inside unsupported
-predicates are not executed. Negative actor-strength sentinels are accepted in
-actor blocks.
+`action`, `ai`, `spawn`, `shoot`, `killit`, `sizeto`, `addweapon`,
+and inventory commands are recognized and skipped. Braces and `else` are
+parsed as control-flow structure, but commands inside unsupported predicates
+are not executed. Negative actor-strength sentinels are accepted in actor blocks.
+Actor bodies are additional script execution before the current simplified
+built-in AI update; they do not yet replace AI behavior or implement native
+`useractor` declarations. `addphealth` interprets negative values as damage
+and positive values as healing.
 
 The module logs how many unsupported command lines it skipped while loading a
 CON file. Unknown gameplay instructions do not execute. `DUKE3D.SCRIPT`
@@ -98,7 +106,9 @@ overrides, `gamestartup`, an `EVENT_INIT` condition and state call, player
 health/message effects, variable-to-variable assignment/addition and all four
 variable-to-variable comparisons, nested brace blocks, single-command branches,
 true/false paths and nearest-`else` binding, same-line nested commands and
-braces, unsupported same-line predicates, malformed conditional blocks,
+braces, actor script dispatch by tile, native actor distance predicates,
+signed `addphealth`, state calls that retain actor context, unsupported
+same-line predicates, malformed conditional blocks,
 kill/pickup/game events, an unclosed actor block, and an unfinished quoted string. These are generated fixtures, not copied retail
 CON data and not original-executable comparisons.
 
