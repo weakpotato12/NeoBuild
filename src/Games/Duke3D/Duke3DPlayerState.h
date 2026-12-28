@@ -429,7 +429,7 @@ public:
     bool RestoreSaveData(const SaveData &data) noexcept
     {
         const std::size_t weaponIndex = static_cast<std::size_t>(data.currentWeapon);
-        if (data.health < 0 || data.health > 100 || data.armor < 0 || data.armor > 100 ||
+        if (data.health < 0 || data.health > 200 || data.armor < 0 || data.armor > 100 ||
             weaponIndex >= data.ownedWeapons.size() || !data.ownedWeapons[weaponIndex] ||
             !std::isfinite(data.steroidsRemaining) || data.steroidsRemaining < 0.0 ||
             data.steroidsRemaining > 120.0 || !std::isfinite(data.jetpackRemaining) ||
