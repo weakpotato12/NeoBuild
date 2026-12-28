@@ -19,10 +19,12 @@ claim.
   actors during the actor-system update. A body runs only if all its reachable
   instructions and called states are supported; a partially supported body is
   skipped as a whole so its side effects cannot duplicate the fallback AI. A
-  fully supported body owns that actor update. The current native actor slice
-  includes `ifpdistl`, `ifpdistg`, and signed `addphealth`, along with
-  supported state/variable/message/health instructions. It does not register a
-  new actor definition or implement the original actor/action model.
+  fully supported body owns that actor update. Any unknown or unimplemented
+  command/predicate marks the complete reachable body unsupported, so no part
+  of it executes. The current native actor slice includes `ifpdistl`,
+  `ifpdistg`, and signed `addphealth`, along with supported
+  state/variable/message/health instructions. It does not register a new actor
+  definition or implement the original actor/action model.
 - `useractor` blocks are bounded and skipped by the gameplay subset. Their
   nested `state` calls do not open top-level state declarations.
 - `state NAME ... ends` defines a callable state.
@@ -71,8 +73,10 @@ Actor bodies that pass the supported-instruction check run before, and replace,
 the simplified built-in AI update for that tick. Unsupported actor bodies are
 not partially executed, so their simplified built-in AI continues as fallback.
 Native `useractor` declarations, full action/AI/move semantics and actor-local
-CON state are not implemented. `addphealth` interprets negative values as
-damage and positive values as healing.
+CON state are not implemented. Unknown ordinary instructions are retained as
+explicit unsupported nodes so they also prevent partial actor-body execution.
+`addphealth` interprets negative values as damage and positive values as
+healing.
 
 The module logs how many unsupported command lines it skipped while loading a
 CON file. Unknown gameplay instructions do not execute. `DUKE3D.SCRIPT`
@@ -115,7 +119,8 @@ variable-to-variable comparisons, nested brace blocks, single-command branches,
 true/false paths and nearest-`else` binding, same-line nested commands and
 braces, actor script dispatch by tile, native actor distance predicates,
 signed `addphealth`, state calls that retain actor context, unsupported
-same-line predicates, malformed conditional blocks,
+same-line predicates, actor bodies containing unknown commands, all-or-nothing
+actor execution, malformed conditional blocks,
 kill/pickup/game events, an unclosed actor block, and an unfinished quoted string. These are generated fixtures, not copied retail
 CON data and not original-executable comparisons.
 
