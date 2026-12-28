@@ -2019,6 +2019,28 @@ static void TestScriptRuntime()
             "ifpdistl and ifpdistg are strict comparisons at the threshold");
     player.GetMutableState().SetArmor(actorArmorBefore);
 
+    const std::string actorSoundCommandSource =
+        "gamevar sound_commands_run 0 2\\n"
+        "actor 1680 42\\n"
+        "    ifvare sound_commands_run 0\\n"
+        "    {\\n"
+        "        sound 2\\n"
+        "        soundonce 2\\n"
+        "        globalsound 2\\n"
+        "        stopsound 2\\n"
+        "        setvar sound_commands_run 1\\n"
+        "    }\\n"
+        "enda\\n";
+    Duke3DConRuntime actorSoundCommandCon;
+    Require(actorSoundCommandCon.LoadFromText(imports, player, interactions, actors,
+                                               actorSoundCommandSource, &error),
+            "actor sound commands compile with numbered sound operands");
+    Require(actorSoundCommandCon.RunActor(conActorIndex, 1680, 100.0),
+            "sound, soundonce, globalsound and stopsound execute as native actor commands");
+    Require(actorSoundCommandCon.GetActorVariable(conActorIndex,
+                "sound_commands_run") == 1,
+            "missing optional audio assets do not force the actor script onto fallback AI");
+
     const std::string nativeActorSource =
         "gamevar actor_result 0 0\\n"
         "gamevar actor_ticks 7 2\\n"
@@ -4605,6 +4627,17 @@ static void TestDuke3DSoundBankPlayback()
             "stopping managed positional voices leaves direct sound() voices active");
     sounds.StopVoice(directVoice);
 
+    const BuildVoiceHandle numberedVoiceA = sounds.PlayNumbered(2);
+    const BuildVoiceHandle numberedVoiceB = sounds.PlayNumbered(2);
+    Require(numberedVoiceA > 0 && numberedVoiceB > 0 &&
+                sounds.IsNumberedPlaying(2),
+            "the sound bank tracks active voices by numbered sound ID");
+    Require(sounds.StopAllNumbered(2) == 2 &&
+                !sounds.IsNumberedPlaying(2) &&
+                !imports.audio->IsActive(numberedVoiceA) &&
+                !imports.audio->IsActive(numberedVoiceB),
+            "stopsound can stop every active instance of the numbered sound");
+
     const BuildVoiceHandle oldestVoice = sounds.PlayAt(
         "pistol_fire", { 1024.0, 512.0, -1536.0 }, 0, {}, 70);
     const BuildVoiceHandle middleVoice = sounds.PlayAt(
@@ -4700,6 +4733,38 @@ static void TestDuke3DSoundBankPlayback()
             "third activation plays lotag and stops the previous hitag voice");
     mapEvents.Shutdown();
     sounds.StopAllSounds();
+
+    BuildSprite soundActorSprite;
+    soundActorSprite.position = { 1024.0, 512.0, -1536.0 };
+    soundActorSprite.sector = 0;
+    soundActorSprite.status = 1;
+    soundActorSprite.texture = 1680;
+    soundActorSprite.xRepeat = 16;
+    soundActorSprite.yRepeat = 32;
+    const std::int32_t soundActorIndex = imports.sprites->Create(soundActorSprite);
+    Require(soundActorIndex >= 0, "a sound-command actor sprite is created");
+
+    Duke3DActorSystem soundActors;
+    Require(soundActors.Initialize(imports, &sounds),
+            "actor system initializes with the numbered sound bank");
+    Require(soundActors.CanPlayConSound(static_cast<std::size_t>(soundActorIndex), 2) &&
+                soundActors.PlayConSound(static_cast<std::size_t>(soundActorIndex), 2, false) &&
+                sounds.IsNumberedPlaying(2),
+            "CON sound plays positionally from the executing actor");
+    const std::uint32_t activeAfterActorSound = imports.audio->GetActiveVoiceCount();
+    Require(!soundActors.PlayConSound(static_cast<std::size_t>(soundActorIndex), 2, true) &&
+                imports.audio->GetActiveVoiceCount() == activeAfterActorSound,
+            "soundonce suppresses a second instance while the numbered sound is active");
+    Require(soundActors.PlayConSound(static_cast<std::size_t>(soundActorIndex), 2, false),
+            "sound can replay an active numbered effect from the actor source");
+    Require(soundActors.StopConSound(2) && !sounds.IsNumberedPlaying(2),
+            "stopsound stops actor-owned numbered voices");
+    Require(soundActors.PlayGlobalConSound(2, soundActorIndex) &&
+                sounds.IsNumberedPlaying(2),
+            "globalsound uses the player-listener sprite as its positional source");
+    Require(soundActors.StopConSound(2),
+            "globalsound voices can also be stopped by numbered sound ID");
+    soundActors.Shutdown();
 
     const std::vector<std::uint8_t> externalWav = MakeSoundTestWav();
     const BuildSoundId externalSound = imports.audio->LoadSound(

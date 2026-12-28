@@ -1220,26 +1220,26 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "addweapon" ? Operation::AddPlayerWeapon
                                            : Operation::AddPlayerInventory;
             cursor += 3;
-        } else if ((operation == "spawn" || operation == "shoot" ||
-                    operation == "sound" || operation == "soundonce" ||
+        } else if ((operation == "spawn" || operation == "shoot") &&
+                   cursor + 1 < tokens.size())
+        {
+            if (!parseValue(tokens[cursor + 1], instruction.value) ||
+                instruction.value < 0 || instruction.value > INT16_MAX)
+                return fail(commandToken, "invalid " + operation + " tile");
+            instruction.operation = operation == "spawn"
+                ? Operation::SpawnConSprite : Operation::ShootConProjectile;
+            cursor += 2;
+        } else if ((operation == "sound" || operation == "soundonce" ||
                     operation == "stopsound" || operation == "globalsound") &&
                    cursor + 1 < tokens.size())
         {
-            if (!parseValue(tokens[cursor + 1], instruction.value))
-                return fail(commandToken, "invalid " + operation + " operand");
-            if (instruction.value < 0 || instruction.value > 449)
-                return fail(commandToken, operation + " sound/tile operand is out of range");
-            if (operation == "spawn" || operation == "shoot")
-            {
-                instruction.operation = operation == "spawn"
-                    ? Operation::SpawnConSprite : Operation::ShootConProjectile;
-                if (instruction.value > INT16_MAX)
-                    return fail(commandToken, "invalid " + operation + " tile");
-            } else
-                instruction.operation = operation == "sound" ? Operation::PlayActorSound
-                    : operation == "soundonce" ? Operation::PlayActorSoundOnce
-                    : operation == "stopsound" ? Operation::StopNumberedSound
-                    : Operation::PlayGlobalSound;
+            if (!parseValue(tokens[cursor + 1], instruction.value) ||
+                instruction.value < 0 || instruction.value > 449)
+                return fail(commandToken, "invalid " + operation + " sound number");
+            instruction.operation = operation == "sound" ? Operation::PlayActorSound
+                : operation == "soundonce" ? Operation::PlayActorSoundOnce
+                : operation == "stopsound" ? Operation::StopNumberedSound
+                : Operation::PlayGlobalSound;
             cursor += 2;
         } else if ((operation == "count" || operation == "strength" ||
                     operation == "addstrength") && cursor + 1 < tokens.size())
