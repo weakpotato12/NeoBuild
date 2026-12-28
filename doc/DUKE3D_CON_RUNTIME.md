@@ -36,7 +36,7 @@ attaches to that condition, including nested conditions. Single-command branches
 and nested brace blocks are both supported. Variable-to-variable operations and
 comparisons read missing variables as zero, matching the runtime's zero-initialized
 gamevar table. Other original `if...` predicates are parsed as unsupported
-conditions and their branches are not executed, rather than falling through and
+conditions and neither branch is executed, rather than falling through and
 running commands without evaluating the predicate. A quote operand can be a numeric
 `definequote` ID or literal token. Missing state calls and undefined quote IDs
 are harmless no-ops/messages using the supplied token.
