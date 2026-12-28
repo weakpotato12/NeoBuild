@@ -419,18 +419,19 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
 
     std::set<std::string> activeStates;
     std::set<std::string> createdVariables;
-    std::size_t validationSteps = 0;
-    std::function<bool(const std::vector<Instruction> &, std::size_t)> isSupported;
+    std::function<bool(const std::vector<Instruction> &, std::size_t,
+                       std::size_t &)> isSupported;
     isSupported = [&](const std::vector<Instruction> &instructions,
-                      std::size_t depth)
+                      std::size_t depth, std::size_t &executionCost)
     {
+        executionCost = 0;
         if (depth >= MaximumNesting) return false;
         for (const Instruction &instruction : instructions)
         {
-            if (++validationSteps > MaximumExecutionSteps ||
-                instruction.operation == Operation::NoOp)
+            if (instruction.operation == Operation::NoOp)
                 return false;
 
+            std::size_t instructionCost = 1;
             if (instruction.operation == Operation::SetVariable ||
                 instruction.operation == Operation::AddVariable ||
                 instruction.operation == Operation::SetVariableFromVariable ||
@@ -442,27 +443,41 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
 
             if (instruction.operation == Operation::Conditional)
             {
-                if (!instruction.conditionSupported ||
-                    !isSupported(instruction.body, depth + 1) ||
-                    !isSupported(instruction.alternative, depth + 1))
+                if (!instruction.conditionSupported)
                     return false;
+                std::size_t trueBranchCost = 0;
+                std::size_t falseBranchCost = 0;
+                if (!isSupported(instruction.body, depth + 1, trueBranchCost) ||
+                    !isSupported(instruction.alternative, depth + 1, falseBranchCost))
+                    return false;
+                instructionCost += std::max(trueBranchCost, falseBranchCost);
             } else if (instruction.operation == Operation::CallState)
             {
                 const auto state = states_.find(instruction.name);
-                if (state == states_.end()) continue;
-                if (!activeStates.insert(instruction.name).second)
-                    return false;
-                const bool stateSupported = isSupported(state->second, depth + 1);
-                activeStates.erase(instruction.name);
-                if (!stateSupported) return false;
+                if (state != states_.end())
+                {
+                    if (!activeStates.insert(instruction.name).second)
+                        return false;
+                    std::size_t stateCost = 0;
+                    const bool stateSupported =
+                        isSupported(state->second, depth + 1, stateCost);
+                    activeStates.erase(instruction.name);
+                    if (!stateSupported) return false;
+                    instructionCost += stateCost;
+                }
             }
+
+            if (instructionCost > MaximumExecutionSteps - executionCost)
+                return false;
+            executionCost += instructionCost;
         }
         return true;
     };
 
-    // Never execute a partial actor routine. Preflight the complete reachable
-    // program against runtime limits before allowing any command to mutate state.
-    if (!isSupported(script->second, 0) ||
+    // Never execute a partial actor routine. Validate both sides of every
+    // conditional, but budget only the worst path because runtime takes one side.
+    std::size_t worstCaseExecutionCost = 0;
+    if (!isSupported(script->second, 0, worstCaseExecutionCost) ||
         variables_.size() + createdVariables.size() > MaximumVariables)
         return false;
 
