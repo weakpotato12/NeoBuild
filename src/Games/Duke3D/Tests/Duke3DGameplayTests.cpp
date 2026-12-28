@@ -2158,6 +2158,11 @@ static void TestScriptRuntime()
     Require(!unsupportedMoveCon.RunActor(conActorIndex, 1680, 100.0),
             "an actor script using dodgebullet remains fail-closed before side effects");
 
+    Duke3DConRuntime invalidMoveCon;
+    Require(!invalidMoveCon.LoadFromText(imports, player, interactions, actors,
+                                          "move out_of_range 40000 0\\n", &error),
+            "move declarations reject velocities outside the signed 16-bit range");
+
     world.sprites[conActorIndex].palette = 21;
     const Duke3DPlayerState::SaveData playerBeforeConPickups =
         player.GetState().CaptureSaveData();

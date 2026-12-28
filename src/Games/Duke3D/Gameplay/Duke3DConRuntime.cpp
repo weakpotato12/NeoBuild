@@ -1535,6 +1535,11 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 ++valueCount;
                 ++cursor;
             }
+            if (values[0] < std::numeric_limits<std::int16_t>::min() ||
+                values[0] > std::numeric_limits<std::int16_t>::max() ||
+                values[1] < std::numeric_limits<std::int16_t>::min() ||
+                values[1] > std::numeric_limits<std::int16_t>::max())
+                return fail(commandToken, "move speed exceeds the supported signed 16-bit range");
             definition.horizontalSpeed = values[0];
             definition.verticalSpeed = values[1];
             if (moves_.find(name) == moves_.end() &&
