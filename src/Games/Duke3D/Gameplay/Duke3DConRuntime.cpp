@@ -1534,7 +1534,17 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             break;
         case Operation::AddPlayerHealth:
             if (player_)
-                player_->GetMutableState().AdjustHealth(instruction.value);
+            {
+                bool atomicHealth = false;
+                if (actorContext)
+                {
+                    const auto atomicTile = constants_.find("atomichealth");
+                    atomicHealth = atomicTile != constants_.end() &&
+                        actorContext->tile == atomicTile->second;
+                }
+                player_->GetMutableState().AdjustHealth(
+                    instruction.value, atomicHealth);
+            }
             break;
         case Operation::SetActorCount:
             if (actorContext && actorContext->state)
