@@ -54,9 +54,10 @@ Actor-body native conditions currently include:
   BUILD `ldist`.
 - `ifcansee`: queries the engine geometry visibility service from the actor
   eye position to the current player camera.
-- `ifhitweapon`: true for a hit caused by the player weapon system. Hits from
-  actor projectiles and generic radius damage do not set this flag. The signal
-  is consumed for the actor's next script update.
+- `ifhitweapon`: true for a hit caused by the player weapon system,
+  including its projectile splash explosions. Hits from actor projectiles and
+  generic radius damage do not set this flag. The signal is consumed for the
+  actor's next script update.
 - `ifai`, `ifaction`, `ifmove`: compare a symbolic name previously assigned
   by the corresponding actor command. This is state storage only; it does not
   execute original AI, animation or movement definitions.
