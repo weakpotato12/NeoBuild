@@ -430,6 +430,11 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     const auto script = actorScripts_.find(tile);
     if (script == actorScripts_.end()) return false;
 
+    std::uint8_t actorSpritePalette = 0;
+    if (imports_ && imports_->world &&
+        spriteIndex < imports_->world->sprites.size())
+        actorSpritePalette = imports_->world->sprites[spriteIndex].palette;
+
     bool usesSymbolicActorState = false;
     std::set<std::string> activeStates;
     std::set<std::string> createdVariables;
@@ -462,10 +467,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 if (!supportedInventory || instruction.value2 < 0)
                     return false;
                 if (instruction.value == 6 &&
-                    (!actorContext ||
-                     (actorContext->spritePalette != 0 &&
-                      actorContext->spritePalette != 21 &&
-                      actorContext->spritePalette != 23)))
+                    actorSpritePalette != 0 &&
+                    actorSpritePalette != 21 &&
+                    actorSpritePalette != 23)
                     return false;
             }
             if (instruction.operation == Operation::SetActorAction ||
