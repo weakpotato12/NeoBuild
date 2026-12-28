@@ -522,7 +522,10 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 static_cast<std::size_t>(sprite.sector)];
             sectorLotag = sector.lotag;
             ceilingFlags = sector.ceilingFlags;
-            verticalGapZ = (sector.floorZ - sector.ceilingZ) >> 8;
+            const std::int64_t gap = (static_cast<std::int64_t>(sector.floorZ) -
+                static_cast<std::int64_t>(sector.ceilingZ)) >> 8;
+            verticalGapZ = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                gap, INT32_MIN, INT32_MAX));
         }
     }
     const ActorContext context{
