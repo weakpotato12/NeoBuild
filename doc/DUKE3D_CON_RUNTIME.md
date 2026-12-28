@@ -68,8 +68,9 @@ not used to parse or emulate CON.
 
 The token-stream parser preserves source line numbers for diagnostics while
 consuming statements independently of physical newlines. It has a fixed operand
-catalog for the supported command subset and selected stock commands; unknown
-ordinary instructions are skipped conservatively to the end of their source line.
+catalog for the supported command subset and selected stock commands. Unknown
+ordinary instructions are skipped conservatively up to the next recognized
+keyword or structural brace (or the end of the line when no boundary is found).
 This is not a complete keyword/operand grammar for every Atomic CON instruction.
 
 The loader limits expanded source to 4 MiB, include files to 32, include depth
