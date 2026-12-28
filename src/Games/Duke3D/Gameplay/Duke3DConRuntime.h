@@ -68,7 +68,6 @@ private:
         AddVariableFromVariable,
         AddHealth,
         AddPlayerHealth,
-        SetActorCount,
         ResetActorCount,
         ResetActorActionCount,
         SetActorAction,
