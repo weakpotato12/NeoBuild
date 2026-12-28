@@ -121,6 +121,12 @@ Actor-body native conditions currently include:
   sector's lotag (1/2) and parallax ceiling flag.
 - `ifgapzl VALUE`: compares the sector's integer vertical gap in BUILD units
   divided by 256, using a strict less-than comparison.
+- `iffloordistl VALUE` and `ifceilingdistl VALUE`: measure the actor's
+  current geometry distance to the floor or ceiling and compare inclusively
+  against `VALUE * 256` Build-Z units. The query uses the actor's current
+  sector, a 127-unit radius and the 256-unit z origin offset used by the
+  reference actor z-range query. Geometry is refreshed for each actor update,
+  rather than reproducing the original cached `hittype` z-range cadence.
 - `ifstrength VALUE`: true when live actor health is less than or equal to
   `VALUE`. `ifdead` checks the engine actor's zero-health/dead state; the
   original bytecode tests a negative sprite extra, which this actor model does
@@ -255,8 +261,9 @@ be loaded; it does not prove original runtime behavior.
 startup and event handlers, variable operations and comparisons, nested and
 same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
-visibility inputs, weapon-only `ifhitweapon` signaling, `fall` gravity
-settings and actor vertical motion, AI/action/move state
+visibility inputs, weapon-only `ifhitweapon` signaling, floor/ceiling-distance
+predicates, `fall` gravity settings and actor vertical motion, AI/action/move
+state
 comparisons, action-definition parsing and relative frame playback, bounded
 AI/move definition parsing and collision-clipped actor movement, bounded
 parent-owned visual spawn, configured ranged-projectile shoot, numbered actor

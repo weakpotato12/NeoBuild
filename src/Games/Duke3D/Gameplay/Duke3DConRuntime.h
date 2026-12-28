@@ -153,6 +153,8 @@ private:
         InWater,
         Outside,
         GapZLess,
+        FloorDistanceLessOrEqual,
+        CeilingDistanceLessOrEqual,
         SpawnedByTile
     };
 
@@ -184,6 +186,8 @@ private:
         std::uint16_t ceilingFlags = 0;
         std::uint8_t spritePalette = 0;
         std::int32_t verticalGapZ = 0;
+        double floorDistanceZ = 0.0;
+        double ceilingDistanceZ = 0.0;
         ActorLocalState *state = nullptr;
     };
 
