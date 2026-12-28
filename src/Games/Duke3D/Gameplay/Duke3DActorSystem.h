@@ -89,7 +89,8 @@ public:
     // Skill used to decide which map actors exist. Set before Initialize.
     void SetSpawnSkill(std::uint8_t skill) noexcept { spawnSkill_ = skill; }
     std::size_t BuildActorsFromMap();
-    bool ApplyDamage(std::size_t spriteIndex, std::int32_t amount) noexcept;
+    bool ApplyDamage(std::size_t spriteIndex, std::int32_t amount,
+                     bool byPlayerWeapon = false) noexcept;
     bool SetActorHealth(std::size_t spriteIndex, std::int32_t health) noexcept;
     bool AddActorHealth(std::size_t spriteIndex, std::int32_t amount) noexcept;
     bool KillActor(std::size_t spriteIndex) noexcept;
