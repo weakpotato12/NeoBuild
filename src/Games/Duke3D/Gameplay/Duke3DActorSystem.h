@@ -98,6 +98,7 @@ public:
     bool AddActorHealth(std::size_t spriteIndex, std::int32_t amount) noexcept;
     bool KillActor(std::size_t spriteIndex) noexcept;
     bool ConsumeWasHitByWeapon(std::size_t spriteIndex) noexcept;
+    bool WasActorBlockedByWall(std::size_t spriteIndex) const noexcept;
     bool CanSpawnConSprite(std::size_t parentSpriteIndex,
                            std::int32_t tile) const noexcept;
     std::int32_t SpawnConSprite(std::size_t parentSpriteIndex,
@@ -161,6 +162,7 @@ private:
         Duke3DActorEffect effect = Duke3DActorEffect::None;
         bool alive = true;
         bool wasHitByWeapon = false;
+        bool lastMoveHitWall = false;
         bool conFallActiveThisTick = false;
         BuildVector3 homePosition{};
         bool patrolOutbound = true;

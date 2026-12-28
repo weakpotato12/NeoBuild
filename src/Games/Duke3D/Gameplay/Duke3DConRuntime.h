@@ -155,6 +155,8 @@ private:
         GapZLess,
         FloorDistanceLessOrEqual,
         CeilingDistanceLessOrEqual,
+        LastMoveHitWall,
+        AwayFromWall,
         SpawnedByTile
     };
 
@@ -189,6 +191,8 @@ private:
         double floorDistanceZ = 0.0;
         double ceilingDistanceZ = 0.0;
         bool verticalRangeValid = false;
+        bool lastMoveHitWall = false;
+        bool awayFromWall = false;
         ActorLocalState *state = nullptr;
     };
 

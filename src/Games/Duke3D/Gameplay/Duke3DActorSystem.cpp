@@ -424,6 +424,12 @@ bool Duke3DActorSystem::ConsumeWasHitByWeapon(std::size_t spriteIndex) noexcept
     return wasHit;
 }
 
+bool Duke3DActorSystem::WasActorBlockedByWall(std::size_t spriteIndex) const noexcept
+{
+    const Actor *actor = FindActor(spriteIndex);
+    return actor && actor->lastMoveHitWall;
+}
+
 bool Duke3DActorSystem::CanSpawnConSprite(std::size_t parentSpriteIndex,
                                           std::int32_t tile) const noexcept
 {
@@ -966,6 +972,7 @@ bool Duke3DActorSystem::RestoreSaveState(
         actor.state = state[index].state;
         actor.effect = state[index].effect;
         actor.alive = state[index].alive;
+        actor.lastMoveHitWall = false;
         if (actor.alive && imports_ && imports_->sprites)
         {
             BuildSprite *sprite = imports_->sprites->Get(actor.spriteIndex);
@@ -1171,6 +1178,7 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
             ActorHeight, 0.0, ActorClipMask);
         sprite.position = moved.position;
         sprite.sector = static_cast<std::int16_t>(moved.sector);
+        actor.lastMoveHitWall = moved.hitWall >= 0;
     }
 
     if (actor.conFallActiveThisTick)
@@ -1342,6 +1350,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
                     MovementClipHeight, ActorClipMask);
                 sprite->position = moved.position;
                 sprite->sector = static_cast<std::int16_t>(moved.sector);
+                actor.lastMoveHitWall = moved.hitWall >= 0;
                 sprite->angle = static_cast<std::int16_t>(imports_->geometry->GetAngle(
                     static_cast<std::int32_t>(patrolDx), static_cast<std::int32_t>(patrolDy)) & 2047);
             }
@@ -1360,6 +1369,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
                     MovementClipHeight, ActorClipMask);
                 sprite->position = moved.position;
                 sprite->sector = static_cast<std::int16_t>(moved.sector);
+                actor.lastMoveHitWall = moved.hitWall >= 0;
             }
         }
         return;
@@ -1419,6 +1429,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
         MovementClipHeight, ActorClipMask);
     sprite->position = moved.position;
     sprite->sector = static_cast<std::int16_t>(moved.sector);
+    actor.lastMoveHitWall = moved.hitWall >= 0;
     sprite->angle = static_cast<std::int16_t>(imports_->geometry->GetAngle(
         static_cast<std::int32_t>(dx), static_cast<std::int32_t>(dy)) & 2047);
 }

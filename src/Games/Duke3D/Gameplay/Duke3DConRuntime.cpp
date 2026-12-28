@@ -648,7 +648,12 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     double floorDistanceZ = 0.0;
     double ceilingDistanceZ = 0.0;
     bool verticalRangeValid = false;
+    bool lastMoveHitWall = false;
+    bool awayFromWall = false;
     std::int32_t spawnedByTile = -1;
+    if (actors_)
+        lastMoveHitWall = actors_->WasActorBlockedByWall(spriteIndex);
+
     if (imports_ && imports_->world &&
         spriteIndex < imports_->world->sprites.size())
     {
@@ -674,6 +679,27 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
 
             if (imports_->geometry)
             {
+                constexpr BuildVector2 WallProbeOffsets[] = {
+                    { 108.0, 108.0 },
+                    { -108.0, -108.0 },
+                    { 108.0, -108.0 },
+                    { -108.0, 108.0 }
+                };
+                awayFromWall = true;
+                for (const BuildVector2 &offset : WallProbeOffsets)
+                {
+                    const BuildVector2 probe{
+                        sprite.position.x + offset.x,
+                        sprite.position.y + offset.y
+                    };
+                    if (imports_->geometry->FindSector(probe, sprite.sector) !=
+                        sprite.sector)
+                    {
+                        awayFromWall = false;
+                        break;
+                    }
+                }
+
                 BuildVector3 zRangePosition = sprite.position;
                 zRangePosition.z -= 256.0;
                 const BuildVerticalRange range =
@@ -700,6 +726,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         floorDistanceZ,
         ceilingDistanceZ,
         verticalRangeValid,
+        lastMoveHitWall,
+        awayFromWall,
         &state
     };
     std::size_t executionSteps = 0;
@@ -1113,7 +1141,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             conditional.conditionSupported = isVariableCondition(operation) ||
                 operation == "ifpdistl" || operation == "ifpdistg" ||
                 operation == "ifcansee" || operation == "ifhitweapon" ||
-                operation == "ifdead" || operation == "ifactor" ||
+                operation == "ifdead" || operation == "ifnotmoving" ||
+                operation == "ifawayfromwall" || operation == "ifactor" ||
                 operation == "ifspawnedby" || operation == "ifonwater" || operation == "ifinwater" ||
                 operation == "ifoutside" || operation == "ifgapzl" ||
                 operation == "iffloordistl" || operation == "ifceilingdistl" ||
@@ -1170,7 +1199,11 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                     ? NativeCondition::ActorTileEquals
                     : operation == "ifgapzl" ? NativeCondition::GapZLess
                                               : NativeCondition::SpawnedByTile;
-            } else if (operation == "ifonwater")
+            } else if (operation == "ifnotmoving")
+                conditional.nativeCondition = NativeCondition::LastMoveHitWall;
+            else if (operation == "ifawayfromwall")
+                conditional.nativeCondition = NativeCondition::AwayFromWall;
+            else if (operation == "ifonwater")
                 conditional.nativeCondition = NativeCondition::OnWater;
             else if (operation == "ifinwater")
                 conditional.nativeCondition = NativeCondition::InWater;
@@ -1952,6 +1985,12 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     condition = actorContext->verticalRangeValid &&
                         actorContext->ceilingDistanceZ <=
                         static_cast<double>(instruction.compareValue) * 256.0;
+                    break;
+                case NativeCondition::LastMoveHitWall:
+                    condition = actorContext->lastMoveHitWall;
+                    break;
+                case NativeCondition::AwayFromWall:
+                    condition = actorContext->awayFromWall;
                     break;
                 case NativeCondition::SpawnedByTile:
                     condition = actorContext->spawnedByTile == instruction.compareValue;

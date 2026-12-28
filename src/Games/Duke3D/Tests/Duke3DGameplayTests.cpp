@@ -2264,6 +2264,85 @@ static void TestScriptRuntime()
     world.sectors[0] = predicateSectorBefore;
     world.sprites[conActorIndex] = predicateActorBefore;
 
+    const BuildSprite predicateWallActorBefore = world.sprites[conActorIndex];
+    const std::vector<Duke3DActorSaveState> predicateWallSaveBefore =
+        actors.CaptureSaveState();
+
+    const std::string awayFromWallSource =
+        "gamevar away_from_wall 0 2\\n"
+        "actor 1680 42\\n"
+        "    ifawayfromwall setvar away_from_wall 1\\n"
+        "enda\\n";
+    Duke3DConRuntime awayFromWallRuntime;
+    Require(awayFromWallRuntime.LoadFromText(imports, player, interactions, actors,
+                                              awayFromWallSource, &error),
+            "ifawayfromwall compiles as a zero-operand native condition");
+    world.sprites[conActorIndex].position = { 0.0, 0.0, 8192.0 };
+    Require(awayFromWallRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                awayFromWallRuntime.GetActorVariable(conActorIndex,
+                    "away_from_wall") == 1,
+            "ifawayfromwall is true when all four diagonal probes remain in the sector");
+
+    const std::string edgeAwayFromWallSource =
+        "gamevar edge_away 0 2\\n"
+        "actor 1680 42\\n"
+        "    ifawayfromwall setvar edge_away 1\\n"
+        "enda\\n";
+    Duke3DConRuntime edgeAwayFromWallRuntime;
+    world.sprites[conActorIndex].position.x = 4000.0;
+    Require(edgeAwayFromWallRuntime.LoadFromText(imports, player, interactions, actors,
+                                                  edgeAwayFromWallSource, &error) &&
+                edgeAwayFromWallRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                edgeAwayFromWallRuntime.GetActorVariable(conActorIndex, "edge_away") == 0,
+            "ifawayfromwall is false when any diagonal probe crosses the sector boundary");
+
+    world.sprites[conActorIndex] = predicateWallActorBefore;
+    Require(actors.RestoreSaveState(predicateWallSaveBefore),
+            "wall-predicate setup restores actor state and clears transient collision flags");
+
+    const std::string wallMovementSource =
+        "gamevar wall_move_initialized 0 2\\n"
+        "gamevar wall_hit 0 2\\n"
+        "gamevar no_wall_hit 0 2\\n"
+        "action wall_move_idle 0\\n"
+        "move wall_move_fast 1000 0\\n"
+        "ai wall_move_ai wall_move_idle wall_move_fast geth\\n"
+        "actor 1680 42\\n"
+        "    ifvare wall_move_initialized 0\\n"
+        "    {\\n"
+        "        ai wall_move_ai\\n"
+        "        setvar wall_move_initialized 1\\n"
+        "    }\\n"
+        "    ifnotmoving setvar wall_hit 1\\n"
+        "    ifvare wall_hit 0 setvar no_wall_hit 1\\n"
+        "enda\\n";
+    Duke3DConRuntime wallMovementRuntime;
+    Require(wallMovementRuntime.LoadFromText(imports, player, interactions, actors,
+                                              wallMovementSource, &error),
+            "ifnotmoving compiles as a zero-operand native condition");
+    std::vector<Duke3DActorSaveState> wallMovementSave = actors.CaptureSaveState();
+    for (Duke3DActorSaveState &saved : wallMovementSave)
+    {
+        saved.horizontalVelocity = 0.0;
+        saved.verticalVelocity = 0.0;
+    }
+    Require(actors.RestoreSaveState(wallMovementSave),
+            "wall movement test resets all actor velocities");
+    world.sprites[conActorIndex].position = { 3500.0, 0.0, 8192.0 };
+    world.sprites[conActorIndex].angle = 0;
+    actors.SetConRuntime(&wallMovementRuntime);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(wallMovementRuntime.GetActorVariable(conActorIndex, "no_wall_hit") == 1 &&
+                wallMovementRuntime.GetActorVariable(conActorIndex, "wall_hit") == 0,
+            "ifnotmoving is false before the actor's first wall collision");
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(wallMovementRuntime.GetActorVariable(conActorIndex, "wall_hit") == 1,
+            "ifnotmoving observes a wall collision on the following actor update");
+    actors.SetConRuntime(nullptr);
+    world.sprites[conActorIndex] = predicateWallActorBefore;
+    Require(actors.RestoreSaveState(predicateWallSaveBefore),
+            "wall movement test restores actor state and clears collision history");
+
     const BuildSprite visualActorBefore = world.sprites[conActorIndex];
     const std::string actorVisualCommandSource =
         "gamevar visual_commands_run 0 2\\n"
