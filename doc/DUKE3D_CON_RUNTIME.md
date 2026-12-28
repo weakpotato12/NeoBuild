@@ -104,7 +104,8 @@ Actor-body native commands currently include:
   honors the player's god-mode flag, and permits a 200-health cap only when
   the executing actor tile matches the loaded `ATOMICHEALTH` definition.
   Positive non-Atomic healing is ignored while the player is already above
-  normal health; negative deltas can still reduce overcharged health.
+  normal health; negative deltas can still reduce overcharged health. Player
+  save-state validation accepts the supported 0–200 health range.
 
 Conditions and branches support a following single statement or a
 brace-delimited block, nested conditions, nearest-`else` binding, and
