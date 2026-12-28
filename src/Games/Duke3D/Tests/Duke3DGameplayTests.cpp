@@ -2008,6 +2008,7 @@ static void TestScriptRuntime()
         "    addvar actor_ticks 1\\n"
         "    ifcansee addvar actor_result 1\\n"
         "    ifhitweapon addvar actor_result 2\\n"
+        "    ifactor 1680 addvar actor_result 2048\\n"
         "    ifai ai_chase addvar actor_result 4\\n"
         "    ifaction act_idle addvar actor_result 8\\n"
         "    ifmove move_forward addvar actor_result 16\\n"
@@ -2038,7 +2039,7 @@ static void TestScriptRuntime()
             "native actor context executes with geometry visibility and weapon-hit inputs");
     Require(!nativeActorOwnsUpdate,
             "symbolic action/AI/move values leave unimplemented actor motion on fallback AI");
-    Require(nativeActorCon.GetVariables().at("actor_result") == 1023,
+    Require(nativeActorCon.GetVariables().at("actor_result") == 3071,
             "visibility, hit, AI, action, move, counters, strength, player health and random predicates execute");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 8,
             "gamevar flag 2 stores an independent actor-local value");
@@ -2049,7 +2050,7 @@ static void TestScriptRuntime()
             "actor-local state survives a subsequent update");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 9,
             "actor-local variables persist across calls for the same sprite");
-    Require(nativeActorCon.GetVariables().at("actor_result") == 2044,
+    Require(nativeActorCon.GetVariables().at("actor_result") == 6139,
             "false visibility and hit predicates skip only their own branches");
     Require(nativeActorCon.RunActor(secondConActorIndex, 1680, 100.0,
                                     true, false, 42),
@@ -2062,7 +2063,7 @@ static void TestScriptRuntime()
 
     const std::string unsupportedActorSource =
         "actor 1680 42\\n"
-        "    ifactor 0 addphealth -50\\n"
+        "    ifspawnedby 0 addphealth -50\\n"
         "enda\\n";
     Duke3DConRuntime unsupportedActorCon;
     Require(unsupportedActorCon.LoadFromText(imports, player, interactions, actors,
