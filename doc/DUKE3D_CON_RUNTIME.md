@@ -74,6 +74,10 @@ Actor-body native conditions currently include:
   commands below. This timing is an approximation, not the original actor tic
   and action-counter implementation.
 - `ifactor TILE`: compares the current actor sprite's tile number.
+- `ifonwater`, `ifinwater` and `ifoutside`: inspect the current actor
+  sector's lotag (1/2) and parallax ceiling flag.
+- `ifgapzl VALUE`: compares the sector's integer vertical gap in BUILD units
+  divided by 256, using a strict less-than comparison.
 - `ifstrength VALUE`: true when live actor health is less than or equal to
   `VALUE`. `ifdead` checks the engine actor's zero-health/dead state; the
   original bytecode tests a negative sprite extra, which this actor model does
