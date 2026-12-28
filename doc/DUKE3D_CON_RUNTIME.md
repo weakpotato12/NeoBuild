@@ -74,6 +74,9 @@ Actor-body native conditions currently include:
   commands below. This timing is an approximation, not the original actor tic
   and action-counter implementation.
 - `ifactor TILE`: compares the current actor sprite's tile number.
+- `ifspawnedby TILE`: compares the tile of the spawning sprite recorded by
+  the current sprite's owner index; unowned map actors do not match a parent
+  tile. This uses NeoBuild's retained owner metadata as the source tile.
 - `ifonwater`, `ifinwater` and `ifoutside`: inspect the current actor
   sector's lotag (1/2) and parallax ceiling flag.
 - `ifgapzl VALUE`: compares the sector's integer vertical gap in BUILD units
