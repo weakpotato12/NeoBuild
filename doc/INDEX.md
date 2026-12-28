@@ -31,6 +31,7 @@ These documents explain formats, tools, implementation details or validation wor
 - [Platform support](PLATFORM_SUPPORT.md)
 - [Build performance](BUILD_PERFORMANCE.md)
 - [Video evidence analysis workflow](VIDEO_ANALYSIS_WORKFLOW.md)
+- [KenBuild gameplay implementation](KENBUILD_GAMEPLAY.md)
 
 ## Licensing
 

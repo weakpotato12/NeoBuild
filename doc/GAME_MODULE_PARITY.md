@@ -61,15 +61,18 @@ KenBuildGame is a real, separately loaded module and the primary gameplay exampl
 - Player start conventions, input, 280 Hz timing basis, three-tick gameplay step, movement-vector conversion, clip movement and basic vertical movement.
 - Sector trigger tags 1/2; door tags 6/7/8; wall/sprite switches; AL-to-Evil-AL interaction.
 - Health, ammunition and flight pickups with respawn behavior; water-fountain healing.
+- Data-driven bomb/missile/grabber selection and firing; ammunition consumption; status-6 projectile movement and direct hitscan damage to brown monsters; status-12 gift-box death transition.
 - Initial HUD/automap and WAVES.KWV pickup/door/switch sounds.
 
 **Major gaps**
-- Weapon selection/firing/projectiles, enemy AI and status-list simulation.
-- Complete damage/death/rebirth and remaining movement behavior.
+- Enemy movement/attacks and complete status-list simulation; bomb blast damage, grabber homing, bouncing and full projectile physics.
+- Player damage/death/rebirth and remaining movement behavior.
 - Remaining sector tags including warp, swing, revolve and subway.
 - Remaining sound events and original KDM music sequencing.
 - Save/load/replay, multiplayer rules, full HUD/OSD and .def processing.
 - The current movement and sound paths still use approximations; generated tests are not a substitute for loading and comparing the original data.
+
+**Combat evidence (synthetic only):** `KenBuildGameplayTests.cpp` verifies weapon definitions and selection, ammo consumption, empty-ammo firing, projectile movement, a missile hit against a brown-monster fixture, damage, and the death-to-gift-box transition. The headless build completed for `neobuild_tests`, `BuildEngineHost`, and `KenBuildGame`; `ctest --test-dir src/build/kenbuild-review -R 'kenbuild_(gameplay_tests|game_module_smoke)' --output-on-failure` passed **2/2** (`kenbuild_gameplay_tests`, `kenbuild_game_module_smoke`). Tests use generated room/tile fixtures and no original KenBuild data or executable comparison. See [KENBUILD_GAMEPLAY.md](KENBUILD_GAMEPLAY.md) for behavior and limits. This is an implemented slice, not reference-verified game parity.
 
 SampleBuildGame is a loader/SDK regression module only. It is not a game port.
 

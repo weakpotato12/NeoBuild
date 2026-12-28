@@ -32,6 +32,11 @@ Implemented from source behavior and conventions:
   and water-fountain interaction/healing cadence.
 - Pickup identities and health/ammunition/flight-time quantities, respawn
   durations, and status-12 permanent pickup behavior.
+- Weapon/projectile tile identities and projectile creation parameters for
+  bombs, missiles and grabbers; status-6 projectile movement and direct
+  hitscan damage to brown monsters, including the status-12 gift-box death
+  result. The new code uses an explicit C++ definition table and does not
+  include original game source.
 - HUD/inventory values and optional voxel asset attachment conventions.
 - Sound event names, pitch and volume values for pickups, doors and switches, and the layout of the `WAVES.KWV` sample bank (version, count, 32-byte entry headers, concatenated unsigned 8-bit samples at 11025 Hz), as read from `game.c` and `kdmeng.c` in Ken Silverman's source. The loader and playback code are new; no original source or sound data is included, and the bank is read from the user's own `stuff.dat`.
 
@@ -41,8 +46,9 @@ resource ownership and the host-facing module entry point. These are not
 claimed to be migrated source functions or a complete recreation of the
 original game's 6,000+ lines.
 
-Not yet ported: weapon selection/firing and projectiles, enemy AI/status-list
-behaviors, damage/death/respawn flow, all remaining sector and wall tags
+Not yet ported: complete enemy AI/status-list behaviors, player
+damage/death/rebirth, bomb blast damage and full projectile physics, all
+remaining sector and wall tags
 (including swing/revolve/subway/warp systems), audio/music, save/load/replay,
 multiplayer game rules, full command/OSD support, original HUD effects, and
 `.def` definition-file processing. Runtime services may exist independently;

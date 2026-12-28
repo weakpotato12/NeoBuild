@@ -58,6 +58,12 @@ bool KenBuildGame::Initialize(const BuildGameImports &imports)
     // Sound is optional: without WAVES.KWV or an audio device the game is silent.
     const std::size_t soundCount = sound_.Initialize(imports);
     interactions_.SetSound(&sound_);
+    if (!combat_.Initialize(imports, player_, &sound_))
+    {
+        std::cerr << "KenBuild: unable to initialize the combat system\n";
+        Shutdown();
+        return false;
+    }
     if (soundCount == 0) std::cout << "KenBuild: no sound effects loaded (waves.kwv missing or audio unavailable)\n";
 
     world.camera.horizon = 100;
@@ -165,6 +171,7 @@ void KenBuildGame::Shutdown() noexcept
     if (!imports_) return;
 
     interactions_.SetSound(nullptr);
+    combat_.Shutdown();
     sound_.Shutdown();
     interactions_.Shutdown();
     player_.Shutdown();
@@ -194,6 +201,7 @@ void KenBuildGame::HandleInput(const BuildInputEvent &event)
 {
     if (!imports_ || !initialized_) return;
     interactions_.HandleInput(event);
+    combat_.HandleInput(event);
 
     if (event.type == BuildInputEventType::KeyDown && !event.repeat &&
         event.key == BuildKey::KeypadEnter)
@@ -205,6 +213,7 @@ void KenBuildGame::FixedUpdate(double deltaSeconds)
     if (!imports_ || !initialized_) return;
     player_.FixedUpdate(deltaSeconds);
     interactions_.FixedUpdate(deltaSeconds);
+    combat_.FixedUpdate(deltaSeconds);
     imports_->view->SetCamera(imports_->world->camera);
 }
 
@@ -221,7 +230,7 @@ void KenBuildGame::Render(const BuildGameFrameContext &context)
     // The simulation camera stays on the gameplay tick; only this frame's drawing is blended.
     imports_->view->SetRenderCamera(player_.GetInterpolatedCamera(
         context.interpolation * context.fixedDeltaSeconds));
-    hud_.Render(*imports_, player_, showAutomap_);
+    hud_.Render(*imports_, player_, combat_, showAutomap_);
 }
 
 void KenBuildGame::OnResize(std::uint32_t width, std::uint32_t height)

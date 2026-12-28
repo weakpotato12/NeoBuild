@@ -2,6 +2,7 @@
 
 #include <SDK/BuildGame.h>
 
+#include "Gameplay/KenBuildCombatSystem.h"
 #include "Gameplay/KenBuildHud.h"
 #include "Gameplay/KenBuildInteractionSystem.h"
 #include "Gameplay/KenBuildPlayerController.h"
@@ -27,6 +28,7 @@ private:
 
     const BuildGameImports *imports_ = nullptr;
     KenBuildPlayerController player_;
+    KenBuildCombatSystem combat_;
     KenBuildInteractionSystem interactions_;
     KenBuildHud hud_;
     KenBuildSound sound_;
