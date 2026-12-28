@@ -37,7 +37,8 @@ Keep edition data separate. Never claim that shareware testing validates registe
 
 | Original area | Current implementation | Game-level assessment |
 |---|---|---|
-| Original CON runtime (GAMEDEF.C) | A bounded independent `GAME.CON` lexer/parser/runtime for includes, definitions, quotes, states, startup and selected events; nested and same-line conditional control flow; per-tile `actor` and limited `useractor` dispatch; actor-context `ifpdistl`/`ifpdistg`, geometry-backed `ifcansee`, player-weapon-only `ifhitweapon`, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifinwater`/`ifoutside` and
+| Original CON runtime (GAMEDEF.C) | A bounded independent `GAME.CON` lexer/parser/runtime for includes, definitions, quotes, states, startup and selected events; nested and same-line conditional control flow; per-tile `actor` and limited `useractor` dispatch; actor-context `ifpdistl`/`ifpdistg` and floor/ceiling-distance predicates,
+geometry-backed `ifcansee`, player-weapon-only `ifhitweapon`, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifinwater`/`ifoutside` and
 `ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, sequential single-view action definitions and relative frame playback, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned transient
 visual spawn, configured ranged-projectile shoot, numbered actor sound and
 live sprite size/cstat/palette commands, nearest-scope actor-script `break`,

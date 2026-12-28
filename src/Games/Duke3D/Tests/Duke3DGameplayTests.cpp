@@ -2226,6 +2226,44 @@ static void TestScriptRuntime()
     Require(actors.RestoreSaveState(fallActorStateBefore),
             "fall regression restores actor state after its sector tests");
 
+    const BuildSprite predicateActorBefore = world.sprites[conActorIndex];
+    const BuildSector predicateSectorBefore = world.sectors[0];
+    world.sectors[0].ceilingZ = -8192;
+    world.sectors[0].floorZ = 8192;
+    world.sectors[0].ceilingFlags = 0;
+    world.sectors[0].floorFlags = 0;
+    world.sprites[conActorIndex].position.z = 0.0;
+
+    const std::string actorVerticalDistanceSource =
+        "gamevar floor_at_limit 0 2\\n"
+        "gamevar floor_below_limit 0 2\\n"
+        "gamevar ceiling_at_limit 0 2\\n"
+        "gamevar ceiling_below_limit 0 2\\n"
+        "actor 1680 42\\n"
+        "    iffloordistl 32 setvar floor_at_limit 1\\n"
+        "    iffloordistl 31 setvar floor_below_limit 1\\n"
+        "    ifceilingdistl 32 setvar ceiling_at_limit 1\\n"
+        "    ifceilingdistl 31 setvar ceiling_below_limit 1\\n"
+        "enda\\n";
+    Duke3DConRuntime actorVerticalDistanceRuntime;
+    Require(actorVerticalDistanceRuntime.LoadFromText(imports, player, interactions,
+                                                        actors, actorVerticalDistanceSource,
+                                                        &error),
+            "floor/ceiling distance predicates compile with one numeric operand");
+    Require(actorVerticalDistanceRuntime.RunActor(conActorIndex, 1680, 100.0),
+            "floor/ceiling distance predicates execute in an actor context");
+    Require(actorVerticalDistanceRuntime.GetActorVariable(conActorIndex,
+                "floor_at_limit") == 1 &&
+            actorVerticalDistanceRuntime.GetActorVariable(conActorIndex,
+                "floor_below_limit") == 0 &&
+            actorVerticalDistanceRuntime.GetActorVariable(conActorIndex,
+                "ceiling_at_limit") == 1 &&
+            actorVerticalDistanceRuntime.GetActorVariable(conActorIndex,
+                "ceiling_below_limit") == 0,
+            "floor/ceiling distance comparisons are inclusive at the 1/256-unit boundary");
+    world.sectors[0] = predicateSectorBefore;
+    world.sprites[conActorIndex] = predicateActorBefore;
+
     const BuildSprite visualActorBefore = world.sprites[conActorIndex];
     const std::string actorVisualCommandSource =
         "gamevar visual_commands_run 0 2\\n"

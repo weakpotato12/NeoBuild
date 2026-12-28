@@ -6,6 +6,7 @@
 #include "Duke3DWorldInteraction.h"
 
 #include <Core/BuildWorld.h>
+#include <Geometry/BuildGeometry.h>
 
 #include <algorithm>
 #include <cctype>
@@ -644,6 +645,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     std::uint16_t ceilingFlags = 0;
     std::uint8_t spritePalette = 0;
     std::int32_t verticalGapZ = 0;
+    double floorDistanceZ = 0.0;
+    double ceilingDistanceZ = 0.0;
+    bool verticalRangeValid = false;
     std::int32_t spawnedByTile = -1;
     if (imports_ && imports_->world &&
         spriteIndex < imports_->world->sprites.size())
@@ -667,6 +671,18 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 static_cast<std::int64_t>(sector.ceilingZ)) >> 8;
             verticalGapZ = static_cast<std::int32_t>(std::clamp<std::int64_t>(
                 gap, INT32_MIN, INT32_MAX));
+
+            if (imports_->geometry)
+            {
+                BuildVector3 zRangePosition = sprite.position;
+                zRangePosition.z -= 256.0;
+                const BuildVerticalRange range =
+                    imports_->geometry->GetZRange(zRangePosition, sprite.sector,
+                                                   127.0, 0x00010001u);
+                floorDistanceZ = range.floorZ - sprite.position.z;
+                ceilingDistanceZ = sprite.position.z - range.ceilingZ;
+                verticalRangeValid = true;
+            }
         }
     }
     const ActorContext context{
@@ -681,6 +697,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         ceilingFlags,
         spritePalette,
         verticalGapZ,
+        floorDistanceZ,
+        ceilingDistanceZ,
+        verticalRangeValid,
         &state
     };
     std::size_t executionSteps = 0;
@@ -1097,6 +1116,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 operation == "ifdead" || operation == "ifactor" ||
                 operation == "ifspawnedby" || operation == "ifonwater" || operation == "ifinwater" ||
                 operation == "ifoutside" || operation == "ifgapzl" ||
+                operation == "iffloordistl" || operation == "ifceilingdistl" ||
                 operation == "ifai" ||
                 operation == "ifaction" || operation == "ifmove" ||
                 operation == "ifactioncount" || operation == "ifcount" ||
@@ -1134,6 +1154,13 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 conditional.nativeCondition = operation == "ifpdistl"
                     ? NativeCondition::PlayerDistanceLess
                     : NativeCondition::PlayerDistanceGreater;
+            } else if (operation == "iffloordistl" || operation == "ifceilingdistl")
+            {
+                if (!parseValue(tokens[cursor], conditional.compareValue))
+                    return fail(commandToken, "invalid " + operation + " threshold");
+                conditional.nativeCondition = operation == "iffloordistl"
+                    ? NativeCondition::FloorDistanceLessOrEqual
+                    : NativeCondition::CeilingDistanceLessOrEqual;
             } else if (operation == "ifactor" || operation == "ifgapzl" ||
                        operation == "ifspawnedby")
             {
@@ -1915,6 +1942,16 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     break;
                 case NativeCondition::GapZLess:
                     condition = actorContext->verticalGapZ < instruction.compareValue;
+                    break;
+                case NativeCondition::FloorDistanceLessOrEqual:
+                    condition = actorContext->verticalRangeValid &&
+                        actorContext->floorDistanceZ <=
+                        static_cast<double>(instruction.compareValue) * 256.0;
+                    break;
+                case NativeCondition::CeilingDistanceLessOrEqual:
+                    condition = actorContext->verticalRangeValid &&
+                        actorContext->ceilingDistanceZ <=
+                        static_cast<double>(instruction.compareValue) * 256.0;
                     break;
                 case NativeCondition::SpawnedByTile:
                     condition = actorContext->spawnedByTile == instruction.compareValue;
