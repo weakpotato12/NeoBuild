@@ -137,6 +137,17 @@ Actor-body native commands currently include:
   Holoduke/last-shot seek targets, the `furthestdir` owner update,
   projectile dodging, sprite-specific collision and actor sleep behavior
   remain open.
+- `spawn TILE` creates a parent-owned transient visual at the actor's current
+  position. It is limited to non-actor tiles that have no CON actor script;
+  the child retains the parent sprite index for `ifspawnedby`. Spawned visuals
+  are capped at 128 and are not saved. Actor construction, tile-specific
+  initializers, physics, animation and pickup/interaction registration are not
+  implemented.
+- `shoot TILE` launches a moving projectile through the actor system when
+  the executing actor has a configured ranged projectile definition. The
+  operand selects the visual tile; projectile speed, damage and impact behavior
+  come from the actor definition. Original hitscan shot types, auto-aim,
+  spread and weapon-specific hit effects remain unsupported.
 - `addammo WEAPON AMOUNT` adds ammunition to the weapon's mapped ammo pool;
   `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition,
   selecting it when the current weapon is kick. Weapon indices follow the Duke
@@ -170,16 +181,16 @@ approximate action and movement implementations.
 The parser has a bounded keyword/operand catalog and is not a complete Atomic
 CON grammar or preprocessor. It does not provide general expressions, full
 variable flags/scopes, original per-player state, directional actor action
-views, complete AI flag semantics, native actor-local physics, projectile and
-weapon scripting,
-spawning, sounds, inventory commands, sector/wall mutation, rendering, file or
-native calls, multiplayer synchronization, or complete event sequencing.
-Commands such as `shoot`, `spawn`, `sizeto`, Holoduke inventory and most
-environment predicates remain non-executable. `addammo`, `addweapon` and
-the documented `addinventory` subset are executable. If they occur
-inside an actor body, that complete body is skipped and built-in simplified AI
-remains the fallback. This deliberately avoids partial execution masquerading
-as compatibility.
+views, complete AI flag semantics, native actor-local physics, broad
+projectile/weapon scripting, actor construction, sounds, inventory commands,
+sector/wall mutation, rendering, file or native calls, multiplayer
+synchronization, or complete event sequencing. Commands such as `sizeto`,
+Holoduke inventory and most environment predicates remain non-executable.
+`shoot` and `spawn` execute only within the bounded cases documented above.
+`addammo`, `addweapon` and the documented `addinventory` subset are
+executable. If an unsupported actor command occurs inside an actor body, that
+complete body is skipped and built-in simplified AI remains the fallback.
+This deliberately avoids partial execution masquerading as compatibility.
 
 The token-stream parser preserves source line numbers and consumes statements
 independently of physical newlines. Unknown ordinary commands are conservatively
@@ -206,8 +217,10 @@ same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
 visibility inputs, weapon-only `ifhitweapon` signaling, AI/action/move state
 comparisons, action-definition parsing and relative frame playback, bounded
-AI/move definition parsing and collision-clipped actor movement, stable
-source-tile damage/save behavior, actor counters and health commands, actor-local gamevar
+AI/move definition parsing and collision-clipped actor movement, bounded
+parent-owned visual spawn and configured ranged-projectile shoot commands,
+stable source-tile damage/save behavior, actor counters and health commands,
+actor-local gamevar
 persistence and isolation between sprites, `useractor` registration and state
 execution, unsupported-predicate/command fail-closed behavior, execution-budget
 preflight, `killit` termination, god-mode suppression, Atomic Health's
