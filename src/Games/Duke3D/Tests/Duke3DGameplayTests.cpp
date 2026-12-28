@@ -1909,6 +1909,9 @@ static void TestScriptRuntime()
     Require(!con.LoadFromText(imports, player, interactions, actors,
                               "state orphan_else\n else\n addhealth 5\nends\n", &error),
             "CON parser rejects an else without a preceding condition");
+    Require(!con.LoadFromText(imports, player, interactions, actors,
+                              "}\n", &error),
+            "CON parser rejects a stray top-level closing brace");
     const std::string unsupportedCondition =
         "gamevar guarded_value 0 0\n"
         "state unsupported_guard\n"
