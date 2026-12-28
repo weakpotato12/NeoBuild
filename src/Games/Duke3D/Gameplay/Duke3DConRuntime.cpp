@@ -647,6 +647,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     std::int32_t verticalGapZ = 0;
     double floorDistanceZ = 0.0;
     double ceilingDistanceZ = 0.0;
+    bool verticalRangeValid = false;
     std::int32_t spawnedByTile = -1;
     if (imports_ && imports_->world &&
         spriteIndex < imports_->world->sprites.size())
@@ -680,6 +681,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                                                    127.0, 0x00010001u);
                 floorDistanceZ = range.floorZ - sprite.position.z;
                 ceilingDistanceZ = sprite.position.z - range.ceilingZ;
+                verticalRangeValid = true;
             }
         }
     }
@@ -697,6 +699,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         verticalGapZ,
         floorDistanceZ,
         ceilingDistanceZ,
+        verticalRangeValid,
         &state
     };
     std::size_t executionSteps = 0;
@@ -1941,11 +1944,13 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     condition = actorContext->verticalGapZ < instruction.compareValue;
                     break;
                 case NativeCondition::FloorDistanceLessOrEqual:
-                    condition = actorContext->floorDistanceZ <=
+                    condition = actorContext->verticalRangeValid &&
+                        actorContext->floorDistanceZ <=
                         static_cast<double>(instruction.compareValue) * 256.0;
                     break;
                 case NativeCondition::CeilingDistanceLessOrEqual:
-                    condition = actorContext->ceilingDistanceZ <=
+                    condition = actorContext->verticalRangeValid &&
+                        actorContext->ceilingDistanceZ <=
                         static_cast<double>(instruction.compareValue) * 256.0;
                     break;
                 case NativeCondition::SpawnedByTile:

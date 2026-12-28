@@ -188,6 +188,7 @@ private:
         std::int32_t verticalGapZ = 0;
         double floorDistanceZ = 0.0;
         double ceilingDistanceZ = 0.0;
+        bool verticalRangeValid = false;
         ActorLocalState *state = nullptr;
     };
 
