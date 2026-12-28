@@ -390,6 +390,9 @@ void Duke3DConRuntime::Shutdown() noexcept
     constants_.clear();
     states_.clear();
     actorScripts_.clear();
+    actorStates_.clear();
+    actorVariableDefaults_.clear();
+    actorScopedVariables_.clear();
     handlers_.clear();
     startup_.clear();
     actorStrengths_.clear();
@@ -412,7 +415,10 @@ void Duke3DConRuntime::TriggerMapStart()
 
 bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                                 std::int32_t tile,
-                                double playerDistance)
+                                double playerDistance,
+                                bool canSeePlayer,
+                                bool hitByWeapon,
+                                std::int32_t actorHealth)
 {
     const auto script = actorScripts_.find(tile);
     if (script == actorScripts_.end()) return false;
@@ -437,7 +443,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 instruction.operation == Operation::SetVariableFromVariable ||
                 instruction.operation == Operation::AddVariableFromVariable)
             {
-                if (variables_.find(instruction.name) == variables_.end())
+                if (!actorScopedVariables_.contains(instruction.name) &&
+                    variables_.find(instruction.name) == variables_.end())
                     createdVariables.insert(instruction.name);
             }
 
@@ -481,13 +488,34 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         variables_.size() + createdVariables.size() > MaximumVariables)
         return false;
 
+    ActorLocalState &state = actorStates_[spriteIndex];
+    for (const auto &entry : actorVariableDefaults_)
+        state.variables.try_emplace(entry.first, entry.second);
+    state.count = state.count == INT32_MAX ? state.count : state.count + 1;
+    state.actionCount = state.actionCount == INT32_MAX
+        ? state.actionCount : state.actionCount + 1;
     const ActorContext context{
         spriteIndex,
         tile,
-        std::max(0.0, playerDistance)
+        std::max(0.0, playerDistance),
+        canSeePlayer,
+        hitByWeapon,
+        actorHealth,
+        &state
     };
     std::size_t executionSteps = 0;
     return Run(script->second, 0, executionSteps, &context);
+}
+
+std::int32_t Duke3DConRuntime::GetActorVariable(
+    std::size_t spriteIndex, const std::string &name) const noexcept
+{
+    const auto actor = actorStates_.find(spriteIndex);
+    if (actor == actorStates_.end()) return 0;
+    const auto value = actor->second.variables.find(Lowercase(name));
+    if (value != actor->second.variables.end()) return value->second;
+    const auto initial = actorVariableDefaults_.find(Lowercase(name));
+    return initial == actorVariableDefaults_.end() ? 0 : initial->second;
 }
 
 void Duke3DConRuntime::TriggerActorKilled()
@@ -778,7 +806,13 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             Instruction conditional;
             conditional.operation = Operation::Conditional;
             conditional.conditionSupported = isVariableCondition(operation) ||
-                operation == "ifpdistl" || operation == "ifpdistg";
+                operation == "ifpdistl" || operation == "ifpdistg" ||
+                operation == "ifcansee" || operation == "ifhitweapon" ||
+                operation == "ifdead" || operation == "ifai" ||
+                operation == "ifaction" || operation == "ifmove" ||
+                operation == "ifactioncount" || operation == "ifcount" ||
+                operation == "ifstrength" || operation == "ifphealthl" ||
+                operation == "ifrnd";
             if (isVariableCondition(operation))
             {
                 if (!IsName(tokens[cursor].value))
@@ -811,6 +845,36 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 conditional.nativeCondition = operation == "ifpdistl"
                     ? NativeCondition::PlayerDistanceLess
                     : NativeCondition::PlayerDistanceGreater;
+            } else if (operation == "ifcansee")
+                conditional.nativeCondition = NativeCondition::CanSeePlayer;
+            else if (operation == "ifhitweapon")
+                conditional.nativeCondition = NativeCondition::HitByWeapon;
+            else if (operation == "ifdead")
+                conditional.nativeCondition = NativeCondition::IsDead;
+            else if (operation == "ifai" || operation == "ifaction" ||
+                     operation == "ifmove")
+            {
+                conditional.conditionName = Lowercase(tokens[cursor].value);
+                conditional.nativeCondition = operation == "ifai"
+                    ? NativeCondition::AIEquals
+                    : operation == "ifaction" ? NativeCondition::ActionEquals
+                                               : NativeCondition::MoveEquals;
+            } else if (operation == "ifactioncount" || operation == "ifcount" ||
+                       operation == "ifstrength" || operation == "ifphealthl" ||
+                       operation == "ifrnd")
+            {
+                if (!parseValue(tokens[cursor], conditional.compareValue))
+                    return fail(commandToken, "invalid " + operation + " operand");
+                if (operation == "ifactioncount")
+                    conditional.nativeCondition = NativeCondition::ActionCountGreater;
+                else if (operation == "ifcount")
+                    conditional.nativeCondition = NativeCondition::CountGreater;
+                else if (operation == "ifstrength")
+                    conditional.nativeCondition = NativeCondition::StrengthGreater;
+                else if (operation == "ifphealthl")
+                    conditional.nativeCondition = NativeCondition::PlayerHealthLess;
+                else
+                    conditional.nativeCondition = NativeCondition::RandomThreshold;
             }
             cursor += *argumentCount;
             if (!parseBranch(cursor, conditional.body, depth + 1))
@@ -868,6 +932,32 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             instruction.operation = Operation::AddPlayerHealth;
             if (!parseValue(tokens[cursor + 1], instruction.value))
                 return fail(commandToken, "invalid addphealth operand");
+            cursor += 2;
+        } else if ((operation == "count" || operation == "strength" ||
+                    operation == "addstrength") && cursor + 1 < tokens.size())
+        {
+            if (!parseValue(tokens[cursor + 1], instruction.value))
+                return fail(commandToken, "invalid " + operation + " value");
+            instruction.operation = operation == "count" ? Operation::SetActorCount
+                : operation == "strength" ? Operation::SetActorStrength
+                                          : Operation::AddActorStrength;
+            cursor += 2;
+        } else if (operation == "resetcount" || operation == "resetactioncount" ||
+                   operation == "killit")
+        {
+            instruction.operation = operation == "resetcount"
+                ? Operation::ResetActorCount
+                : operation == "resetactioncount" ? Operation::ResetActorActionCount
+                                                    : Operation::KillActor;
+            ++cursor;
+        } else if ((operation == "action" || operation == "ai" ||
+                    operation == "move") && cursor + 1 < tokens.size())
+        {
+            instruction.name = Lowercase(tokens[cursor + 1].value);
+            if (!IsName(instruction.name))
+                return fail(commandToken, "invalid actor " + operation + " name");
+            instruction.operation = operation == "action" ? Operation::SetActorAction
+                : operation == "ai" ? Operation::SetActorAI : Operation::SetActorMove;
             cursor += 2;
         } else if (operation == "state" && cursor + 1 < tokens.size())
         {
@@ -944,7 +1034,17 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             if (variables_.find(name) == variables_.end() &&
                 variables_.size() >= MaximumVariables)
                 return fail(commandToken, "gamevar limit exceeded");
-            variables_[name] = value;
+            if ((flags & 2) != 0)
+            {
+                actorScopedVariables_.insert(name);
+                actorVariableDefaults_[name] = value;
+                variables_.erase(name);
+            } else
+            {
+                variables_[name] = value;
+                actorScopedVariables_.erase(name);
+                actorVariableDefaults_.erase(name);
+            }
             cursor += consumed;
         } else if (command == "definequote" && cursor + 1 < tokens.size())
         {
@@ -993,13 +1093,42 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return fail(commandToken, "actor block is malformed");
             actorScripts_[tile] = std::move(body);
             if (strength > 0) actorStrengths_[tile] = strength;
-        } else if (command == "useractor")
+        } else if (command == "useractor" && cursor + 1 < tokens.size())
         {
-            while (cursor < tokens.size() && Lowercase(tokens[cursor].value) != "enda")
+            std::int32_t actorType = 0;
+            std::int32_t tile = 0;
+            if (!parseValue(tokens[cursor + 1], actorType) ||
+                cursor + 2 >= tokens.size() ||
+                !parseValue(tokens[cursor + 2], tile) || tile < 0 || tile > INT16_MAX ||
+                actorType < 0 || actorType > 2)
+                return fail(commandToken, "useractor type or tile is invalid");
+
+            const std::size_t headerLine = commandToken.line;
+            cursor += 3;
+            std::int32_t strength = 1;
+            if (cursor < tokens.size() && tokens[cursor].line == headerLine)
+            {
+                std::int32_t candidate = 0;
+                if (parseValue(tokens[cursor], candidate) && candidate > 0)
+                    strength = candidate;
+            }
+            while (cursor < tokens.size() && tokens[cursor].line == headerLine)
                 ++cursor;
-            if (cursor >= tokens.size())
-                return fail(commandToken, "useractor block is missing enda");
-            ++cursor;
+
+            std::vector<Instruction> body;
+            if (!parseBody(cursor, body, "enda", 0))
+                return fail(commandToken, "useractor block is malformed");
+            actorScripts_[tile] = std::move(body);
+            actorStrengths_[tile] = strength;
+            Duke3DActorDefinition definition;
+            definition.tile = tile;
+            definition.health = strength;
+            definition.attackType = Duke3DActorAttackType::Passive;
+            definition.moveSpeed = 0.0;
+            definition.contactDamage = 0;
+            definition.projectileSpeed = 0.0;
+            if (actors_ && !actors_->RegisterDefinition(definition))
+                return fail(commandToken, "could not register the useractor tile");
         } else if (command == "state" && cursor + 1 < tokens.size())
         {
             const std::string name = Lowercase(tokens[cursor + 1].value);
@@ -1120,6 +1249,36 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                            const ActorContext *actorContext)
 {
     if (depth >= MaximumNesting) return false;
+    const auto readVariable = [this, actorContext](const std::string &name)
+    {
+        if (actorContext && actorContext->state &&
+            actorScopedVariables_.find(name) != actorScopedVariables_.end())
+        {
+            const auto value = actorContext->state->variables.find(name);
+            return value == actorContext->state->variables.end()
+                ? actorVariableDefaults_.at(name) : value->second;
+        }
+        const auto value = variables_.find(name);
+        return value == variables_.end() ? 0 : value->second;
+    };
+    const auto writeVariable = [this, actorContext](const std::string &name,
+                                                    std::int32_t value)
+    {
+        if (actorContext && actorContext->state &&
+            actorScopedVariables_.find(name) != actorScopedVariables_.end())
+        {
+            auto &locals = actorContext->state->variables;
+            if (locals.find(name) == locals.end() && locals.size() >= MaximumVariables)
+                return false;
+            locals[name] = value;
+            return true;
+        }
+        if (variables_.find(name) == variables_.end() &&
+            variables_.size() >= MaximumVariables)
+            return false;
+        variables_[name] = value;
+        return true;
+    };
     for (const Instruction &instruction : instructions)
     {
         if (++executionSteps > MaximumExecutionSteps) return false;
@@ -1141,22 +1300,64 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 case NativeCondition::PlayerDistanceGreater:
                     condition = actorContext->playerDistance > instruction.compareValue;
                     break;
+                case NativeCondition::CanSeePlayer:
+                    condition = actorContext->canSeePlayer;
+                    break;
+                case NativeCondition::HitByWeapon:
+                    condition = actorContext->hitByWeapon;
+                    break;
+                case NativeCondition::AIEquals:
+                    condition = actorContext->state &&
+                        actorContext->state->ai == instruction.conditionName;
+                    break;
+                case NativeCondition::ActionEquals:
+                    condition = actorContext->state &&
+                        actorContext->state->action == instruction.conditionName;
+                    break;
+                case NativeCondition::MoveEquals:
+                    condition = actorContext->state &&
+                        actorContext->state->move == instruction.conditionName;
+                    break;
+                case NativeCondition::ActionCountGreater:
+                    condition = actorContext->state &&
+                        actorContext->state->actionCount >= instruction.compareValue;
+                    break;
+                case NativeCondition::CountGreater:
+                    condition = actorContext->state &&
+                        actorContext->state->count >= instruction.compareValue;
+                    break;
+                case NativeCondition::StrengthGreater:
+                    condition = actorContext->actorHealth >= instruction.compareValue;
+                    break;
+                case NativeCondition::PlayerHealthLess:
+                    condition = player_ &&
+                        player_->GetState().GetHealth() < instruction.compareValue;
+                    break;
+                case NativeCondition::RandomThreshold:
+                    if (actorContext->state)
+                    {
+                        auto &seed = actorContext->state->randomSeed;
+                        seed = seed * 1664525u + 1013904223u;
+                        const std::int32_t threshold =
+                            std::clamp(instruction.compareValue, 0, 255);
+                        const std::uint32_t randomByte = (seed >> 24) & 0xffu;
+                        condition = threshold > 0 &&
+                            (threshold >= 255 || randomByte >=
+                                static_cast<std::uint32_t>(255 - threshold));
+                    }
+                    break;
+                case NativeCondition::IsDead:
+                    condition = actorContext->actorHealth <= 0;
+                    break;
                 case NativeCondition::None:
                     break;
                 }
             } else
             {
-                const auto variable = variables_.find(instruction.conditionName);
-                const std::int32_t value =
-                    variable == variables_.end() ? 0 : variable->second;
+                const std::int32_t value = readVariable(instruction.conditionName);
                 std::int32_t compareValue = instruction.compareValue;
                 if (instruction.compareVariable)
-                {
-                    const auto compareVariable =
-                        variables_.find(instruction.compareVariableName);
-                    compareValue = compareVariable == variables_.end()
-                        ? 0 : compareVariable->second;
-                }
+                    compareValue = readVariable(instruction.compareVariableName);
 
                 switch (instruction.comparison)
                 {
@@ -1181,46 +1382,31 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::Conditional:
             break;
         case Operation::SetVariable:
-            if (variables_.find(instruction.name) == variables_.end() &&
-                variables_.size() >= MaximumVariables)
-                return false;
-            variables_[instruction.name] = instruction.value;
+            if (!writeVariable(instruction.name, instruction.value)) return false;
             break;
         case Operation::AddVariable:
         {
-            if (variables_.find(instruction.name) == variables_.end() &&
-                variables_.size() >= MaximumVariables)
+            const std::int64_t sum =
+                static_cast<std::int64_t>(readVariable(instruction.name)) + instruction.value;
+            if (!writeVariable(instruction.name, static_cast<std::int32_t>(
+                    std::clamp<std::int64_t>(sum, INT32_MIN, INT32_MAX))))
                 return false;
-            std::int32_t &value = variables_[instruction.name];
-            const std::int64_t sum = static_cast<std::int64_t>(value) + instruction.value;
-            value = static_cast<std::int32_t>(std::clamp<std::int64_t>(
-                sum, INT32_MIN, INT32_MAX));
             break;
         }
         case Operation::SetVariableFromVariable:
         {
-            const auto source = variables_.find(instruction.sourceVariable);
-            const std::int32_t sourceValue =
-                source == variables_.end() ? 0 : source->second;
-            if (variables_.find(instruction.name) == variables_.end() &&
-                variables_.size() >= MaximumVariables)
-                return false;
-            variables_[instruction.name] = sourceValue;
+            const std::int32_t sourceValue = readVariable(instruction.sourceVariable);
+            if (!writeVariable(instruction.name, sourceValue)) return false;
             break;
         }
         case Operation::AddVariableFromVariable:
         {
-            const auto source = variables_.find(instruction.sourceVariable);
-            const std::int32_t sourceValue =
-                source == variables_.end() ? 0 : source->second;
-            if (variables_.find(instruction.name) == variables_.end() &&
-                variables_.size() >= MaximumVariables)
-                return false;
-            std::int32_t &value = variables_[instruction.name];
+            const std::int32_t sourceValue = readVariable(instruction.sourceVariable);
             const std::int64_t sum =
-                static_cast<std::int64_t>(value) + sourceValue;
-            value = static_cast<std::int32_t>(std::clamp<std::int64_t>(
-                sum, INT32_MIN, INT32_MAX));
+                static_cast<std::int64_t>(readVariable(instruction.name)) + sourceValue;
+            if (!writeVariable(instruction.name, static_cast<std::int32_t>(
+                    std::clamp<std::int64_t>(sum, INT32_MIN, INT32_MAX))))
+                return false;
             break;
         }
         case Operation::AddHealth:
@@ -1229,6 +1415,45 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::AddPlayerHealth:
             if (player_)
                 player_->GetMutableState().AdjustHealth(instruction.value);
+            break;
+        case Operation::SetActorCount:
+            if (actorContext && actorContext->state)
+                actorContext->state->count = instruction.value;
+            break;
+        case Operation::ResetActorCount:
+            if (actorContext && actorContext->state)
+                actorContext->state->count = 0;
+            break;
+        case Operation::ResetActorActionCount:
+            if (actorContext && actorContext->state)
+                actorContext->state->actionCount = 0;
+            break;
+        case Operation::SetActorAction:
+            if (actorContext && actorContext->state)
+            {
+                actorContext->state->action = instruction.name;
+                actorContext->state->actionCount = 0;
+            }
+            break;
+        case Operation::SetActorAI:
+            if (actorContext && actorContext->state)
+                actorContext->state->ai = instruction.name;
+            break;
+        case Operation::SetActorMove:
+            if (actorContext && actorContext->state)
+                actorContext->state->move = instruction.name;
+            break;
+        case Operation::SetActorStrength:
+            if (actors_ && actorContext)
+                actors_->SetActorHealth(actorContext->spriteIndex, instruction.value);
+            break;
+        case Operation::AddActorStrength:
+            if (actors_ && actorContext)
+                actors_->AddActorHealth(actorContext->spriteIndex, instruction.value);
+            break;
+        case Operation::KillActor:
+            if (actors_ && actorContext)
+                actors_->KillActor(actorContext->spriteIndex);
             break;
         case Operation::Message:
             SetMessage(instruction.text);
