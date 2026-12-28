@@ -84,8 +84,9 @@ Actor-body native commands currently include:
 
 - `strength VALUE`, `addstrength VALUE`, and `killit` to set, adjust or
   remove the current actor.
-- `count VALUE`, `resetcount`, and `resetactioncount` for the bounded
-  per-sprite counters.
+- `resetcount` and `resetactioncount` for the bounded per-sprite counters.
+  There is no synthetic `count VALUE` command; `ifcount` reads the tick
+  counter and `resetcount` clears it.
 - `action NAME`, `ai NAME`, and `move NAME` to store symbolic state names.
   Since the original action, AI and move systems are not connected, a script
   containing these commands does not take ownership of the actor update; the
