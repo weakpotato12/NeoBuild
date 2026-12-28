@@ -914,7 +914,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 else if (operation == "ifcount")
                     conditional.nativeCondition = NativeCondition::CountGreater;
                 else if (operation == "ifstrength")
-                    conditional.nativeCondition = NativeCondition::StrengthGreater;
+                    conditional.nativeCondition = NativeCondition::StrengthLessOrEqual;
                 else if (operation == "ifphealthl")
                     conditional.nativeCondition = NativeCondition::PlayerHealthLess;
                 else
@@ -1393,10 +1393,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     condition = actorContext->state &&
                         actorContext->state->count >= instruction.compareValue;
                     break;
-                case NativeCondition::StrengthGreater:
+                case NativeCondition::StrengthLessOrEqual:
                     condition = (actors_
                         ? actors_->GetHealth(actorContext->spriteIndex)
-                        : actorContext->actorHealth) >= instruction.compareValue;
+                        : actorContext->actorHealth) <= instruction.compareValue;
                     break;
                 case NativeCondition::PlayerHealthLess:
                     condition = player_ &&
