@@ -549,19 +549,19 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "sound" || operation == "soundonce" ||
             operation == "stopsound" || operation == "globalsound" ||
             operation == "lotsofglass" || operation == "lotsofcolour" ||
-            operation == "tip" || operation == "showview")
+            operation == "tip")
             return 1;
         if (operation == "addammo" || operation == "addweapon" ||
             operation == "sizeto" || operation == "sizeat" ||
             operation == "debris" || operation == "addinventory" ||
             operation == "guts" || operation == "palfrom" ||
-            operation == "quake" || operation == "flash" ||
-            operation == "setactor" || operation == "getuserdef" ||
-            operation == "setuserdef")
+            operation == "quake")
+            return 1;
+        if (operation == "flash" || operation == "palfrom")
             return 2;
         if (operation == "hitradius") return 5;
         if (operation == "action") return 5;
-        if (operation == "ai" || operation == "move") return 3;
+        if (operation == "ai") return 1;
         return std::nullopt;
     };
     const auto appendInstruction = [&](const Token &token,
