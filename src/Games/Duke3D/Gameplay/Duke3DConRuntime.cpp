@@ -973,28 +973,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 ++cursor;
             }
 
-            const std::size_t bodyStart = cursor;
-            std::size_t bodyEnd = bodyStart;
-            while (bodyEnd < tokens.size() &&
-                   Lowercase(tokens[bodyEnd].value) != "enda")
-            {
-                if (Lowercase(tokens[bodyEnd].value) == "strength" &&
-                    bodyEnd + 1 < tokens.size())
-                {
-                    std::int32_t parsedStrength = 0;
-                    if (parseValue(tokens[bodyEnd + 1], parsedStrength))
-                        strength = parsedStrength;
-                }
-                ++bodyEnd;
-            }
-            if (bodyEnd >= tokens.size())
-                return fail(commandToken, "actor block is missing enda");
-
             std::vector<Instruction> body;
             if (!parseBody(cursor, body, "enda", 0))
                 return fail(commandToken, "actor block is malformed");
-            if (cursor != bodyEnd + 1)
-                return fail(commandToken, "actor block parser lost its boundary");
             actorScripts_[tile] = std::move(body);
             if (strength > 0) actorStrengths_[tile] = strength;
         } else if (command == "useractor")
