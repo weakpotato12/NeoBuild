@@ -1850,6 +1850,16 @@ static void TestScriptRuntime()
     Require(con.LoadFromText(imports, player, interactions, actors,
                              largeState, &error),
             "CON runtime accepts retail-sized instruction bodies above 4096 instructions");
+    const std::string userActorState =
+        "state inner_state\n"
+        "    addhealth 1\n"
+        "ends\n"
+        "useractor enemy 1680 20\n"
+        "    state inner_state\n"
+        "enda\n";
+    Require(con.LoadFromText(imports, player, interactions, actors,
+                             userActorState, &error),
+            "CON parser skips useractor blocks containing state calls");
 
     std::int32_t negativeValue = 0;
     std::int32_t hexValue = 0;

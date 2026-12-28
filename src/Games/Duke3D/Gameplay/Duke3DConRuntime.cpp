@@ -488,6 +488,28 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             }
             if (!ended) return fail(tokens.front(), "actor block is missing enda");
             if (strength > 0) actorStrengths_[tile] = strength;
+        } else if (command == "useractor")
+        {
+            if (std::find_if(tokens.begin(), tokens.end(), [](const Token &token)
+                             {
+                                 return Lowercase(token.value) == "enda";
+                             }) == tokens.end())
+            {
+                bool ended = false;
+                for (++lineIndex; lineIndex < lines.size(); ++lineIndex)
+                {
+                    const std::string &bodyCommand =
+                        Lowercase(lines[lineIndex].front().value);
+                    if (bodyCommand == "enda")
+                    {
+                        if (lines[lineIndex].size() != 1)
+                            return fail(lines[lineIndex].front(), "enda takes no arguments");
+                        ended = true;
+                        break;
+                    }
+                }
+                if (!ended) return fail(tokens.front(), "useractor block is missing enda");
+            }
         } else if (command == "state" && tokens.size() == 2 && IsName(tokens[1].value))
         {
             const std::string name = Lowercase(tokens[1].value);

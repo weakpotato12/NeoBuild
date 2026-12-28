@@ -18,6 +18,8 @@ claim.
   strength override. It applies only to a tile already having a built-in
   Duke3D actor definition; it does not register a new actor or supply its
   behavior.
+- `useractor` blocks are bounded and skipped by the gameplay subset. Their
+  nested `state` calls do not open top-level state declarations.
 - `state NAME ... ends` defines a callable state.
 - `gamestartup ... enda` runs when the current CON runtime starts.
 - `onevent EVENT_INIT`, `EVENT_GAME`, `EVENT_KILL` and `EVENT_PICKUP` register
