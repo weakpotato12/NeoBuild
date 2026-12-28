@@ -65,6 +65,7 @@ Actor-body native conditions currently include:
   Counters advance once per actor-script update and can be set/reset by the
   commands below. This timing is an approximation, not the original actor tic
   and action-counter implementation.
+- `ifactor TILE`: compares the current actor sprite's tile number.
 - `ifstrength` / `ifdead`: inspect the live actor-system health.
 - `ifphealthl`: compares the current player health with its operand.
 - `ifrnd`: uses a deterministic per-actor pseudo-random generator with a
