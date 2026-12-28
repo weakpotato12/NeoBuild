@@ -383,8 +383,8 @@ bool CanActorShootTarget(const BuildGameImports &imports,
 
     const auto trace = [&](std::int32_t offset)
     {
-        const std::size_t angle = static_cast<std::size_t>(
-            (static_cast<std::int32_t>(sprite.angle) + offset + 2048) & 2047);
+        const std::size_t angle = static_cast<std::uint32_t>(
+            static_cast<std::int32_t>(sprite.angle) + offset) & 2047u;
         const BuildVector3 direction{
             static_cast<double>(world.sineTable[(angle + 512u) & 2047u]),
             static_cast<double>(world.sineTable[angle]),
@@ -554,6 +554,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
 
     std::set<std::string> activeStates;
     std::set<std::string> createdVariables;
+    bool requiresShootTargetQuery = false;
     std::function<bool(const std::vector<Instruction> &, std::size_t,
                        std::size_t &)> isSupported;
     isSupported = [&](const std::vector<Instruction> &instructions,
@@ -563,6 +564,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         if (depth >= MaximumNesting) return false;
         for (const Instruction &instruction : instructions)
         {
+            if (instruction.operation == Operation::Conditional &&
+                instruction.nativeCondition == NativeCondition::CanShootTarget)
+                requiresShootTargetQuery = true;
             if (instruction.operation == Operation::NoOp)
                 return false;
             if (instruction.operation == Operation::AddPlayerAmmo ||
@@ -797,7 +801,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             }
         }
     }
-    const bool canShootTarget = imports_ && actors_ &&
+    const bool canShootTarget = requiresShootTargetQuery && imports_ && actors_ &&
         CanActorShootTarget(*imports_, actors_, spriteIndex, playerDistance);
     const ActorContext context{
         spriteIndex,
