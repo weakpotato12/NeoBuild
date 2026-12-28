@@ -395,10 +395,19 @@ bool CanActorShootTarget(const BuildGameImports &imports,
             maximumDistance, true, Duke3DHitscanClipMask,
             static_cast<std::int32_t>(spriteIndex));
     };
-    const auto distance = [maximumDistance](const BuildRayHit &hit)
+    const auto isMaskedEnemyWall = [&world, badGuy](const BuildRayHit &hit)
     {
-        // No collision inside the query range is beyond the tested threshold.
-        return hit.hit ? hit.distance : maximumDistance;
+        return badGuy && hit.hit && hit.type == BuildRayHit::Type::Wall &&
+            hit.wall >= 0 && static_cast<std::size_t>(hit.wall) < world.walls.size() &&
+            (world.walls[static_cast<std::size_t>(hit.wall)].flags & 16u) != 0;
+    };
+    const auto distance = [&](const BuildRayHit &hit)
+    {
+        // Atomic's hitasprite returns the large mirror-wall sentinel for
+        // enemies. The first ray short-circuits on it; angled rays therefore
+        // treat it as clear rather than as a near blocking wall.
+        return hit.hit && !isMaskedEnemyWall(hit)
+            ? hit.distance : maximumDistance;
     };
     const auto hitsSameTile = [&world, &sprite](const BuildRayHit &hit)
     {
@@ -409,9 +418,7 @@ bool CanActorShootTarget(const BuildGameImports &imports,
     };
 
     const BuildRayHit forward = trace(0);
-    if (badGuy && forward.hit && forward.type == BuildRayHit::Type::Wall &&
-        forward.wall >= 0 && static_cast<std::size_t>(forward.wall) < world.walls.size() &&
-        (world.walls[static_cast<std::size_t>(forward.wall)].flags & 16u) != 0)
+    if (isMaskedEnemyWall(forward))
         return true;
 
     if (distance(forward) <= threshold || hitsSameTile(forward))

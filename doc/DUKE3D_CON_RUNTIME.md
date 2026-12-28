@@ -109,7 +109,9 @@ Actor-body native conditions currently include:
   above 56) use 48-angle-unit offsets and a 3084-unit threshold for the first
   two rays. The final ray retains the original 768-unit threshold. Actor
   sprites are excluded from their own rays, same-tile sprite hits block the
-  predicate, and a masked-wall hit succeeds for non-passive enemy definitions.
+  predicate. A masked-wall hit on the forward ray short-circuits success for
+  non-passive enemy definitions; the same original hitscan sentinel is treated
+  as a clear ray for either angled probe.
   Enemy rays start 42 * 256 Build-Z units below the sprite origin. This is a
   bounded geometry-backed approximation: actor classification comes from the
   registered non-passive actor definition, the ray query uses NeoBuild's
