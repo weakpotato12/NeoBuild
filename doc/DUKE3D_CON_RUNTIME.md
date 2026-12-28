@@ -33,6 +33,12 @@ Executable instructions in startup, event and state bodies are `setvar`,
 `definequote` ID or literal token. Missing state calls and undefined quote IDs
 are harmless no-ops/messages using the supplied token.
 
+Common stock CONTROL syntax such as braces, `else`, `break`, `fall`, `action`,
+`ai`, `ifaction`, `ifcount`, `ifhitweapon`, `spawn`, `shoot`, `killit`,
+`sizeto`, `addphealth`, `addweapon`, and inventory/condition commands is
+recognized and skipped by the bounded runtime. It is not executed. Negative
+actor-strength sentinels are accepted in actor blocks.
+
 The module logs how many unsupported command lines it skipped while loading a
 CON file. Unknown gameplay instructions do not execute. `DUKE3D.SCRIPT`
 continues to work as a separate supplemental NeoBuild event language; it is

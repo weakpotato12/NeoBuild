@@ -1789,6 +1789,11 @@ static void TestScriptRuntime()
         "    strength 45\n"
         "enda\n"
         "state grant_reward\n"
+        "    {\n"
+        "    ifai 0\n"
+        "    else\n"
+        "    break\n"
+        "    }\n"
         "    addhealth 5\n"
         "    addvar state_count 1\n"
         "    quote 5\n"
@@ -1812,6 +1817,8 @@ static void TestScriptRuntime()
     Duke3DConRuntime con;
     Require(con.LoadFromText(imports, player, interactions, actors, conSource, &error),
             "bounded CON source parses");
+    Require(con.GetUnsupportedCommandCount() == 0,
+            "CON parser recognizes braces and stock control lines");
     Require(actors.GetHealth(conActorIndex) == 45,
             "CON actor strength overrides built-in health metadata");
     con.TriggerMapStart();
@@ -1860,6 +1867,11 @@ static void TestScriptRuntime()
     Require(con.LoadFromText(imports, player, interactions, actors,
                              userActorState, &error),
             "CON parser skips useractor blocks containing state calls");
+    Require(con.LoadFromText(imports, player, interactions, actors,
+                             "actor 1680 -1 extra_action\n"
+                             "    strength -1\n"
+                             "enda\n", &error),
+            "CON parser accepts actor extra tokens and negative sentinel strength");
 
     std::int32_t negativeValue = 0;
     std::int32_t hexValue = 0;

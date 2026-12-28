@@ -55,6 +55,42 @@ bool IsName(const std::string &value)
     });
 }
 
+bool IsRecognizedConControl(const std::string &operation)
+{
+    static const char *operations[] = {
+        "{", "}", "else", "break", "fall", "fall", "move", "action", "ai",
+        "cstat", "cstator", "cactor", "spritepal", "strength", "sizeat",
+        "resetactioncount", "resetcount", "stop", "killit", "lotsofglass",
+        "lotsofcolour", "spawn", "debris", "guts", "shoot", "sound",
+        "soundonce", "pkick", "getlastpal", "operate", "randomangle",
+        "getv", "geth", "setactor", "setvarvar", "addvarvar",
+        "ifaction", "ifactioncount", "ifactor", "ifai", "ifangdif",
+        "ifcansee", "ifcanseetarget", "ifcount", "ifgapzl", "ifhitweapon",
+        "ifinouterspace", "ifinwater", "ifmove", "ifnotmoving", "ifp",
+        "ifpdistl", "ifpdistg", "ifpinventory", "ifphealthl",
+        "ifrespawn", "ifrnd", "ifwasweapon", "ifoutside", "iffloordistl",
+        "ifstrength", "ifdeployed", "ifnummenemies", "ifhealth",
+        "ifbulletnear", "ifclient", "ifgoto", "ifinrange", "ifv",
+        "hitradius", "wackplayer", "addkills", "resetplayer",
+        "addinventory", "giveweapon", "jib", "addammo", "showview",
+        "palfrom", "flash", "quake", "screenshake", "spawn", "tip",
+        "headaspl", "sleeptime", "paper", "mail", "tip", "getuserdef",
+        "setuserdef", "findnearactor", "findotherplayer",
+        "ifsquished", "ifdead", "ifkillable", "ifnotmoving",
+        "checkactivator", "checktouchingsector", "setsector", "activateswitch",
+        "nullop", "sizeto", "ifspawnedby", "ifgotweaponce", "ifhitspace",
+        "ifactornotstayput", "ifcanshoottarget", "ifspritepal", "ifnosounds",
+        "ifmultiplayer", "ifonwater", "ifdead", "ifceilingdistl",
+        "ifawayfromwall", "ifinrange", "ifpdistg", "ifpdistl", "ifpinventory",
+        "addphealth", "addweapon", "addkills", "addstrength", "tossweapon",
+        "money", "endofgame", "respawnhitag", "count", "palfrom", "stopsound",
+        "resetplayer", "clipdist", "pstomp", "seekplayer"
+    };
+    for (const char *name : operations)
+        if (operation == name) return true;
+    return false;
+}
+
 bool ParseInteger(const std::string &text, std::int32_t &value)
 {
     return Duke3DParseInteger(text, value);
@@ -460,13 +496,13 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             if (quote.size() > MaximumMessageLength)
                 return fail(tokens.front(), "quote exceeds the message limit");
             quotes_[id] = std::move(quote);
-        } else if (command == "actor" && (tokens.size() == 2 || tokens.size() == 3))
+        } else if (command == "actor" && tokens.size() >= 2)
         {
             std::int32_t tile = 0;
             std::int32_t strength = 0;
             if (!parseValue(tokens[1], tile) || tile < 0 || tile > INT16_MAX ||
-                (tokens.size() == 3 && (!parseValue(tokens[2], strength) ||
-                                        strength <= 0 || strength > 1000000)))
+                (tokens.size() >= 3 && (!parseValue(tokens[2], strength) ||
+                                        strength < -1000000 || strength > 1000000)))
                 return fail(tokens.front(), "actor tile or strength is invalid");
             bool ended = false;
             for (++lineIndex; lineIndex < lines.size(); ++lineIndex)
@@ -482,7 +518,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 if (actorCommand == "strength")
                 {
                     if (actorLine.size() != 2 || !parseValue(actorLine[1], strength) ||
-                            strength < 0 || strength > 1000000)
+                            strength < -1000000 || strength > 1000000)
                         return fail(actorLine.front(), "actor strength is invalid");
                 }
             }
@@ -527,6 +563,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 }
 
                 const std::string op = Lowercase(bodyLine.front().value);
+                if (IsRecognizedConControl(op)) continue;
                 Instruction instruction;
                 if ((op == "setvar" || op == "addvar") && bodyLine.size() == 3 &&
                     IsName(bodyLine[1].value) && parseValue(bodyLine[2], instruction.value))
@@ -617,6 +654,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 }
 
                 const std::string op = Lowercase(bodyLine.front().value);
+                if (IsRecognizedConControl(op)) continue;
                 Instruction instruction;
                 if ((op == "setvar" || op == "addvar") && bodyLine.size() == 3 &&
                     IsName(bodyLine[1].value) && parseValue(bodyLine[2], instruction.value))
@@ -679,7 +717,17 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         } else if (command == "action" || command == "ai" || command == "move" ||
                    command == "include" || command == "useractor" ||
                    command == "definelevelname" || command == "music" ||
-                   command == "musicepisode" || command == "definevolumename")
+                   command == "musicepisode" || command == "definevolumename" ||
+                   command == "definesound" || command == "globalsound" ||
+                   command == "defineskillname" || command == "money" ||
+                   command == "endofgame" || command == "respawnhitag" ||
+                   command == "runningspeed" || command == "startarmorhealth" ||
+                   command == "clipdist" || command == "pstomp" ||
+                   command == "seekplayer" || command == "resetplayer" ||
+                   command == "addweapon" || command == "addphealth" ||
+                   command == "tossweapon" || command == "sizeto" ||
+                   command == "{" || command == "}" || command == "else" ||
+                   command == "ends" || command == "enda")
         {
             // These declarations are recognized but do not change the current runtime slice.
         } else
