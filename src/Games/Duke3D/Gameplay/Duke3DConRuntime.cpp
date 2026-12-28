@@ -189,6 +189,13 @@ bool Lex(const std::string &source, TokenLines &lines, std::string *error)
             if (index < source.size() && !finishLine()) return fail("too many lines");
             continue;
         }
+        if (!quoted && (character == '{' || character == '}'))
+        {
+            if (!appendToken()) return fail("token limit exceeded");
+            if (++tokenCount > MaximumTokens) return fail("token limit exceeded");
+            lineTokens.push_back({ std::string(1, character), lineNumber, false });
+            continue;
+        }
         if (character == '\n' && !quoted)
         {
             if (!appendToken()) return fail("token limit exceeded");
@@ -442,8 +449,12 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
     constants_["no"] = 0;
     constants_["yes"] = 1;
 
-    TokenLines lines;
-    if (!Lex(source, lines, error)) return false;
+    TokenLines tokenLines;
+    if (!Lex(source, tokenLines, error)) return false;
+    std::vector<Token> tokens;
+    for (const auto &line : tokenLines)
+        tokens.insert(tokens.end(), line.begin(), line.end());
+
     std::size_t instructionCount = 0;
     const auto fail = [error](const Token &token, const std::string &reason)
     {
@@ -466,6 +477,93 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                operation == "ifvarvare" || operation == "ifvarvarn" ||
                operation == "ifvarvarl" || operation == "ifvarvarg";
     };
+    const auto conditionArgumentCount = [&](const std::string &operation)
+        -> std::optional<std::size_t>
+    {
+        if (isVariableCondition(operation)) return 2;
+        if (operation == "ifpinventory") return 2;
+        if (operation == "ifrnd" || operation == "ifpdistl" ||
+            operation == "ifpdistg" || operation == "ifai" ||
+            operation == "ifaction" || operation == "ifactioncount" ||
+            operation == "ifmove" || operation == "ifcount" ||
+            operation == "ifactor" || operation == "ifstrength" ||
+            operation == "ifspawnedby" || operation == "ifgapzl" ||
+            operation == "iffloordistl" || operation == "ifceilingdistl" ||
+            operation == "ifphealthl" || operation == "ifspritepal" ||
+            operation == "ifgotweaponce" || operation == "ifangdiffl")
+            return 1;
+        if (operation == "ifcansee" || operation == "ifhitweapon" ||
+            operation == "ifdead" || operation == "ifsquished" ||
+            operation == "ifonwater" || operation == "ifinwater" ||
+            operation == "ifcanshoottarget" || operation == "ifactornotstayput" ||
+            operation == "ifhitspace" || operation == "ifoutside" ||
+            operation == "ifmultiplayer" || operation == "ifinspace" ||
+            operation == "ifbulletnear" || operation == "ifrespawn" ||
+            operation == "ifnotmoving" || operation == "ifawayfromwall" ||
+            operation == "ifcanseetarget" || operation == "ifnosounds" ||
+            operation == "ifinouterspace")
+            return 0;
+        return std::nullopt;
+    };
+    const auto isKeyword = [&](const std::string &operation)
+    {
+        if (operation == "define" || operation == "gamevar" ||
+            operation == "definequote" || operation == "actor" ||
+            operation == "useractor" || operation == "state" ||
+            operation == "gamestartup" || operation == "onevent" ||
+            operation == "enda" || operation == "ends" ||
+            operation == "{" || operation == "}" ||
+            operation == "else" || operation == "include" ||
+            operation == "action" || operation == "ai" || operation == "move" ||
+            operation == "definelevelname" || operation == "definevolumename" ||
+            operation == "defineskillname" || operation == "definesound" ||
+            operation == "music" || operation == "money" ||
+            operation == "endofgame" || operation == "respawnhitag" ||
+            operation == "runningspeed" || operation == "startarmorhealth" ||
+            operation == "clipdist" || operation == "pstomp" ||
+            operation == "seekplayer" || operation == "resetplayer")
+            return true;
+        if (conditionArgumentCount(operation).has_value()) return true;
+        return IsRecognizedConControl(operation);
+    };
+    const auto commandArgumentCount = [&](const std::string &operation)
+        -> std::optional<std::size_t>
+    {
+        if (operation == "break" || operation == "fall" ||
+            operation == "killit" || operation == "resetactioncount" ||
+            operation == "resetcount" || operation == "stop" ||
+            operation == "operate" || operation == "randomangle" ||
+            operation == "pkick" || operation == "wackplayer" ||
+            operation == "resetplayer" || operation == "headaspl" ||
+            operation == "nullop" || operation == "pstomp")
+            return 0;
+        if (operation == "strength" || operation == "shoot" ||
+            operation == "addphealth" || operation == "spawn" ||
+            operation == "cstat" || operation == "count" ||
+            operation == "endofgame" || operation == "spritepal" ||
+            operation == "cactor" || operation == "money" ||
+            operation == "addkills" || operation == "debug" ||
+            operation == "addstrength" || operation == "cstator" ||
+            operation == "mail" || operation == "paper" ||
+            operation == "sleeptime" || operation == "clipdist" ||
+            operation == "sound" || operation == "soundonce" ||
+            operation == "stopsound" || operation == "globalsound" ||
+            operation == "lotsofglass" || operation == "lotsofcolour" ||
+            operation == "tip" || operation == "showview")
+            return 1;
+        if (operation == "addammo" || operation == "addweapon" ||
+            operation == "sizeto" || operation == "sizeat" ||
+            operation == "debris" || operation == "addinventory" ||
+            operation == "guts" || operation == "palfrom" ||
+            operation == "quake" || operation == "flash" ||
+            operation == "setactor" || operation == "getuserdef" ||
+            operation == "setuserdef")
+            return 2;
+        if (operation == "hitradius") return 5;
+        if (operation == "action") return 5;
+        if (operation == "ai") return 3;
+        return std::nullopt;
+    };
     const auto appendInstruction = [&](const Token &token,
                                        std::vector<Instruction> &destination,
                                        Instruction instruction)
@@ -480,32 +578,27 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                        const std::string &, std::size_t)> parseBody;
     std::function<bool(std::size_t &, std::vector<Instruction> &,
                        std::size_t)> parseBranch;
-    std::function<bool(const std::vector<Token> &, std::size_t, std::size_t &,
-                       std::vector<Instruction> &, std::size_t)> parseStatement;
+    std::function<bool(std::size_t &, std::vector<Instruction> &,
+                       std::size_t)> parseStatement;
 
-    parseBody = [&](std::size_t &lineIndex,
+    parseBody = [&](std::size_t &cursor,
                     std::vector<Instruction> &destination,
                     const std::string &terminator,
                     std::size_t depth)
     {
-        while (lineIndex < lines.size())
+        while (cursor < tokens.size())
         {
-            const std::vector<Token> &tokens = lines[lineIndex];
-            const std::string operation = Lowercase(tokens.front().value);
+            const std::string operation = Lowercase(tokens[cursor].value);
             if (operation == terminator)
             {
-                if (tokens.size() != 1)
-                    return fail(tokens.front(), terminator + " takes no arguments");
-                if (terminator == "}")
-                    ++lineIndex;
+                ++cursor;
                 return true;
             }
             if (operation == "}" || operation == "ends" || operation == "enda")
-                return fail(tokens.front(), "unexpected block terminator");
-            if (operation == "else" || operation == "{")
-                return fail(tokens.front(), "unexpected " + operation);
-
-            if (!parseStatement(tokens, 0, lineIndex, destination, depth))
+                return fail(tokens[cursor], "unexpected block terminator");
+            if (operation == "else")
+                return fail(tokens[cursor], "else has no matching condition");
+            if (!parseStatement(cursor, destination, depth))
                 return false;
         }
 
@@ -513,331 +606,308 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         {
             if (error)
             {
-                const std::size_t lastLine = lines.empty() ? 1 : lines.back().front().line;
+                const std::size_t lastLine = tokens.empty() ? 1 : tokens.back().line;
                 *error = "line " + std::to_string(lastLine) +
                          ": unterminated CON conditional block";
             }
             return false;
         }
-        return true;
+        if (error)
+        {
+            const std::size_t lastLine = tokens.empty() ? 1 : tokens.back().line;
+            *error = "line " + std::to_string(lastLine) +
+                     ": missing CON block terminator " + terminator;
+        }
+        return false;
     };
 
-    parseBranch = [&](std::size_t &lineIndex,
+    parseBranch = [&](std::size_t &cursor,
                       std::vector<Instruction> &destination,
                       std::size_t depth)
     {
-        if (lineIndex >= lines.size())
+        if (cursor >= tokens.size())
         {
             if (error) *error = "CON conditional has no following statement";
             return false;
         }
-
-        const std::vector<Token> &tokens = lines[lineIndex];
-        const std::string operation = Lowercase(tokens.front().value);
-        if (operation == "else")
-            return true;
-        if (operation == "{")
+        if (tokens[cursor].value == "{")
         {
-            if (tokens.size() != 1)
-                return fail(tokens.front(), "opening brace must be a separate token");
             if (depth >= MaximumNesting)
-                return fail(tokens.front(), "conditional nesting limit exceeded");
-            ++lineIndex;
-            return parseBody(lineIndex, destination, "}", depth + 1);
+                return fail(tokens[cursor], "conditional nesting limit exceeded");
+            ++cursor;
+            return parseBody(cursor, destination, "}", depth + 1);
         }
-        if (operation == "}" || operation == "ends" || operation == "enda")
-            return fail(tokens.front(), "conditional has no following statement");
-
-        return parseStatement(tokens, 0, lineIndex, destination, depth);
+        if (tokens[cursor].value == "else" ||
+            tokens[cursor].value == "}" ||
+            tokens[cursor].value == "ends" ||
+            tokens[cursor].value == "enda")
+            return fail(tokens[cursor], "conditional has no following statement");
+        return parseStatement(cursor, destination, depth + 1);
     };
 
-    parseStatement = [&](const std::vector<Token> &tokens,
-                         std::size_t commandIndex,
-                         std::size_t &lineIndex,
+    parseStatement = [&](std::size_t &cursor,
                          std::vector<Instruction> &destination,
                          std::size_t depth)
     {
-        if (commandIndex >= tokens.size())
-            return fail(tokens.front(), "missing CON command");
+        if (cursor >= tokens.size())
+            return false;
         if (depth >= MaximumNesting)
-            return fail(tokens[commandIndex], "conditional nesting limit exceeded");
+            return fail(tokens[cursor], "conditional nesting limit exceeded");
 
-        const Token &commandToken = tokens[commandIndex];
+        const Token commandToken = tokens[cursor];
         const std::string operation = Lowercase(commandToken.value);
-        const std::size_t remaining = tokens.size() - commandIndex;
-
-        if (operation == "else")
-        {
-            if (remaining > 1)
-            {
-                if (tokens[commandIndex + 1].value == "{")
-                {
-                    if (remaining != 2)
-                        return fail(commandToken, "unexpected tokens after else brace");
-                    ++lineIndex;
-                    if (depth + 1 >= MaximumNesting)
-                        return fail(commandToken, "conditional nesting limit exceeded");
-                    return parseBody(lineIndex, destination, "}", depth + 1);
-                }
-                return parseStatement(tokens, commandIndex + 1, lineIndex,
-                                      destination, depth + 1);
-            }
-
-            ++lineIndex;
-            return parseBranch(lineIndex, destination, depth + 1);
-        }
-
         if (operation == "{" || operation == "}" ||
-            operation == "ends" || operation == "enda")
+            operation == "ends" || operation == "enda" ||
+            operation == "else")
             return fail(commandToken, "unexpected " + operation);
 
         if (operation.size() > 2 && operation.compare(0, 2, "if") == 0)
         {
+            const auto argumentCount = conditionArgumentCount(operation);
+            if (!argumentCount)
+            {
+                ++unsupportedCommandCount_;
+                while (cursor < tokens.size() &&
+                       tokens[cursor].line == commandToken.line &&
+                       tokens[cursor].value != "{" && tokens[cursor].value != "}")
+                    ++cursor;
+                return true;
+            }
+
+            ++cursor;
+            if (tokens.size() - cursor < *argumentCount)
+                return fail(commandToken, "conditional is missing its operands");
+
             Instruction conditional;
             conditional.operation = Operation::Conditional;
             conditional.conditionSupported = isVariableCondition(operation);
-            const bool opensBlock = tokens.back().value == "{";
-
             if (conditional.conditionSupported)
             {
-                const std::size_t expected = commandIndex + 3 + (opensBlock ? 1 : 0);
-                if (tokens.size() != expected ||
-                    !IsName(tokens[commandIndex + 1].value))
+                if (!IsName(tokens[cursor].value))
                     return fail(commandToken, "invalid variable condition");
-
-                conditional.conditionName = Lowercase(tokens[commandIndex + 1].value);
-                const std::string compareOperation = operation;
+                conditional.conditionName = Lowercase(tokens[cursor].value);
                 const bool comparesVariables =
-                    compareOperation == "ifvarvare" ||
-                    compareOperation == "ifvarvarn" ||
-                    compareOperation == "ifvarvarl" ||
-                    compareOperation == "ifvarvarg";
-
+                    operation == "ifvarvare" || operation == "ifvarvarn" ||
+                    operation == "ifvarvarl" || operation == "ifvarvarg";
                 conditional.comparison =
-                    compareOperation == "ifvare" || compareOperation == "ifvarvare"
+                    operation == "ifvare" || operation == "ifvarvare"
                         ? Comparison::Equal
-                        : compareOperation == "ifvarn" || compareOperation == "ifvarvarn"
+                        : operation == "ifvarn" || operation == "ifvarvarn"
                             ? Comparison::NotEqual
-                            : compareOperation == "ifvarl" || compareOperation == "ifvarvarl"
+                            : operation == "ifvarl" || operation == "ifvarvarl"
                                 ? Comparison::Less : Comparison::Greater;
-
                 if (comparesVariables)
                 {
-                    if (!IsName(tokens[commandIndex + 2].value))
+                    if (!IsName(tokens[cursor + 1].value))
                         return fail(commandToken, "invalid comparison gamevar");
                     conditional.compareVariable = true;
-                    conditional.compareVariableName =
-                        Lowercase(tokens[commandIndex + 2].value);
-                } else if (!parseValue(tokens[commandIndex + 2],
-                                       conditional.compareValue))
+                    conditional.compareVariableName = Lowercase(tokens[cursor + 1].value);
+                } else if (!parseValue(tokens[cursor + 1], conditional.compareValue))
                 {
                     return fail(commandToken, "invalid comparison value");
                 }
-            } else
-            {
-                ++unsupportedCommandCount_;
-                if (opensBlock && remaining < 2)
-                    return fail(commandToken, "unsupported condition is missing its operands");
             }
-
-            ++lineIndex;
-            if (opensBlock)
-            {
-                if (depth + 1 >= MaximumNesting)
-                    return fail(commandToken, "conditional nesting limit exceeded");
-                if (!parseBody(lineIndex, conditional.body, "}", depth + 1))
-                    return false;
-            } else if (!parseBranch(lineIndex, conditional.body, depth + 1))
-            {
+            cursor += *argumentCount;
+            if (!parseBranch(cursor, conditional.body, depth + 1))
                 return false;
-            }
 
-            if (lineIndex < lines.size() &&
-                Lowercase(lines[lineIndex].front().value) == "else")
+            if (cursor < tokens.size() && Lowercase(tokens[cursor].value) == "else")
             {
-                const std::vector<Token> &elseTokens = lines[lineIndex];
-                if (elseTokens.size() > 1)
-                {
-                    if (elseTokens[1].value == "{")
-                    {
-                        if (elseTokens.size() != 2)
-                            return fail(elseTokens.front(), "unexpected tokens after else brace");
-                        ++lineIndex;
-                        if (depth + 1 >= MaximumNesting)
-                            return fail(elseTokens.front(), "conditional nesting limit exceeded");
-                        if (!parseBody(lineIndex, conditional.alternative, "}", depth + 1))
-                            return false;
-                    } else if (!parseStatement(elseTokens, 1, lineIndex,
-                                               conditional.alternative, depth + 1))
-                    {
-                        return false;
-                    }
-                } else
-                {
-                    ++lineIndex;
-                    if (!parseBranch(lineIndex, conditional.alternative, depth + 1))
-                        return false;
-                }
+                ++cursor;
+                if (!parseBranch(cursor, conditional.alternative, depth + 1))
+                    return false;
             }
-
-            return appendInstruction(commandToken, destination,
-                                     std::move(conditional));
+            return appendInstruction(commandToken, destination, std::move(conditional));
         }
 
         Instruction instruction;
         if ((operation == "setvarvar" || operation == "addvarvar") &&
-            remaining == 3 && IsName(tokens[commandIndex + 1].value) &&
-            IsName(tokens[commandIndex + 2].value))
+            cursor + 2 < tokens.size())
         {
             instruction.operation = operation == "setvarvar"
                 ? Operation::SetVariableFromVariable
                 : Operation::AddVariableFromVariable;
-            instruction.name = Lowercase(tokens[commandIndex + 1].value);
-            instruction.sourceVariable = Lowercase(tokens[commandIndex + 2].value);
+            instruction.name = Lowercase(tokens[cursor + 1].value);
+            instruction.sourceVariable = Lowercase(tokens[cursor + 2].value);
+            if (!IsName(instruction.name) || !IsName(instruction.sourceVariable))
+                return fail(commandToken, "invalid variable operand");
+            cursor += 3;
         } else if ((operation == "setvar" || operation == "addvar") &&
-                   remaining == 3 && IsName(tokens[commandIndex + 1].value) &&
-                   parseValue(tokens[commandIndex + 2], instruction.value))
+                   cursor + 2 < tokens.size())
         {
             instruction.operation = operation == "setvar"
                 ? Operation::SetVariable : Operation::AddVariable;
-            instruction.name = Lowercase(tokens[commandIndex + 1].value);
-        } else if (operation == "quote" && remaining == 2)
+            instruction.name = Lowercase(tokens[cursor + 1].value);
+            if (!IsName(instruction.name) ||
+                !parseValue(tokens[cursor + 2], instruction.value))
+                return fail(commandToken, "invalid gamevar operand");
+            cursor += 3;
+        } else if (operation == "quote" && cursor + 1 < tokens.size())
         {
             instruction.operation = Operation::Message;
             std::int32_t quoteId = 0;
-            const auto quote = parseValue(tokens[commandIndex + 1], quoteId)
+            const auto quote = parseValue(tokens[cursor + 1], quoteId)
                 ? quotes_.find(quoteId) : quotes_.end();
             instruction.text = quote == quotes_.end()
-                ? tokens[commandIndex + 1].value : quote->second;
-        } else if (operation == "addhealth" && remaining == 2 &&
-                   parseValue(tokens[commandIndex + 1], instruction.value))
+                ? tokens[cursor + 1].value : quote->second;
+            ++cursor;
+            cursor += 1;
+        } else if (operation == "addhealth" && cursor + 1 < tokens.size())
         {
             instruction.operation = Operation::AddHealth;
-        } else if (operation == "state" && remaining >= 2 &&
-                   IsName(tokens[commandIndex + 1].value))
+            if (!parseValue(tokens[cursor + 1], instruction.value))
+                return fail(commandToken, "invalid addhealth operand");
+            cursor += 2;
+        } else if (operation == "state" && cursor + 1 < tokens.size())
         {
             instruction.operation = Operation::CallState;
-            instruction.name = Lowercase(tokens[commandIndex + 1].value);
-        } else if (IsRecognizedConControl(operation))
+            instruction.name = Lowercase(tokens[cursor + 1].value);
+            if (!IsName(instruction.name))
+                return fail(commandToken, "invalid state name");
+            cursor += 2;
+        } else if (const auto argumentCount = commandArgumentCount(operation))
         {
-            ++lineIndex;
-            return true;
+            if (tokens.size() - cursor - 1 < *argumentCount)
+                return fail(commandToken, operation + " is missing its operands");
+            cursor += *argumentCount + 1;
+            if (++unsupportedCommandCount_ > MaximumInstructions)
+                return fail(commandToken, "unsupported command limit exceeded");
+            instruction.operation = Operation::NoOp;
+        } else if (isKeyword(operation))
+        {
+            ++unsupportedCommandCount_;
+            ++cursor;
+            while (cursor < tokens.size() &&
+                   !isKeyword(Lowercase(tokens[cursor].value)) &&
+                   tokens[cursor].value != "{" && tokens[cursor].value != "}")
+                ++cursor;
+            instruction.operation = Operation::NoOp;
         } else
         {
             ++unsupportedCommandCount_;
-            instruction.operation = Operation::NoOp;
+            const std::size_t line = commandToken.line;
+            ++cursor;
+            while (cursor < tokens.size() && tokens[cursor].line == line)
+                ++cursor;
+            return true;
         }
 
-        ++lineIndex;
         return appendInstruction(commandToken, destination, std::move(instruction));
     };
 
-    std::size_t lineIndex = 0;
-    while (lineIndex < lines.size())
+    std::size_t cursor = 0;
+    while (cursor < tokens.size())
     {
-        const std::vector<Token> &tokens = lines[lineIndex];
-        const std::string command = Lowercase(tokens.front().value);
-
-        if (command == "define" && tokens.size() == 3)
+        const Token commandToken = tokens[cursor];
+        const std::string command = Lowercase(commandToken.value);
+        if (command == "define" && cursor + 2 < tokens.size())
         {
             std::int32_t value = 0;
-            if (!parseValue(tokens[2], value) || !IsName(tokens[1].value) ||
-                (constants_.find(Lowercase(tokens[1].value)) == constants_.end() &&
+            if (!parseValue(tokens[cursor + 2], value) ||
+                !IsName(tokens[cursor + 1].value) ||
+                (constants_.find(Lowercase(tokens[cursor + 1].value)) == constants_.end() &&
                  constants_.size() >= MaximumDefinitions))
-                return fail(tokens.front(), "invalid or excessive define declaration");
-            constants_[Lowercase(tokens[1].value)] = value;
-        } else if (command == "gamevar" && (tokens.size() == 3 || tokens.size() == 4))
+                return fail(commandToken, "invalid or excessive define declaration");
+            constants_[Lowercase(tokens[cursor + 1].value)] = value;
+            cursor += 3;
+        } else if (command == "gamevar" &&
+                   cursor + 2 < tokens.size())
         {
             std::int32_t value = 0;
             std::int32_t flags = 0;
-            if (!IsName(tokens[1].value) || !parseValue(tokens[2], value) ||
-                (tokens.size() == 4 && !parseValue(tokens[3], flags)) ||
-                (variables_.find(Lowercase(tokens[1].value)) == variables_.end() &&
-                 variables_.size() >= MaximumVariables))
-                return fail(tokens.front(), "invalid or excessive gamevar declaration");
-            variables_[Lowercase(tokens[1].value)] = value;
-        } else if (command == "definequote" && tokens.size() >= 3)
+            if (!IsName(tokens[cursor + 1].value) ||
+                !parseValue(tokens[cursor + 2], value))
+                return fail(commandToken, "invalid gamevar declaration");
+            const std::string name = Lowercase(tokens[cursor + 1].value);
+            std::size_t consumed = 3;
+            if (cursor + 3 < tokens.size() &&
+                tokens[cursor + 3].line == commandToken.line &&
+                parseValue(tokens[cursor + 3], flags))
+                consumed = 4;
+            if (variables_.find(name) == variables_.end() &&
+                variables_.size() >= MaximumVariables)
+                return fail(commandToken, "gamevar limit exceeded");
+            variables_[name] = value;
+            cursor += consumed;
+        } else if (command == "definequote" && cursor + 1 < tokens.size())
         {
             std::int32_t id = 0;
-            if (!parseValue(tokens[1], id) || quotes_.size() >= MaximumDefinitions)
-                return fail(tokens.front(), "invalid or excessive definequote declaration");
+            if (!parseValue(tokens[cursor + 1], id))
+                return fail(commandToken, "invalid definequote id");
             std::string quote;
-            for (std::size_t tokenIndex = 2; tokenIndex < tokens.size(); ++tokenIndex)
+            const std::size_t line = commandToken.line;
+            cursor += 2;
+            while (cursor < tokens.size() && tokens[cursor].line == line)
             {
                 if (!quote.empty()) quote.push_back(' ');
-                quote += tokens[tokenIndex].value;
+                quote += tokens[cursor].value;
+                ++cursor;
             }
             if (quote.size() > MaximumMessageLength)
-                return fail(tokens.front(), "quote exceeds the message limit");
+                return fail(commandToken, "quote exceeds the message limit");
+            if (quotes_.size() >= MaximumDefinitions &&
+                quotes_.find(id) == quotes_.end())
+                return fail(commandToken, "quote definition limit exceeded");
             quotes_[id] = std::move(quote);
-        } else if (command == "actor" && tokens.size() >= 2)
+        } else if (command == "actor" && cursor + 1 < tokens.size())
         {
             std::int32_t tile = 0;
             std::int32_t strength = 0;
-            if (!parseValue(tokens[1], tile) || tile < 0 || tile > INT16_MAX ||
-                (tokens.size() >= 3 && (!parseValue(tokens[2], strength) ||
-                                        strength < -1000000 || strength > 1000000)))
-                return fail(tokens.front(), "actor tile or strength is invalid");
-            bool ended = false;
-            for (++lineIndex; lineIndex < lines.size(); ++lineIndex)
+            if (!parseValue(tokens[cursor + 1], tile) || tile < 0 || tile > INT16_MAX)
+                return fail(commandToken, "actor tile is invalid");
+            const std::size_t headerLine = commandToken.line;
+            cursor += 2;
+            if (cursor < tokens.size() && tokens[cursor].line == headerLine &&
+                parseValue(tokens[cursor], strength))
+                ++cursor;
+            while (cursor < tokens.size() && Lowercase(tokens[cursor].value) != "enda")
             {
-                const auto &actorLine = lines[lineIndex];
-                const std::string actorCommand = Lowercase(actorLine.front().value);
-                if (actorCommand == "enda")
+                if (Lowercase(tokens[cursor].value) == "strength" &&
+                    cursor + 1 < tokens.size())
                 {
-                    if (actorLine.size() != 1)
-                        return fail(actorLine.front(), "enda takes no arguments");
-                    ended = true;
-                    break;
+                    std::int32_t parsedStrength = 0;
+                    if (parseValue(tokens[cursor + 1], parsedStrength))
+                        strength = parsedStrength;
                 }
-                if (actorCommand == "strength")
-                {
-                    if (actorLine.size() != 2 || !parseValue(actorLine[1], strength) ||
-                            strength < -1000000 || strength > 1000000)
-                        return fail(actorLine.front(), "actor strength is invalid");
-                }
+                ++cursor;
             }
-            if (!ended) return fail(tokens.front(), "actor block is missing enda");
+            if (cursor >= tokens.size())
+                return fail(commandToken, "actor block is missing enda");
+            ++cursor;
             if (strength > 0) actorStrengths_[tile] = strength;
         } else if (command == "useractor")
         {
-            if (std::find_if(tokens.begin(), tokens.end(), [](const Token &token)
-                             {
-                                 return Lowercase(token.value) == "enda";
-                             }) == tokens.end())
-            {
-                bool ended = false;
-                for (++lineIndex; lineIndex < lines.size(); ++lineIndex)
-                {
-                    const std::string &bodyCommand =
-                        Lowercase(lines[lineIndex].front().value);
-                    if (bodyCommand == "enda")
-                    {
-                        if (lines[lineIndex].size() != 1)
-                            return fail(lines[lineIndex].front(), "enda takes no arguments");
-                        ended = true;
-                        break;
-                    }
-                }
-                if (!ended) return fail(tokens.front(), "useractor block is missing enda");
-            }
-        } else if (command == "state" && tokens.size() >= 2 && IsName(tokens[1].value))
+            while (cursor < tokens.size() && Lowercase(tokens[cursor].value) != "enda")
+                ++cursor;
+            if (cursor >= tokens.size())
+                return fail(commandToken, "useractor block is missing enda");
+            ++cursor;
+        } else if (command == "state" && cursor + 1 < tokens.size())
         {
-            const std::string name = Lowercase(tokens[1].value);
+            const std::string name = Lowercase(tokens[cursor + 1].value);
+            if (!IsName(name)) return fail(commandToken, "invalid state name");
+            cursor += 2;
+            const std::size_t headerLine = commandToken.line;
+            while (cursor < tokens.size() && tokens[cursor].line == headerLine &&
+                   tokens[cursor].value != "{" && tokens[cursor].value != "}")
+                ++cursor;
             std::vector<Instruction> body;
-            ++lineIndex;
-            if (!parseBody(lineIndex, body, "ends", 0))
-                return fail(tokens.front(), "state block is missing ends");
-            if (lineIndex >= lines.size())
-                return fail(tokens.front(), "state block is missing ends");
+            if (cursor < tokens.size() && tokens[cursor].value == "{")
+            {
+                ++cursor;
+                if (!parseBody(cursor, body, "}", 0)) return false;
+                if (cursor < tokens.size() && tokens[cursor].value == "ends")
+                    ++cursor;
+            } else if (!parseBody(cursor, body, "ends", 0))
+                return false;
             states_[name] = std::move(body);
-        } else if ((command == "gamestartup" && tokens.size() == 1) ||
-                   (command == "onevent" && tokens.size() == 2))
+        } else if (command == "gamestartup" ||
+                   (command == "onevent" && cursor + 1 < tokens.size()))
         {
             Event event = Event::Startup;
             if (command == "onevent")
             {
-                const std::string eventName = Lowercase(tokens[1].value);
+                const std::string eventName = Lowercase(tokens[cursor + 1].value);
                 if (eventName == "event_init" || eventName == "0") event = Event::MapStart;
                 else if (eventName == "event_game" || eventName == "1") event = Event::Tick;
                 else if (eventName == "event_kill" || eventName == "2") event = Event::ActorKilled;
@@ -845,41 +915,64 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 else
                 {
                     ++unsupportedCommandCount_;
-                    bool ended = false;
-                    for (++lineIndex; lineIndex < lines.size(); ++lineIndex)
-                        if (Lowercase(lines[lineIndex].front().value) == "enda")
-                        {
-                            ended = true;
-                            break;
-                        }
-                    if (!ended) return fail(tokens.front(), "event block is missing enda");
-                    ++lineIndex;
+                    const std::size_t headerLine = commandToken.line;
+                    cursor += 2;
+                    while (cursor < tokens.size() && tokens[cursor].line == headerLine)
+                        ++cursor;
                     continue;
                 }
-            }
+                cursor += 2;
+            } else
+                ++cursor;
+
+            const std::size_t headerLine = commandToken.line;
+            while (cursor < tokens.size() && tokens[cursor].line == headerLine &&
+                   tokens[cursor].value != "{" && tokens[cursor].value != "}")
+                ++cursor;
 
             std::vector<Instruction> body;
-            ++lineIndex;
-            if (!parseBody(lineIndex, body, "enda", 0))
-                return fail(tokens.front(), "event block is missing enda");
-            if (lineIndex >= lines.size())
-                return fail(tokens.front(), "event block is missing enda");
+            if (cursor < tokens.size() && tokens[cursor].value == "{")
+            {
+                ++cursor;
+                if (!parseBody(cursor, body, "}", 0)) return false;
+                if (cursor < tokens.size() && tokens[cursor].value == "enda")
+                    ++cursor;
+            } else if (!parseBody(cursor, body, "enda", 0))
+                return false;
+
             if (event == Event::Startup)
             {
                 if (!startup_.empty())
-                    return fail(tokens.front(), "only one gamestartup block is supported");
+                    return fail(commandToken, "only one gamestartup block is supported");
                 startup_ = std::move(body);
             } else
             {
                 if (handlers_.size() >= MaximumHandlers)
-                    return fail(tokens.front(), "too many event handlers");
+                    return fail(commandToken, "too many event handlers");
                 handlers_.push_back({ event, std::move(body) });
             }
+        } else if (command == "action" || command == "ai" || command == "move" ||
+                   command == "include" || command == "definelevelname" ||
+                   command == "definevolumename" || command == "defineskillname" ||
+                   command == "definesound" || command == "music" ||
+                   command == "money" || command == "endofgame" ||
+                   command == "respawnhitag" || command == "runningspeed" ||
+                   command == "startarmorhealth" || command == "clipdist" ||
+                   command == "pstomp" || command == "seekplayer" ||
+                   command == "resetplayer")
+        {
+            const std::size_t line = commandToken.line;
+            ++cursor;
+            while (cursor < tokens.size() && tokens[cursor].line == line)
+                ++cursor;
         } else
         {
             ++unsupportedCommandCount_;
+            const std::size_t line = commandToken.line;
+            ++cursor;
+            while (cursor < tokens.size() && tokens[cursor].line == line)
+                ++cursor;
         }
-        ++lineIndex;
     }
 
     if (variables_.size() > MaximumVariables || actorStrengths_.size() > MaximumDefinitions)
