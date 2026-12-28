@@ -1300,7 +1300,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     {
         if (actor.effect != Duke3DActorEffect::Frozen)
             UpdateConMovement(actor, *sprite, deltaSeconds, player);
-        else if (actor.conFallActiveThisTick)
+        if (actor.conFallActiveThisTick)
             IntegrateConFall(actor, *sprite, deltaSeconds);
         return;
     }

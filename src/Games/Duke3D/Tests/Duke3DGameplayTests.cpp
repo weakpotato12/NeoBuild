@@ -1969,7 +1969,7 @@ static void TestScriptRuntime()
 
     Duke3DConRuntime truncatedStartupRuntime;
     Require(!truncatedStartupRuntime.LoadFromText(imports, player, interactions, actors,
-                "gamestartup 0 1 2 3 4 5 6 176\\n", &error),
+                "gamestartup 0 1 2 3 4 5 6 176\n", &error),
             "numeric gamestartup records reject missing settings instead of becoming script blocks");
 
     const std::string unsupportedCondition =
