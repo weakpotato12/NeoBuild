@@ -1,6 +1,6 @@
 # Build digest
 
-commit: 48aa9bf7ca36
+commit: c534930ea145
 
 - windows-arm32-debug: success
 - windows-arm32-release: success
@@ -33,8 +33,8 @@ warnings: 30 in 4 kinds
   - C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\xutility(5310): warning C4244: '=': conversion from 'const _Ty' to 'unsigned char', possible loss of data
   - C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\xutility(5264): warning C4244: 'initializing': conversion from 'const _Ty' to 'unsigned char', possible loss of data
 - [2x] C4702
-  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(951) : warning C4702: unreachable code
-  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(954) : warning C4702: unreachable code
+  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(952) : warning C4702: unreachable code
+  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(955) : warning C4702: unreachable code
 - [1x] C4389
   - C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\xutility(6160): warning C4389: '==': signed/unsigned mismatch
 
@@ -81,8 +81,8 @@ warnings: 5 in 3 kinds
   - C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(5631): warning C4244: '=': conversion from 'const _Ty' to 'unsigned char', possible loss of data
   - C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(5574): warning C4244: 'initializing': conversion from 'const _Ty' to 'unsigned char', possible loss of data
 - [2x] C4702
-  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(951) : warning C4702: unreachable code
-  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(954) : warning C4702: unreachable code
+  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(952) : warning C4702: unreachable code
+  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(955) : warning C4702: unreachable code
 - [1x] C4389
   - C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(6506): warning C4389: '==': signed/unsigned mismatch
 
@@ -123,8 +123,8 @@ warnings: 2 in 1 kinds
 ### warning kinds
 
 - [2x] C4702
-  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(951) : warning C4702: unreachable code
-  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(954) : warning C4702: unreachable code
+  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(952) : warning C4702: unreachable code
+  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(955) : warning C4702: unreachable code
 
 ## windows-x64-release
 
@@ -157,8 +157,8 @@ warnings: 2 in 1 kinds
 ### warning kinds
 
 - [2x] C4702
-  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(951) : warning C4702: unreachable code
-  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(954) : warning C4702: unreachable code
+  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(952) : warning C4702: unreachable code
+  - D:\a\NeoBuild\NeoBuild\src\Games\Duke3D\Duke3DGame.cpp(955) : warning C4702: unreachable code
 
 ## windows-x86-release
 
