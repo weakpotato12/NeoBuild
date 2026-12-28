@@ -33,6 +33,11 @@ Executable instructions in startup, event and state bodies are `setvar`,
 `definequote` ID or literal token. Missing state calls and undefined quote IDs
 are harmless no-ops/messages using the supplied token.
 
+Stock `globalsound`, stock control declarations and state declarations with
+extra modifiers are recognized in the bounded loader. Modified state
+declarations still resolve by state name and nested executable `state` calls
+remain callable.
+
 Common stock CONTROL syntax such as braces, `else`, `break`, `fall`, `action`,
 `ai`, `ifaction`, `ifcount`, `ifhitweapon`, `spawn`, `shoot`, `killit`,
 `sizeto`, `addphealth`, `addweapon`, and inventory/condition commands is

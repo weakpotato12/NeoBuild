@@ -84,7 +84,7 @@ bool IsRecognizedConControl(const std::string &operation)
         "ifawayfromwall", "ifinrange", "ifpdistg", "ifpdistl", "ifpinventory",
         "addphealth", "addweapon", "addkills", "addstrength", "tossweapon",
         "money", "endofgame", "respawnhitag", "count", "palfrom", "stopsound",
-        "resetplayer", "clipdist", "pstomp", "seekplayer"
+        "resetplayer", "clipdist", "pstomp", "seekplayer", "globalsound"
     };
     for (const char *name : operations)
         if (operation == name) return true;
@@ -546,7 +546,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 }
                 if (!ended) return fail(tokens.front(), "useractor block is missing enda");
             }
-        } else if (command == "state" && tokens.size() == 2 && IsName(tokens[1].value))
+        } else if (command == "state" && tokens.size() >= 2 && IsName(tokens[1].value))
         {
             const std::string name = Lowercase(tokens[1].value);
             std::vector<Instruction> body;
@@ -592,7 +592,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                            parseValue(bodyLine[1], instruction.value))
                 {
                     instruction.operation = Operation::AddHealth;
-                } else if (op == "state" && bodyLine.size() == 2 && IsName(bodyLine[1].value))
+                } else if (op == "state" && bodyLine.size() >= 2 && IsName(bodyLine[1].value))
                 {
                     instruction.operation = Operation::CallState;
                     instruction.name = Lowercase(bodyLine[1].value);
@@ -683,7 +683,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                            parseValue(bodyLine[1], instruction.value))
                 {
                     instruction.operation = Operation::AddHealth;
-                } else if (op == "state" && bodyLine.size() == 2 && IsName(bodyLine[1].value))
+                } else if (op == "state" && bodyLine.size() >= 2 && IsName(bodyLine[1].value))
                 {
                     instruction.operation = Operation::CallState;
                     instruction.name = Lowercase(bodyLine[1].value);

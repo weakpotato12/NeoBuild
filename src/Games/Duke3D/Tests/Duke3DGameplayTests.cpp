@@ -1857,6 +1857,14 @@ static void TestScriptRuntime()
     Require(con.LoadFromText(imports, player, interactions, actors,
                              largeState, &error),
             "CON runtime accepts retail-sized instruction bodies above 4096 instructions");
+    const std::string atomicControl =
+        "globalsound JIBBED_ACTOR12\n"
+        "state troopcode fall\n"
+        "    state inner_state\n"
+        "ends\n";
+    Require(con.LoadFromText(imports, player, interactions, actors,
+                             atomicControl, &error),
+            "CON runtime recognizes globalsound and state declarations with modifiers");
     const std::string userActorState =
         "state inner_state\n"
         "    addhealth 1\n"
