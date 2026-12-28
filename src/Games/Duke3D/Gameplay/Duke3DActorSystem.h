@@ -98,6 +98,14 @@ public:
     bool AddActorHealth(std::size_t spriteIndex, std::int32_t amount) noexcept;
     bool KillActor(std::size_t spriteIndex) noexcept;
     bool ConsumeWasHitByWeapon(std::size_t spriteIndex) noexcept;
+    bool CanSpawnConSprite(std::size_t parentSpriteIndex,
+                           std::int32_t tile) const noexcept;
+    std::int32_t SpawnConSprite(std::size_t parentSpriteIndex,
+                                std::int32_t tile);
+    bool CanShootFromCon(std::size_t spriteIndex,
+                         std::int32_t projectileTile) const noexcept;
+    bool ShootFromCon(std::size_t spriteIndex,
+                      std::int32_t projectileTile);
     bool ApplyEffect(std::size_t spriteIndex, Duke3DActorEffect effect,
                      double durationSeconds) noexcept;
     bool HasLivingActorWithinRadius(const BuildVector3 &position, std::int32_t sector,
@@ -183,6 +191,7 @@ private:
     std::vector<Actor> actors_;
     std::vector<Projectile> projectiles_;
     std::vector<ImpactEffect> impacts_;
+    std::vector<std::int32_t> conSpawnedSprites_;
     std::size_t killCount_ = 0;
     std::uint8_t difficulty_ = 1;
     std::uint8_t spawnSkill_ = 1;

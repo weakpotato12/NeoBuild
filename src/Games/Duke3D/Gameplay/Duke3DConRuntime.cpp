@@ -501,6 +501,21 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     actorSpritePalette != 23)
                     return false;
             }
+            if (instruction.operation == Operation::SpawnConSprite)
+            {
+                if (instruction.value < 0 || instruction.value > INT16_MAX ||
+                    actorScripts_.find(instruction.value) != actorScripts_.end() ||
+                    !actors_ ||
+                    !actors_->CanSpawnConSprite(spriteIndex, instruction.value))
+                    return false;
+            }
+            if (instruction.operation == Operation::ShootConProjectile)
+            {
+                if (instruction.value < 0 || instruction.value > INT16_MAX ||
+                    !actors_ ||
+                    !actors_->CanShootFromCon(spriteIndex, instruction.value))
+                    return false;
+            }
             if (instruction.operation == Operation::SetActorAction &&
                 instruction.name != "0" &&
                 actions_.find(instruction.name) == actions_.end())
@@ -1194,6 +1209,15 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "addweapon" ? Operation::AddPlayerWeapon
                                            : Operation::AddPlayerInventory;
             cursor += 3;
+        } else if ((operation == "spawn" || operation == "shoot") &&
+                   cursor + 1 < tokens.size())
+        {
+            if (!parseValue(tokens[cursor + 1], instruction.value) ||
+                instruction.value < 0 || instruction.value > INT16_MAX)
+                return fail(commandToken, "invalid " + operation + " tile");
+            instruction.operation = operation == "spawn"
+                ? Operation::SpawnConSprite : Operation::ShootConProjectile;
+            cursor += 2;
         } else if ((operation == "count" || operation == "strength" ||
                     operation == "addstrength") && cursor + 1 < tokens.size())
         {
@@ -1918,6 +1942,16 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 default: break;
                 }
             }
+            break;
+        case Operation::SpawnConSprite:
+            if (actors_ && actorContext)
+                (void)actors_->SpawnConSprite(actorContext->spriteIndex,
+                                               instruction.value);
+            break;
+        case Operation::ShootConProjectile:
+            if (actors_ && actorContext)
+                (void)actors_->ShootFromCon(actorContext->spriteIndex,
+                                            instruction.value);
             break;
         case Operation::SetActorCount:
             if (actorContext && actorContext->state)

@@ -27,6 +27,8 @@ constexpr double ShrunkMoveScale = 0.5;
 constexpr double ExpandedDamageScale = 1.5;
 constexpr std::int16_t ProjectileSpriteStatus = 98;
 constexpr std::int16_t ImpactSpriteStatus = 99;
+constexpr std::int16_t ConSpawnSpriteStatus = 100;
+constexpr std::size_t MaximumConSpawnSprites = 128;
 constexpr double PlayerProjectileRadius = 160.0;
 
 bool ParseAttackType(const std::string &name, Duke3DActorAttackType &type)
@@ -205,6 +207,7 @@ void Duke3DActorSystem::Shutdown() noexcept
     actors_.clear();
     projectiles_.clear();
     impacts_.clear();
+    conSpawnedSprites_.clear();
     killCount_ = 0;
     mapActorsBuilt_ = false;
 }
@@ -420,6 +423,110 @@ bool Duke3DActorSystem::ConsumeWasHitByWeapon(std::size_t spriteIndex) noexcept
     return wasHit;
 }
 
+bool Duke3DActorSystem::CanSpawnConSprite(std::size_t parentSpriteIndex,
+                                          std::int32_t tile) const noexcept
+{
+    if (!imports_ || !imports_->world || !imports_->sprites ||
+        tile < 0 || tile > INT16_MAX ||
+        parentSpriteIndex > static_cast<std::size_t>(INT16_MAX) ||
+        !FindActor(parentSpriteIndex))
+        return false;
+
+    const BuildSprite *parent = imports_->sprites->Get(parentSpriteIndex);
+    if (!parent || parent->sector < 0 ||
+        static_cast<std::size_t>(parent->sector) >= imports_->world->sectors.size() ||
+        FindDefinition(tile) != nullptr)
+        return false;
+
+    for (const std::int32_t index : conSpawnedSprites_)
+    {
+        const BuildSprite *sprite = index >= 0
+            ? imports_->sprites->Get(static_cast<std::size_t>(index)) : nullptr;
+        if (sprite && sprite->texture < 0 &&
+            sprite->status == ConSpawnSpriteStatus)
+            return true;
+    }
+
+    return conSpawnedSprites_.size() < MaximumConSpawnSprites &&
+        imports_->world->sprites.size() < BuildMaxSprites;
+}
+
+std::int32_t Duke3DActorSystem::SpawnConSprite(std::size_t parentSpriteIndex,
+                                               std::int32_t tile)
+{
+    if (!CanSpawnConSprite(parentSpriteIndex, tile))
+        return -1;
+
+    BuildSprite *parent = imports_->sprites->Get(parentSpriteIndex);
+    if (!parent) return -1;
+
+    BuildSprite spawned = *parent;
+    spawned.texture = static_cast<std::int16_t>(tile);
+    spawned.status = ConSpawnSpriteStatus;
+    spawned.flags = 0;
+    spawned.owner = static_cast<std::int16_t>(parentSpriteIndex);
+    spawned.extra = TransientSpriteExtra;
+    spawned.xVelocity = 0;
+    spawned.yVelocity = 0;
+    spawned.zVelocity = 0;
+    spawned.voxelAsset = -1;
+    spawned.voxelScale = 32.0;
+    if (spawned.xRepeat == 0) spawned.xRepeat = 8;
+    if (spawned.yRepeat == 0) spawned.yRepeat = 8;
+
+    for (const std::int32_t index : conSpawnedSprites_)
+    {
+        BuildSprite *reusable = index >= 0
+            ? imports_->sprites->Get(static_cast<std::size_t>(index)) : nullptr;
+        if (!reusable || reusable->texture >= 0 ||
+            reusable->status != ConSpawnSpriteStatus)
+            continue;
+        *reusable = spawned;
+        return index;
+    }
+
+    const std::int32_t created = imports_->sprites->Create(spawned);
+    if (created >= 0)
+        conSpawnedSprites_.push_back(created);
+    return created;
+}
+
+bool Duke3DActorSystem::CanShootFromCon(std::size_t spriteIndex,
+                                        std::int32_t projectileTile) const noexcept
+{
+    if (projectileTile < 0 || projectileTile > INT16_MAX)
+        return false;
+
+    const Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive || !imports_ || !imports_->sprites)
+        return false;
+
+    const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    const Duke3DActorDefinition *definition = FindDefinition(actor->baseTile);
+    return sprite && sprite->sector >= 0 && definition &&
+        definition->attackType == Duke3DActorAttackType::Ranged &&
+        definition->projectileSpeed > 0.0 &&
+        definition->projectileDamage > 0;
+}
+
+bool Duke3DActorSystem::ShootFromCon(std::size_t spriteIndex,
+                                     std::int32_t projectileTile)
+{
+    if (!CanShootFromCon(spriteIndex, projectileTile))
+        return false;
+
+    const Actor *actor = FindActor(spriteIndex);
+    const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    const Duke3DActorDefinition *registered = FindDefinition(actor->baseTile);
+    if (!actor || !sprite || !registered)
+        return false;
+
+    Duke3DActorDefinition shotDefinition = *registered;
+    shotDefinition.projectileTile = projectileTile;
+    LaunchProjectile(*actor, *sprite, shotDefinition, imports_->world->camera);
+    return true;
+}
+
 bool Duke3DActorSystem::ApplyEffect(std::size_t spriteIndex,
                                     Duke3DActorEffect effect,
                                     double durationSeconds) noexcept
@@ -567,8 +674,11 @@ void Duke3DActorSystem::ResetTransientState() noexcept
         HideProjectileSprite(projectile.spriteIndex);
     for (const ImpactEffect &impact : impacts_)
         HideProjectileSprite(impact.spriteIndex);
+    for (const std::int32_t spriteIndex : conSpawnedSprites_)
+        HideProjectileSprite(spriteIndex);
     projectiles_.clear();
     impacts_.clear();
+    conSpawnedSprites_.clear();
 }
 
 std::vector<Duke3DActorSaveState> Duke3DActorSystem::CaptureSaveState() const
