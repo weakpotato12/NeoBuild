@@ -34,7 +34,8 @@ public:
     // gameplay context. Returns false when the tile has no actor script.
     bool RunActor(std::size_t spriteIndex, std::int32_t tile,
                   double playerDistance, bool canSeePlayer = false,
-                  bool hitByWeapon = false, std::int32_t actorHealth = 0);
+                  bool hitByWeapon = false, std::int32_t actorHealth = 0,
+                  bool *ownsActorUpdate = nullptr);
     std::int32_t GetActorVariable(std::size_t spriteIndex,
                                   const std::string &name) const noexcept;
     void TriggerActorKilled();
