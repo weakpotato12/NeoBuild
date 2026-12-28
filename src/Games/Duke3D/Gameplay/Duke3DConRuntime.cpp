@@ -99,8 +99,18 @@ bool ParseInteger(const std::string &text, std::int32_t &value)
     return Duke3DParseInteger(text, value);
 }
 
+bool IsActorMoveFlagName(const std::string &name)
+{
+    return name == "geth" || name == "getv" || name == "faceplayer" ||
+        name == "faceplayerslow" || name == "faceplayersmart" ||
+        name == "jumptoplayer" || name == "spin" || name == "randomangle" ||
+        name == "seekplayer" || name == "fleeenemy" ||
+        name == "dodgebullet" || name == "furthestdir";
+}
+
 bool AddActorMoveFlag(const std::string &name, Duke3DActorMotion &motion)
 {
+    if (!IsActorMoveFlagName(name)) return false;
     if (name == "geth") motion.accelerateHorizontal = true;
     else if (name == "getv") motion.accelerateVertical = true;
     else if (name == "faceplayer") motion.facePlayer = true;
@@ -113,8 +123,6 @@ bool AddActorMoveFlag(const std::string &name, Duke3DActorMotion &motion)
     else if (name == "fleeenemy") motion.fleeEnemy = true;
     else if (name == "dodgebullet" || name == "furthestdir")
         motion.supported = false;
-    else
-        return false;
     return true;
 }
 
@@ -1220,12 +1228,11 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             instruction.operation = Operation::SetActorMove;
             const std::size_t line = commandToken.line;
             cursor += 2;
-            while (cursor < tokens.size() && tokens[cursor].line == line)
+            while (cursor < tokens.size() && tokens[cursor].line == line &&
+                   IsActorMoveFlagName(Lowercase(tokens[cursor].value)))
             {
-                if (!AddActorMoveFlag(Lowercase(tokens[cursor].value),
-                                      instruction.motion))
-                    return fail(commandToken, "unsupported move flag " +
-                        tokens[cursor].value);
+                AddActorMoveFlag(Lowercase(tokens[cursor].value),
+                                 instruction.motion);
                 ++cursor;
             }
         } else if (operation == "state" && cursor + 1 < tokens.size())
