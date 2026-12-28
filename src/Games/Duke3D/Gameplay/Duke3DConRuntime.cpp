@@ -1070,12 +1070,13 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                            std::size_t depth)
 {
     std::size_t executionSteps = 0;
-    return Run(instructions, depth, executionSteps);
+    return Run(instructions, depth, executionSteps, nullptr);
 }
 
 bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                            std::size_t depth,
-                           std::size_t &executionSteps)
+                           std::size_t &executionSteps,
+                           const ActorContext *actorContext)
 {
     if (depth >= MaximumNesting) return false;
     for (const Instruction &instruction : instructions)
@@ -1088,6 +1089,21 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 continue;
 
             bool condition = false;
+            if (instruction.nativeCondition != NativeCondition::None)
+            {
+                if (!actorContext) continue;
+                switch (instruction.nativeCondition)
+                {
+                case NativeCondition::PlayerDistanceLess:
+                    condition = actorContext->playerDistance < instruction.compareValue;
+                    break;
+                case NativeCondition::PlayerDistanceGreater:
+                    condition = actorContext->playerDistance > instruction.compareValue;
+                    break;
+                case NativeCondition::None:
+                    break;
+                }
+            } else
             {
                 const auto variable = variables_.find(instruction.conditionName);
                 const std::int32_t value =
@@ -1113,7 +1129,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
 
             const std::vector<Instruction> &branch =
                 condition ? instruction.body : instruction.alternative;
-            if (!Run(branch, depth + 1, executionSteps)) return false;
+            if (!Run(branch, depth + 1, executionSteps, actorContext)) return false;
             continue;
         }
 
@@ -1169,6 +1185,20 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::AddHealth:
             if (player_) player_->Heal(std::max(0, instruction.value));
             break;
+        case Operation::AddPlayerHealth:
+            if (player_)
+            {
+                if (instruction.value < 0)
+                {
+                    const std::int64_t damage = -static_cast<std::int64_t>(instruction.value);
+                    player_->Damage(static_cast<std::int32_t>(std::min<std::int64_t>(
+                        damage, INT32_MAX)));
+                } else if (instruction.value > 0)
+                {
+                    player_->Heal(instruction.value);
+                }
+            }
+            break;
         case Operation::Message:
             SetMessage(instruction.text);
             break;
@@ -1176,7 +1206,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         {
             const auto state = states_.find(instruction.name);
             if (state != states_.end() &&
-                !Run(state->second, depth + 1, executionSteps))
+                !Run(state->second, depth + 1, executionSteps, actorContext))
                 return false;
             break;
         }
