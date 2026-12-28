@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -32,7 +33,10 @@ public:
     // Execute the script declared for an actor tile in that sprite's current
     // gameplay context. Returns false when the tile has no actor script.
     bool RunActor(std::size_t spriteIndex, std::int32_t tile,
-                  double playerDistance);
+                  double playerDistance, bool canSeePlayer = false,
+                  bool hitByWeapon = false, std::int32_t actorHealth = 0);
+    std::int32_t GetActorVariable(std::size_t spriteIndex,
+                                  const std::string &name) const noexcept;
     void TriggerActorKilled();
     void TriggerPickupCollected();
     void FixedUpdate();
@@ -62,6 +66,15 @@ private:
         AddVariableFromVariable,
         AddHealth,
         AddPlayerHealth,
+        SetActorCount,
+        ResetActorCount,
+        ResetActorActionCount,
+        SetActorAction,
+        SetActorAI,
+        SetActorMove,
+        SetActorStrength,
+        AddActorStrength,
+        KillActor,
         Message,
         CallState
     };
@@ -79,7 +92,29 @@ private:
     {
         None,
         PlayerDistanceLess,
-        PlayerDistanceGreater
+        PlayerDistanceGreater,
+        CanSeePlayer,
+        HitByWeapon,
+        AIEquals,
+        ActionEquals,
+        MoveEquals,
+        ActionCountGreater,
+        CountGreater,
+        StrengthGreater,
+        PlayerHealthLess,
+        RandomThreshold,
+        IsDead
+    };
+
+    struct ActorLocalState
+    {
+        std::map<std::string, std::int32_t> variables;
+        std::string action;
+        std::string ai;
+        std::string move;
+        std::int32_t count = 0;
+        std::int32_t actionCount = 0;
+        std::uint32_t randomSeed = 1;
     };
 
     struct ActorContext
@@ -87,6 +122,10 @@ private:
         std::size_t spriteIndex = 0;
         std::int32_t tile = -1;
         double playerDistance = 0.0;
+        bool canSeePlayer = false;
+        bool hitByWeapon = false;
+        std::int32_t actorHealth = 0;
+        ActorLocalState *state = nullptr;
     };
 
     struct Instruction
@@ -129,6 +168,9 @@ private:
     std::map<std::string, std::int32_t> constants_;
     std::map<std::string, std::vector<Instruction>> states_;
     std::map<std::int32_t, std::vector<Instruction>> actorScripts_;
+    std::map<std::size_t, ActorLocalState> actorStates_;
+    std::map<std::string, std::int32_t> actorVariableDefaults_;
+    std::set<std::string> actorScopedVariables_;
     std::vector<Handler> handlers_;
     std::vector<Instruction> startup_;
     std::map<std::int32_t, std::int32_t> actorStrengths_;
