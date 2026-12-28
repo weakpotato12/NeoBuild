@@ -671,9 +671,11 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     // wholly non-executable and fall back to the independent AI.
     const bool hitByWeapon = actor.wasHitByWeapon;
     actor.wasHitByWeapon = false;
+    bool conOwnsActorUpdate = false;
     if (conRuntime_ && conRuntime_->RunActor(
         actor.spriteIndex, sprite->texture, distance, canSeePlayer,
-        hitByWeapon, actor.health))
+        hitByWeapon, actor.health, &conOwnsActorUpdate) &&
+        conOwnsActorUpdate)
         return;
 
     if (actor.effect == Duke3DActorEffect::Frozen)
