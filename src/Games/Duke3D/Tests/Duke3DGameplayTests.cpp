@@ -2083,9 +2083,14 @@ static void TestScriptRuntime()
             "false visibility and hit predicates skip only their own branches");
 
     const std::string actorActionSource =
+        "gamevar action_started 0 2\n"
         "action test_walk 0 3 1 1 0\n"
         "actor 1680 42\n"
-        "    action test_walk\n"
+        "    ifvare action_started 0\n"
+        "    {\n"
+        "        action test_walk\n"
+        "        setvar action_started 1\n"
+        "    }\n"
         "enda\n";
     Duke3DConRuntime actorActionCon;
     Require(actorActionCon.LoadFromText(imports, player, interactions, actors,

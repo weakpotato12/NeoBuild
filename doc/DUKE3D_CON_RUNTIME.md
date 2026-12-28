@@ -107,7 +107,7 @@ Actor-body native commands currently include:
   this approximation; the original movement/action update order is not
   reproduced.
 - `action NAME` selects a compiled action descriptor and resets the action
-  counter only when the selected action changes. The actor system displays
+  counter each time the command is invoked. The actor system displays
   the resulting relative tile frame while keeping the source tile stable for
   script dispatch, health definitions and save/restore. This is sequential,
   single-view playback only; directional view selection, interpolation and

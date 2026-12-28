@@ -1742,8 +1742,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 actorContext->state->actionCount = 0;
             break;
         case Operation::SetActorAction:
-            if (actorContext && actorContext->state &&
-                actorContext->state->action != instruction.name)
+            if (actorContext && actorContext->state)
             {
                 actorContext->state->action = instruction.name;
                 actorContext->state->actionCount = 0;
