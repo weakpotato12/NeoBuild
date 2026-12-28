@@ -28,8 +28,11 @@ claim.
 - `action`, `ai` and `move` declaration lines are recognized and ignored.
 
 Executable instructions in startup, event and state bodies are `setvar`,
-`addvar`, the one-instruction conditions `ifvare`, `ifvarn`, `ifvarl` and
-`ifvarg`, `state`, `addhealth`, and `quote`. A quote operand can be a numeric
+`addvar`, `setvarvar`, `addvarvar`, the one-instruction conditions `ifvare`,
+`ifvarn`, `ifvarl`, `ifvarg`, `ifvarvare`, `ifvarvarn`, `ifvarvarl` and
+`ifvarvarg`, `state`, `addhealth`, and `quote`. Variable-to-variable
+operations and comparisons read missing variables as zero, matching the runtime's
+zero-initialized gamevar table. A quote operand can be a numeric
 `definequote` ID or literal token. Missing state calls and undefined quote IDs
 are harmless no-ops/messages using the supplied token.
 
@@ -73,8 +76,9 @@ behavior.
 
 `Duke3DGameplayTests.cpp` exercises numeric declarations, actor strength
 overrides, `gamestartup`, an `EVENT_INIT` condition and state call, player
-health/message effects, kill/pickup/game events, an unclosed actor block, and
-an unfinished quoted string. These are generated fixtures, not copied retail
+health/message effects, variable-to-variable assignment/addition and all four
+variable-to-variable comparisons, kill/pickup/game events, an unclosed actor
+block, and an unfinished quoted string. These are generated fixtures, not copied retail
 CON data and not original-executable comparisons.
 
 The supplied shareware Duke3D GRP also passed real-module startup in

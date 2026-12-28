@@ -563,22 +563,44 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 }
 
                 const std::string op = Lowercase(bodyLine.front().value);
-                if (IsRecognizedConControl(op)) continue;
+                if (IsRecognizedConControl(op) && op != "setvarvar" &&
+                    op != "addvarvar") continue;
                 Instruction instruction;
-                if ((op == "setvar" || op == "addvar") && bodyLine.size() == 3 &&
-                    IsName(bodyLine[1].value) && parseValue(bodyLine[2], instruction.value))
+                if ((op == "setvarvar" || op == "addvarvar") && bodyLine.size() == 3 &&
+                    IsName(bodyLine[1].value) && IsName(bodyLine[2].value))
+                {
+                    instruction.operation = op == "setvarvar"
+                        ? Operation::SetVariableFromVariable
+                        : Operation::AddVariableFromVariable;
+                    instruction.name = Lowercase(bodyLine[1].value);
+                    instruction.sourceVariable = Lowercase(bodyLine[2].value);
+                } else if ((op == "setvar" || op == "addvar") && bodyLine.size() == 3 &&
+                           IsName(bodyLine[1].value) && parseValue(bodyLine[2], instruction.value))
                 {
                     instruction.operation = op == "setvar" ? Operation::SetVariable : Operation::AddVariable;
                     instruction.name = Lowercase(bodyLine[1].value);
                 } else if ((op == "ifvare" || op == "ifvarn" || op == "ifvarl" ||
-                            op == "ifvarg") && bodyLine.size() == 3 &&
-                           IsName(bodyLine[1].value) && parseValue(bodyLine[2], instruction.compareValue))
+                            op == "ifvarg" || op == "ifvarvare" || op == "ifvarvarn" ||
+                            op == "ifvarvarl" || op == "ifvarvarg") &&
+                           bodyLine.size() == 3 && IsName(bodyLine[1].value) &&
+                           ((op == "ifvarvare" || op == "ifvarvarn" ||
+                             op == "ifvarvarl" || op == "ifvarvarg")
+                                ? IsName(bodyLine[2].value)
+                                : parseValue(bodyLine[2], instruction.compareValue)))
                 {
+                    const bool compareVariables = op == "ifvarvare" || op == "ifvarvarn" ||
+                                                  op == "ifvarvarl" || op == "ifvarvarg";
                     instruction.operation = Operation::NoOp;
                     instruction.name = Lowercase(bodyLine[1].value);
-                    instruction.comparison = op == "ifvare" ? Comparison::Equal :
-                        op == "ifvarn" ? Comparison::NotEqual :
-                        op == "ifvarl" ? Comparison::Less : Comparison::Greater;
+                    instruction.comparison = op == "ifvare" || op == "ifvarvare"
+                        ? Comparison::Equal
+                        : op == "ifvarn" || op == "ifvarvarn"
+                            ? Comparison::NotEqual
+                            : op == "ifvarl" || op == "ifvarvarl"
+                                ? Comparison::Less : Comparison::Greater;
+                    instruction.compareVariable = compareVariables;
+                    if (compareVariables)
+                        instruction.compareVariableName = Lowercase(bodyLine[2].value);
                     pendingCondition = instruction;
                     continue;
                 } else if (op == "quote" && bodyLine.size() == 2)
@@ -606,6 +628,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                     instruction.comparison = pendingCondition->comparison;
                     instruction.conditionName = pendingCondition->name;
                     instruction.compareValue = pendingCondition->compareValue;
+                    instruction.compareVariable = pendingCondition->compareVariable;
+                    instruction.compareVariableName = pendingCondition->compareVariableName;
                     pendingCondition.reset();
                 }
                 if (++instructionCount > MaximumInstructions)
@@ -654,22 +678,44 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 }
 
                 const std::string op = Lowercase(bodyLine.front().value);
-                if (IsRecognizedConControl(op)) continue;
+                if (IsRecognizedConControl(op) && op != "setvarvar" &&
+                    op != "addvarvar") continue;
                 Instruction instruction;
-                if ((op == "setvar" || op == "addvar") && bodyLine.size() == 3 &&
-                    IsName(bodyLine[1].value) && parseValue(bodyLine[2], instruction.value))
+                if ((op == "setvarvar" || op == "addvarvar") && bodyLine.size() == 3 &&
+                    IsName(bodyLine[1].value) && IsName(bodyLine[2].value))
+                {
+                    instruction.operation = op == "setvarvar"
+                        ? Operation::SetVariableFromVariable
+                        : Operation::AddVariableFromVariable;
+                    instruction.name = Lowercase(bodyLine[1].value);
+                    instruction.sourceVariable = Lowercase(bodyLine[2].value);
+                } else if ((op == "setvar" || op == "addvar") && bodyLine.size() == 3 &&
+                           IsName(bodyLine[1].value) && parseValue(bodyLine[2], instruction.value))
                 {
                     instruction.operation = op == "setvar" ? Operation::SetVariable : Operation::AddVariable;
                     instruction.name = Lowercase(bodyLine[1].value);
                 } else if ((op == "ifvare" || op == "ifvarn" || op == "ifvarl" ||
-                            op == "ifvarg") && bodyLine.size() == 3 &&
-                           IsName(bodyLine[1].value) && parseValue(bodyLine[2], instruction.compareValue))
+                            op == "ifvarg" || op == "ifvarvare" || op == "ifvarvarn" ||
+                            op == "ifvarvarl" || op == "ifvarvarg") &&
+                           bodyLine.size() == 3 && IsName(bodyLine[1].value) &&
+                           ((op == "ifvarvare" || op == "ifvarvarn" ||
+                             op == "ifvarvarl" || op == "ifvarvarg")
+                                ? IsName(bodyLine[2].value)
+                                : parseValue(bodyLine[2], instruction.compareValue)))
                 {
+                    const bool compareVariables = op == "ifvarvare" || op == "ifvarvarn" ||
+                                                  op == "ifvarvarl" || op == "ifvarvarg";
                     instruction.operation = Operation::NoOp;
                     instruction.name = Lowercase(bodyLine[1].value);
-                    instruction.comparison = op == "ifvare" ? Comparison::Equal :
-                        op == "ifvarn" ? Comparison::NotEqual :
-                        op == "ifvarl" ? Comparison::Less : Comparison::Greater;
+                    instruction.comparison = op == "ifvare" || op == "ifvarvare"
+                        ? Comparison::Equal
+                        : op == "ifvarn" || op == "ifvarvarn"
+                            ? Comparison::NotEqual
+                            : op == "ifvarl" || op == "ifvarvarl"
+                                ? Comparison::Less : Comparison::Greater;
+                    instruction.compareVariable = compareVariables;
+                    if (compareVariables)
+                        instruction.compareVariableName = Lowercase(bodyLine[2].value);
                     pendingCondition = instruction;
                     continue;
                 } else if (op == "quote" && bodyLine.size() == 2)
@@ -697,6 +743,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                     instruction.comparison = pendingCondition->comparison;
                     instruction.conditionName = pendingCondition->name;
                     instruction.compareValue = pendingCondition->compareValue;
+                    instruction.compareVariable = pendingCondition->compareVariable;
+                    instruction.compareVariableName = pendingCondition->compareVariableName;
                     pendingCondition.reset();
                 }
                 if (++instructionCount > MaximumInstructions)
@@ -763,12 +811,18 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions, std::si
         {
             const auto variable = variables_.find(instruction.conditionName);
             const std::int32_t value = variable == variables_.end() ? 0 : variable->second;
+            std::int32_t compareValue = instruction.compareValue;
+            if (instruction.compareVariable)
+            {
+                const auto compareVariable = variables_.find(instruction.compareVariableName);
+                compareValue = compareVariable == variables_.end() ? 0 : compareVariable->second;
+            }
             switch (instruction.comparison)
             {
-            case Comparison::Equal: condition = value == instruction.compareValue; break;
-            case Comparison::NotEqual: condition = value != instruction.compareValue; break;
-            case Comparison::Less: condition = value < instruction.compareValue; break;
-            case Comparison::Greater: condition = value > instruction.compareValue; break;
+            case Comparison::Equal: condition = value == compareValue; break;
+            case Comparison::NotEqual: condition = value != compareValue; break;
+            case Comparison::Less: condition = value < compareValue; break;
+            case Comparison::Greater: condition = value > compareValue; break;
             case Comparison::Always: break;
             }
         }
@@ -791,6 +845,29 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions, std::si
                 return false;
             std::int32_t &value = variables_[instruction.name];
             const std::int64_t sum = static_cast<std::int64_t>(value) + instruction.value;
+            value = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                sum, INT32_MIN, INT32_MAX));
+            break;
+        }
+        case Operation::SetVariableFromVariable:
+        {
+            const auto source = variables_.find(instruction.sourceVariable);
+            const std::int32_t sourceValue = source == variables_.end() ? 0 : source->second;
+            if (variables_.find(instruction.name) == variables_.end() &&
+                variables_.size() >= MaximumVariables)
+                return false;
+            variables_[instruction.name] = sourceValue;
+            break;
+        }
+        case Operation::AddVariableFromVariable:
+        {
+            const auto source = variables_.find(instruction.sourceVariable);
+            const std::int32_t sourceValue = source == variables_.end() ? 0 : source->second;
+            if (variables_.find(instruction.name) == variables_.end() &&
+                variables_.size() >= MaximumVariables)
+                return false;
+            std::int32_t &value = variables_[instruction.name];
+            const std::int64_t sum = static_cast<std::int64_t>(value) + sourceValue;
             value = static_cast<std::int32_t>(std::clamp<std::int64_t>(
                 sum, INT32_MIN, INT32_MAX));
             break;

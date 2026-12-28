@@ -1782,6 +1782,11 @@ static void TestScriptRuntime()
         "gamevar camera_yes YES 0\n"
         "gamevar ready 0 0\n"
         "gamevar state_count 0 0\n"
+        "gamevar operand_a 7 0\n"
+        "gamevar operand_b 3 0\n"
+        "gamevar copied_value 0 0\n"
+        "gamevar expected_value 10 0\n"
+        "gamevar variable_result 0 0\n"
         "gamevar kills 0 0\n"
         "gamevar pickups 0 0\n"
         "gamevar frames 0 0\n"
@@ -1800,6 +1805,18 @@ static void TestScriptRuntime()
         "ends\n"
         "gamestartup\n"
         "    setvar ready 1\n"
+        "    setvarvar copied_value operand_a\n"
+        "    addvarvar copied_value operand_b\n"
+        "    ifvarvare copied_value expected_value\n"
+        "        addvar variable_result 1\n"
+        "    ifvarvarl operand_b operand_a\n"
+        "        addvar variable_result 2\n"
+        "    ifvarvarg operand_a operand_b\n"
+        "        addvar variable_result 4\n"
+        "    ifvarvarn operand_a operand_b\n"
+        "        addvar variable_result 8\n"
+        "    ifvarvare copied_value operand_a\n"
+        "        addvar variable_result 16\n"
         "enda\n"
         "onevent EVENT_INIT\n"
         "    ifvare ready 1\n"
@@ -1824,6 +1841,10 @@ static void TestScriptRuntime()
     con.TriggerMapStart();
     Require(con.GetVariables().at("ready") == 1,
             "gamestartup initializes a CON gamevar");
+    Require(con.GetVariables().at("copied_value") == 10,
+            "setvarvar copies a gamevar and addvarvar adds another gamevar");
+    Require(con.GetVariables().at("variable_result") == 15,
+            "variable-to-variable comparisons use both gamevar operands");
     Require(con.GetVariables().at("camera_no") == 0 &&
             con.GetVariables().at("camera_yes") == 1,
             "CON runtime provides NO and YES boolean constants");
