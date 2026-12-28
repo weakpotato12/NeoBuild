@@ -857,7 +857,7 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
 void Duke3DWeaponSystem::Explode(const Projectile &projectile)
 {
     actors_->ApplyRadiusDamage(projectile.position, projectile.sector,
-        projectile.explosionRadius, projectile.damage);
+        projectile.explosionRadius, projectile.damage, true);
     PlaySound("explosion", &projectile.position, projectile.sector);
 }
 
