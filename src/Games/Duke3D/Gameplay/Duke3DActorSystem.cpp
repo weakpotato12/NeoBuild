@@ -869,6 +869,14 @@ bool Duke3DActorSystem::IsActor(std::size_t spriteIndex) const noexcept
     return actor && actor->alive;
 }
 
+bool Duke3DActorSystem::IsBadGuy(std::size_t spriteIndex) const noexcept
+{
+    const Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive) return false;
+    const Duke3DActorDefinition *definition = FindDefinition(actor->baseTile);
+    return definition && definition->attackType != Duke3DActorAttackType::Passive;
+}
+
 std::int32_t Duke3DActorSystem::GetHealth(std::size_t spriteIndex) const noexcept
 {
     const Actor *actor = FindActor(spriteIndex);

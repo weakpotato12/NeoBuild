@@ -136,6 +136,7 @@ public:
     void SetConRuntime(Duke3DConRuntime *runtime) noexcept { conRuntime_ = runtime; }
 
     bool IsActor(std::size_t spriteIndex) const noexcept;
+    bool IsBadGuy(std::size_t spriteIndex) const noexcept;
     std::int32_t GetHealth(std::size_t spriteIndex) const noexcept;
     Duke3DActorState GetState(std::size_t spriteIndex) const noexcept;
     Duke3DActorEffect GetEffect(std::size_t spriteIndex) const noexcept;

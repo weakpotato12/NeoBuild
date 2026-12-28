@@ -337,6 +337,73 @@ bool ExpandIncludes(const BuildGameImports &imports,
     active.erase(key);
     return true;
 }
+
+bool CanActorShootTarget(const BuildGameImports &imports,
+                         const Duke3DActorSystem *actors,
+                         std::size_t spriteIndex,
+                         double playerDistance)
+{
+    // The original predicate short-circuits at this distance, even when
+    // the actor's facing direction is obstructed.
+    if (playerDistance <= 1024.0) return true;
+    if (!imports.world || !imports.geometry ||
+        spriteIndex >= imports.world->sprites.size())
+        return false;
+
+    const BuildWorld &world = *imports.world;
+    const BuildSprite &sprite = world.sprites[spriteIndex];
+    if (sprite.sector < 0) return false;
+
+    const bool badGuy = actors && actors->IsBadGuy(spriteIndex);
+    const bool largeBadGuy = badGuy && sprite.xRepeat > 56;
+    const double threshold = largeBadGuy ? 3084.0 : 768.0;
+    const double maximumDistance = threshold + 1.0;
+    const std::int32_t angleOffset = largeBadGuy ? 48 : 16;
+    BuildVector3 origin = sprite.position;
+    if (badGuy) origin.z -= 42.0 * 256.0;
+
+    const auto trace = [&](std::int32_t offset)
+    {
+        const std::size_t angle = static_cast<std::size_t>(
+            (static_cast<std::int32_t>(sprite.angle) + offset + 2048) & 2047);
+        const BuildVector3 direction{
+            static_cast<double>(world.sineTable[(angle + 512u) & 2047u]),
+            static_cast<double>(world.sineTable[angle]),
+            0.0
+        };
+        return imports.geometry->HitScan(origin, sprite.sector, direction,
+            maximumDistance, true, 0x00010001u,
+            static_cast<std::int32_t>(spriteIndex));
+    };
+    const auto distance = [maximumDistance](const BuildRayHit &hit)
+    {
+        // No collision inside the query range is beyond the tested threshold.
+        return hit.hit ? hit.distance : maximumDistance;
+    };
+    const auto hitsSameTile = [&world, &sprite](const BuildRayHit &hit)
+    {
+        return hit.hit && hit.type == BuildRayHit::Type::Sprite &&
+            hit.sprite >= 0 &&
+            static_cast<std::size_t>(hit.sprite) < world.sprites.size() &&
+            world.sprites[static_cast<std::size_t>(hit.sprite)].texture == sprite.texture;
+    };
+
+    const BuildRayHit forward = trace(0);
+    if (badGuy && forward.hit && forward.type == BuildRayHit::Type::Wall &&
+        forward.wall >= 0 && static_cast<std::size_t>(forward.wall) < world.walls.size() &&
+        (world.walls[static_cast<std::size_t>(forward.wall)].flags & 16u) != 0)
+        return true;
+
+    if (distance(forward) <= threshold || hitsSameTile(forward))
+        return false;
+
+    const BuildRayHit positive = trace(angleOffset);
+    if (distance(positive) <= threshold || hitsSameTile(positive))
+        return false;
+
+    const BuildRayHit negative = trace(-angleOffset);
+    return distance(negative) > 768.0 && !hitsSameTile(negative);
+}
 }
 
 bool Duke3DConRuntime::Initialize(const BuildGameImports &imports,
@@ -711,12 +778,15 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             }
         }
     }
+    const bool canShootTarget = imports_ && actors_ &&
+        CanActorShootTarget(*imports_, actors_, spriteIndex, playerDistance);
     const ActorContext context{
         spriteIndex,
         tile,
         spawnedByTile,
         std::max(0.0, playerDistance),
         canSeePlayer,
+        canShootTarget,
         hitByWeapon,
         actorHealth,
         sectorLotag,
@@ -1140,8 +1210,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             conditional.operation = Operation::Conditional;
             conditional.conditionSupported = isVariableCondition(operation) ||
                 operation == "ifpdistl" || operation == "ifpdistg" ||
-                operation == "ifcansee" || operation == "ifhitweapon" ||
-                operation == "ifdead" || operation == "ifnotmoving" ||
+                operation == "ifcansee" || operation == "ifcanshoottarget" ||
+                operation == "ifhitweapon" || operation == "ifdead" ||
+                operation == "ifnotmoving" ||
                 operation == "ifawayfromwall" || operation == "ifactor" ||
                 operation == "ifspawnedby" || operation == "ifonwater" || operation == "ifinwater" ||
                 operation == "ifoutside" || operation == "ifgapzl" ||
@@ -1211,6 +1282,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 conditional.nativeCondition = NativeCondition::Outside;
             else if (operation == "ifcansee")
                 conditional.nativeCondition = NativeCondition::CanSeePlayer;
+            else if (operation == "ifcanshoottarget")
+                conditional.nativeCondition = NativeCondition::CanShootTarget;
             else if (operation == "ifhitweapon")
                 conditional.nativeCondition = NativeCondition::HitByWeapon;
             else if (operation == "ifdead")
@@ -1910,6 +1983,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     break;
                 case NativeCondition::CanSeePlayer:
                     condition = actorContext->canSeePlayer;
+                    break;
+                case NativeCondition::CanShootTarget:
+                    condition = actorContext->canShootTarget;
                     break;
                 case NativeCondition::HitByWeapon:
                     condition = actorContext->hitByWeapon;

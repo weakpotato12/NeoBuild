@@ -138,6 +138,7 @@ private:
         PlayerDistanceLess,
         PlayerDistanceGreater,
         CanSeePlayer,
+        CanShootTarget,
         HitByWeapon,
         AIEquals,
         ActionEquals,
@@ -182,6 +183,7 @@ private:
         std::int32_t spawnedByTile = -1;
         double playerDistance = 0.0;
         bool canSeePlayer = false;
+        bool canShootTarget = false;
         bool hitByWeapon = false;
         std::int32_t actorHealth = 0;
         std::int16_t sectorLotag = 0;

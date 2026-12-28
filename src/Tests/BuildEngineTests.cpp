@@ -1406,6 +1406,15 @@ static void TestPortalVisibilityAndCollision(BuildEngine &engine)
     assert(spriteHit.sprite == 0);
     assert(std::abs(spriteHit.position.x - 8.0) < 0.01);
 
+    BuildSprite fartherFaceSprite = faceSprite;
+    fartherFaceSprite.position = { 9, 5, 16 };
+    world.sprites = { faceSprite, fartherFaceSprite };
+    spriteHit = geometry->HitScan({ 5, 5, 0 }, 0, { 1, 0, 0 }, 50,
+                                  true, 0xffffffffu, 0);
+    assert(spriteHit.hit && spriteHit.type == BuildRayHit::Type::Sprite);
+    assert(spriteHit.sprite == 1);
+
+    world.sprites = { faceSprite };
     BuildSprite wallSprite = faceSprite;
     wallSprite.position = { 8, 5, 16 };
     wallSprite.flags = 17; // Wall-aligned, with clip bit one.

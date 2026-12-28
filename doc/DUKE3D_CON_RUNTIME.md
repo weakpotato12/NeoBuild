@@ -102,6 +102,19 @@ Actor-body native conditions currently include:
   BUILD `ldist`.
 - `ifcansee`: queries the engine geometry visibility service from the actor
   eye position to the current player camera.
+- `ifcanshoottarget`: preserves the original close-range shortcut (true at
+  1024 units or less), then tests the actor's facing direction and two
+  neighboring horizontal hitscan rays. Normal enemies use 16-angle-unit
+  offsets and a strict 768-unit clearance threshold; large enemies (x-repeat
+  above 56) use 48-angle-unit offsets and a 3084-unit threshold for the first
+  two rays. The final ray retains the original 768-unit threshold. Actor
+  sprites are excluded from their own rays, same-tile sprite hits block the
+  predicate, and a masked-wall hit succeeds for non-passive enemy definitions.
+  Enemy rays start 42 * 256 Build-Z units below the sprite origin. This is a
+  bounded geometry-backed approximation: actor classification comes from the
+  registered non-passive actor definition, the ray query uses NeoBuild's
+  sprite shapes and clip mask, and no hit inside the tested range counts as
+  clear. It does not establish bit-exact Atomic `hitasprite` behavior.
 - `ifhitweapon`: true for a hit caused by the player weapon system,
   including its projectile splash explosions. Hits from actor projectiles and
   generic radius damage do not set this flag. The signal is consumed for the
@@ -239,7 +252,7 @@ construction, advanced audio routing,
 unrestricted debris/guts/glass effects and tile-changing commands such as
 `cactor`, inventory commands, sector/wall mutation, rendering, file or native
 calls, multiplayer synchronization, or complete event sequencing. Holoduke
-inventory and most environment predicates remain non-executable.
+inventory, `ifcanseetarget` and most environment predicates remain non-executable.
 `shoot` and `spawn` execute only within the bounded cases documented above.
 `addammo`, `addweapon` and the documented `addinventory` subset are
 executable. If an unsupported actor command occurs inside an actor body, that
@@ -270,7 +283,8 @@ startup and event handlers, variable operations and comparisons, nested and
 same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
 visibility inputs, weapon-only `ifhitweapon` signaling, floor/ceiling-distance,
-wall-proximity and previous-wall-hit predicates, `fall` gravity settings and
+wall-proximity, previous-wall-hit and three-ray `ifcanshoottarget` predicates,
+including source-sprite exclusion, `fall` gravity settings and
 actor vertical motion, AI/action/move state
 comparisons, action-definition parsing and relative frame playback, bounded
 AI/move definition parsing and collision-clipped actor movement, bounded

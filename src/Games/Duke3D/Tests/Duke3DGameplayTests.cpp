@@ -2300,6 +2300,82 @@ static void TestScriptRuntime()
     Require(actors.RestoreSaveState(predicateWallSaveBefore),
             "wall-predicate setup restores actor state and clears transient collision flags");
 
+    // HitScan needs ART dimensions to test the target sprite's actual bounds.
+    const std::vector<BuildTile> shootingTilesBefore = world.tiles;
+    world.tiles.resize(1681);
+    world.tiles[1680].width = 64;
+    world.tiles[1680].height = 128;
+
+    const BuildSprite shootingActorBefore = world.sprites[conActorIndex];
+    const BuildSprite shootingTargetBefore = world.sprites[secondConActorIndex];
+    const BuildWall shootingWallBefore = world.walls[1];
+    const BuildWall shootingWallNextBefore = world.walls[2];
+    const std::string canShootTargetSource =
+        "gamevar target_shootable 0 2\\n"
+        "actor 1680 42\\n"
+        "    ifcanshoottarget setvar target_shootable 1\\n"
+        "enda\\n";
+    const auto canShootAt = [&](double playerDistance)
+    {
+        Duke3DConRuntime runtime;
+        Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                     canShootTargetSource, &error),
+                "ifcanshoottarget compiles as a zero-operand native condition");
+        Require(runtime.GetUnsupportedCommandCount() == 0,
+                "ifcanshoottarget is counted as an executable predicate");
+        Require(runtime.RunActor(conActorIndex, 1680, playerDistance),
+                "ifcanshoottarget executes in the current actor context");
+        return runtime.GetActorVariable(conActorIndex, "target_shootable") == 1;
+    };
+
+    world.sprites[conActorIndex].position = { 512.0, 512.0, 8192.0 };
+    world.sprites[conActorIndex].angle = 0;
+    world.sprites[secondConActorIndex].flags = static_cast<std::uint16_t>(
+        world.sprites[secondConActorIndex].flags | 0x8000u);
+    Require(canShootAt(1024.0),
+            "ifcanshoottarget is true at the original 1024-unit close-range boundary");
+    Require(canShootAt(1025.0),
+            "ifcanshoottarget is true when all three firing rays are unobstructed");
+
+    world.sprites[conActorIndex].position.x = 3500.0;
+    world.walls[1].flags = 0;
+    Require(!canShootAt(1025.0),
+            "ifcanshoottarget is false when a normal wall blocks the firing ray inside 768 units");
+    world.walls[1].flags = 16;
+    Require(canShootAt(1025.0),
+            "ifcanshoottarget preserves the bad-guy masked-wall special case");
+
+    world.walls[1] = shootingWallBefore;
+    world.sprites[conActorIndex].position = { 512.0, 512.0, 8192.0 };
+    world.sprites[secondConActorIndex].position = { 1600.0, 512.0, 8192.0 };
+    world.sprites[secondConActorIndex].flags = 1;
+    world.sprites[secondConActorIndex].texture = 1680;
+    world.sprites[secondConActorIndex].xRepeat = 16;
+    world.sprites[secondConActorIndex].yRepeat = 32;
+    Require(!canShootAt(1025.0),
+            "ifcanshoottarget rejects a blocking sprite with the same tile as the shooter");
+    world.sprites[secondConActorIndex].texture = 1;
+    Require(canShootAt(1025.0),
+            "ifcanshoottarget accepts a clear ray after a different-tile sprite hit");
+
+    world.sprites[secondConActorIndex].flags = static_cast<std::uint16_t>(
+        world.sprites[secondConActorIndex].flags | 0x8000u);
+    world.walls[1].x = 2000;
+    world.walls[2].x = 2000;
+    world.sprites[conActorIndex].position.x = 512.0;
+    world.sprites[conActorIndex].xRepeat = 16;
+    Require(canShootAt(1025.0),
+            "ordinary enemies use the 768-unit shooting clearance threshold");
+    world.sprites[conActorIndex].xRepeat = 64;
+    Require(!canShootAt(1025.0),
+            "large bad guys use the wider 3084-unit shooting clearance threshold");
+
+    world.sprites[conActorIndex] = shootingActorBefore;
+    world.sprites[secondConActorIndex] = shootingTargetBefore;
+    world.walls[1] = shootingWallBefore;
+    world.walls[2] = shootingWallNextBefore;
+    world.tiles = shootingTilesBefore;
+
     const std::string wallMovementSource =
         "gamevar wall_move_initialized 0 2\\n"
         "gamevar wall_hit 0 2\\n"
