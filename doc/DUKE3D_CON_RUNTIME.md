@@ -33,7 +33,8 @@ variable conditions `ifvare`, `ifvarn`, `ifvarl`, `ifvarg`, `ifvarvare`,
 `ifvarvarn`, `ifvarvarl` and `ifvarvarg` are evaluated by the runtime. Each
 condition owns the next statement or brace-delimited block; an optional `else`
 attaches to that condition, including nested conditions. Single-command branches
-and nested brace blocks are both supported. The comparison conditions
+and nested brace blocks are both supported, including multiple commands and
+nested braces on a single physical line. The comparison conditions
 `ifvare`, `ifvarn`, `ifvarl`, `ifvarg` and the `ifvarvar*` forms operate on
 the bounded gamevar table used by generated NeoBuild fixtures. They are not
 claimed as native Duke3D v1.5 predicates; likewise, `gamevar` and `onevent`
@@ -65,6 +66,13 @@ not used to parse or emulate CON.
 
 ## Bounds and failure behavior
 
+The token-stream parser preserves source line numbers for diagnostics while
+consuming statements independently of physical newlines. It has a fixed operand
+catalog for the supported command subset and selected stock commands. Unknown
+ordinary instructions are skipped conservatively up to the next recognized
+keyword or structural brace (or the end of the line when no boundary is found).
+This is not a complete keyword/operand grammar for every Atomic CON instruction.
+
 The loader limits expanded source to 4 MiB, include files to 32, include depth
 to 8, token count to 131,072, line count to 16,384, token length to 4,096
 bytes, definitions to 2,048 and quotes to 512, gamevars to 256, event handlers
@@ -89,7 +97,8 @@ behavior.
 overrides, `gamestartup`, an `EVENT_INIT` condition and state call, player
 health/message effects, variable-to-variable assignment/addition and all four
 variable-to-variable comparisons, nested brace blocks, single-command branches,
-true/false paths and nearest-`else` binding, malformed conditional blocks,
+true/false paths and nearest-`else` binding, same-line nested commands and
+braces, unsupported same-line predicates, malformed conditional blocks,
 kill/pickup/game events, an unclosed actor block, and an unfinished quoted string. These are generated fixtures, not copied retail
 CON data and not original-executable comparisons.
 
