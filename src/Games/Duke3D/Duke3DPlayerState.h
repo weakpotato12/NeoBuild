@@ -303,6 +303,13 @@ public:
         return true;
     }
 
+    void SetInventoryCount(Duke3DInventoryItem item, std::int32_t amount) noexcept
+    {
+        const std::size_t index = static_cast<std::size_t>(item);
+        if (index < inventory_.size())
+            inventory_[index] = Clamp(amount, 0, 99);
+    }
+
     void AddInventory(Duke3DInventoryItem item, std::int32_t amount) noexcept
     {
         const std::size_t index = static_cast<std::size_t>(item);
