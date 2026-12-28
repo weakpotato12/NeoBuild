@@ -100,7 +100,8 @@ public:
     bool HasLivingActorWithinRadius(const BuildVector3 &position, std::int32_t sector,
                                     double radius) const noexcept;
     void ApplyRadiusDamage(const BuildVector3 &position, std::int32_t sector,
-                           double radius, std::int32_t damage) noexcept;
+                           double radius, std::int32_t damage,
+                           bool byPlayerWeapon = false) noexcept;
     void FixedUpdate(double deltaSeconds, Duke3DPlayerController &player);
     void SetConRuntime(Duke3DConRuntime *runtime) noexcept { conRuntime_ = runtime; }
 
