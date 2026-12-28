@@ -13,14 +13,15 @@ set(DUKE3D_GAMEPLAY_SOURCES
     Gameplay/Duke3DParentalLockSystem.cpp
     Gameplay/Duke3DMenuSystem.cpp
     Gameplay/Duke3DScriptRuntime.cpp
+    Gameplay/Duke3DConRuntime.cpp
     Gameplay/Duke3DMapEventSystem.cpp
     Gameplay/Duke3DSaveSystem.cpp
     Gameplay/Duke3DSaveSlots.cpp
-    Gameplay/Duke3DAutomapDiscovery.cpp)
+    Gameplay/Duke3DAutomapDiscovery.cpp
+    Gameplay/Duke3DHud.cpp)
 
 set(DUKE3D_SOURCES
-    Duke3DGame.cpp
-    Gameplay/Duke3DHud.cpp)
+    Duke3DGame.cpp)
 
 file(GLOB_RECURSE DUKE3D_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 

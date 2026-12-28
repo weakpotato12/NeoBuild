@@ -1,5 +1,6 @@
 #include "Duke3DMenuSystem.h"
 
+#include "Duke3DSaveSlots.h"
 #include "Duke3DSettings.h"
 
 #include <Assets/BuildAssetManager.h>
@@ -412,7 +413,7 @@ std::string Duke3DMenuSystem::GetSelectedEpisodeMap() const
 
 std::uint32_t Duke3DMenuSystem::GetSelectedSlot() const noexcept
 {
-    return std::clamp(selectedSlot_, 1u, 8u);
+    return std::clamp(selectedSlot_, 1u, Duke3DSaveSlots::SlotCount);
 }
 
 std::uint8_t Duke3DMenuSystem::GetSelectedDifficulty() const noexcept
@@ -436,7 +437,7 @@ std::size_t Duke3DMenuSystem::GetItemCount() const noexcept
     case Screen::Episode: return std::max<std::size_t>(1, episodes_.size());
     case Screen::Difficulty: return 4;
     case Screen::LoadGame:
-    case Screen::SaveGame: return 8;
+    case Screen::SaveGame: return Duke3DSaveSlots::SlotCount;
     case Screen::Options: return 10;
     case Screen::Sounds: return 7;
     case Screen::ParentalLock: return 2;
@@ -1263,6 +1264,10 @@ void Duke3DMenuSystem::Render(BuildGameView &view, BuildAssetManager *assets,
     {
         firstY = 70.0f;
         spacing = 19.0f;
+    } else if (screen_ == Screen::LoadGame || screen_ == Screen::SaveGame)
+    {
+        firstY = 49.0f;
+        spacing = 11.0f;
     } else if (screen_ == Screen::Options)
     {
         firstY = 31.0f;

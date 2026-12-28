@@ -83,6 +83,7 @@ public:
     void Shutdown() noexcept;
 
     bool RegisterDefinition(const Duke3DActorDefinition &definition);
+    bool SetActorStrength(std::int32_t tile, std::int32_t strength) noexcept;
     void SetDifficulty(std::uint8_t difficulty) noexcept;
     // Skill used to decide which map actors exist. Set before Initialize.
     void SetSpawnSkill(std::uint8_t skill) noexcept { spawnSkill_ = skill; }

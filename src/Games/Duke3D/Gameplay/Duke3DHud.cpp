@@ -1,10 +1,12 @@
 #include "Duke3DHud.h"
+#include "Duke3DPlayerController.h"
 #include "Duke3DWeaponSystem.h"
 
 #include <Assets/BuildAssetManager.h>
 #include <Core/BuildWorld.h>
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 
@@ -140,8 +142,10 @@ void Duke3DHud::Render(const BuildGameImports &imports,
                        bool showAutomap,
                        const std::string &message,
                        const Duke3DWeaponSystem *weapons,
+                       const Duke3DPlayerController *playerController,
                        float damageFlash,
-                       std::uint8_t damageColor) const
+                       std::uint8_t damageColor,
+                       bool gamePaused) const
 {
     if (!imports.world || !imports.view) return;
 
@@ -178,9 +182,8 @@ void Duke3DHud::Render(const BuildGameImports &imports,
         options.centerX = world.camera.position.x;
         options.centerY = world.camera.position.y;
         options.scale = 0.035;
-        options.gridSpacing = 4096.0;
         options.rotateWithCamera = true;
-        options.showGrid = true;
+        options.showGrid = false;
         options.showSprites = true;
         options.showPlayerDirection = true;
         options.respectVisibility = true;
@@ -191,6 +194,10 @@ void Duke3DHud::Render(const BuildGameImports &imports,
     {
         if (!weapons)
             throw std::runtime_error("Duke3D HUD requires the weapon system");
+    }
+
+    if (weapons)
+    {
         const std::int32_t weaponTile = weapons->GetHudTile();
         if (weaponTile >= 0)
         {
@@ -209,10 +216,16 @@ void Duke3DHud::Render(const BuildGameImports &imports,
                 0, 0, centerX, height - targetHeight * 0.42f + recoil * 18.0f,
                 targetWidth, targetHeight, 0.0f);
         }
-
-        DrawTile(view, assets, CrosshairTile, centerX, centerY,
-                 scale, 0, 0, 18.0f * scale);
     }
+
+    // This module only has the original line-map presentation. Keep the
+    // weapon and crosshair visible over it; the textured map mode is not
+    // implemented and must not be inferred from the Tab toggle.
+    DrawTile(view, assets, CrosshairTile, centerX, centerY,
+             scale, 0, 0, 18.0f * scale);
+
+    if (gamePaused)
+        view.DrawText(centerX - 44.0f, centerY - 8.0f, "GAME PAUSED", 31, false);
 
     // The status bar tile already contains the boxes for health, armor, weapons,
     // ammo, inventory and keys, so only the contents are drawn on top of it.
@@ -261,23 +274,46 @@ void Duke3DHud::Render(const BuildGameImports &imports,
                        player.GetAmmo(cell.ammo), shade);
     }
 
-    // Small icons for the carried items fit three to a box.
-    float inventoryX = 239.0f;
-    int shownItems = 0;
-    const auto drawInventory = [&](Duke3DInventoryItem item, std::uint32_t tile)
+    if (playerController)
     {
-        if (shownItems >= 3 || !player.HasInventoryItem(item)) return;
-        DrawTile(view, assets, tile, offsetX + inventoryX * scale,
-                 offsetY + (StatusBarTop + 24.0f) * scale, scale * 0.65f);
-        inventoryX += 11.0f;
-        ++shownItems;
-    };
-    drawInventory(Duke3DInventoryItem::Medkit, 2460);
-    drawInventory(Duke3DInventoryItem::Steroids, 2469);
-    drawInventory(Duke3DInventoryItem::Jetpack, 2467);
-    drawInventory(Duke3DInventoryItem::ScubaGear, 2468);
-    drawInventory(Duke3DInventoryItem::NightVision, 2461);
-    drawInventory(Duke3DInventoryItem::ProtectiveBoots, 2463);
+        const Duke3DInventoryItem selected = playerController->GetSelectedInventoryItem();
+        std::uint32_t tile = 0;
+        const char *name = nullptr;
+        double remaining = 0.0;
+        switch (selected)
+        {
+        case Duke3DInventoryItem::Medkit: tile = 2460; name = "MEDKIT"; break;
+        case Duke3DInventoryItem::Steroids:
+            tile = 2469; name = "STEROIDS"; remaining = player.GetSteroidsRemaining(); break;
+        case Duke3DInventoryItem::Jetpack:
+            tile = 2467; name = "JETPACK"; remaining = player.GetJetpackRemaining(); break;
+        case Duke3DInventoryItem::ScubaGear:
+            tile = 2468; name = "SCUBA"; remaining = player.GetScubaRemaining(); break;
+        case Duke3DInventoryItem::NightVision:
+            tile = 2461; name = "NIGHT VISION"; remaining = player.GetNightVisionRemaining(); break;
+        case Duke3DInventoryItem::ProtectiveBoots:
+            tile = 2463; name = "PROTECTIVE BOOTS"; remaining = player.GetBootsRemaining(); break;
+        case Duke3DInventoryItem::Count:
+        default:
+            break;
+        }
+        const std::int32_t count = player.GetInventoryCount(selected);
+        if (name && count > 0)
+        {
+            DrawTile(view, assets, tile, offsetX + 244.0f * scale,
+                     offsetY + (StatusBarTop + 24.0f) * scale, scale * 0.65f);
+            std::string status = std::string(name) + " " + std::to_string(count);
+            if (selected != Duke3DInventoryItem::Medkit)
+            {
+                status += remaining > 0.0 ? " ON " : " OFF ";
+                if (remaining > 0.0)
+                    status += std::to_string(static_cast<std::int32_t>(std::ceil(remaining)));
+            }
+            view.DrawText(offsetX + 253.0f * scale,
+                          offsetY + (StatusBarTop + 23.0f) * scale,
+                          status, 31, false);
+        }
+    }
 
     const auto drawKey = [&](bool owned, std::uint8_t palette, float logicalY)
     {

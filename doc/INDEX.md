@@ -24,6 +24,7 @@ These documents explain formats, tools, implementation details or validation wor
 
 - [ANM format and engine playback](ANM_FORMAT_AND_PLAYBACK.md)
 - [Duke3D ART animations](DUKE3D_ART_ANIMATIONS.md)
+- [Duke3D original CON runtime slice](DUKE3D_CON_RUNTIME.md)
 - [Duke3D sound effects](DUKE3D_SOUND_EFFECTS.md)
 - [Duke3D music and FluidSynth](DUKE3D_MUSIC.md)
 - [FluidSynth migration](FLUIDSYNTH_MIGRATION.md)
