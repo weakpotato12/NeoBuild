@@ -820,7 +820,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             conditional.conditionSupported = isVariableCondition(operation) ||
                 operation == "ifpdistl" || operation == "ifpdistg" ||
                 operation == "ifcansee" || operation == "ifhitweapon" ||
-                operation == "ifdead" || operation == "ifai" ||
+                operation == "ifdead" || operation == "ifactor" ||
+                operation == "ifai" ||
                 operation == "ifaction" || operation == "ifmove" ||
                 operation == "ifactioncount" || operation == "ifcount" ||
                 operation == "ifstrength" || operation == "ifphealthl" ||
@@ -857,6 +858,11 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 conditional.nativeCondition = operation == "ifpdistl"
                     ? NativeCondition::PlayerDistanceLess
                     : NativeCondition::PlayerDistanceGreater;
+            } else if (operation == "ifactor")
+            {
+                if (!parseValue(tokens[cursor], conditional.compareValue))
+                    return fail(commandToken, "invalid actor tile operand");
+                conditional.nativeCondition = NativeCondition::ActorTileEquals;
             } else if (operation == "ifcansee")
                 conditional.nativeCondition = NativeCondition::CanSeePlayer;
             else if (operation == "ifhitweapon")
@@ -1378,6 +1384,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     condition = (actors_
                         ? actors_->GetHealth(actorContext->spriteIndex)
                         : actorContext->actorHealth) <= 0;
+                    break;
+                case NativeCondition::ActorTileEquals:
+                    condition = actorContext->tile == instruction.compareValue;
                     break;
                 case NativeCondition::None:
                     break;
