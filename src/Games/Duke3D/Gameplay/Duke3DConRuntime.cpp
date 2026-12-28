@@ -509,7 +509,17 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return false;
         }
 
-        return terminator != "}";
+        if (terminator == "}")
+        {
+            if (error)
+            {
+                const std::size_t lastLine = lines.empty() ? 1 : lines.back().front().line;
+                *error = "line " + std::to_string(lastLine) +
+                         ": unterminated CON conditional block";
+            }
+            return false;
+        }
+        return true;
     };
 
     parseBranch = [&](std::size_t &lineIndex,
