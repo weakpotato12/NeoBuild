@@ -2111,6 +2111,12 @@ static void TestScriptRuntime()
     Require(player.GetState().GetHealth() ==
                 std::min(200, healthBeforeAtomic + 80),
             "addphealth on ATOMICHEALTH permits the double-health cap");
+    const Duke3DPlayerState::SaveData atomicHealthSave =
+        player.GetState().CaptureSaveData();
+    Duke3DPlayerState restoredAtomicHealth;
+    Require(restoredAtomicHealth.RestoreSaveData(atomicHealthSave) &&
+                restoredAtomicHealth.GetHealth() == player.GetState().GetHealth(),
+            "Atomic Health overcharge survives player save-state validation");
 
     Duke3DConRuntime regularHealthCon;
     Require(regularHealthCon.LoadFromText(imports, player, interactions, actors,
