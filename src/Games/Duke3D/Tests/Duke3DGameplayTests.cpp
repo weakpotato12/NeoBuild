@@ -1859,8 +1859,8 @@ static void TestScriptRuntime()
             "bounded CON source parses");
     Require(con.GetUnsupportedCommandCount() == 0,
             "CON parser recognizes braces and stock control lines");
-    Require(actors.GetHealth(conActorIndex) == 45,
-            "CON actor strength overrides built-in health metadata");
+    Require(actors.GetHealth(conActorIndex) == 42,
+            "actor header strength sets the built-in actor health override; body strength remains a runtime command");
     con.TriggerMapStart();
     Require(con.GetVariables().at("ready") == 1,
             "gamestartup initializes a CON gamevar");
