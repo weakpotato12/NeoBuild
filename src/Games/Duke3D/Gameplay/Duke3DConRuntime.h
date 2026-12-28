@@ -72,6 +72,7 @@ public:
     std::size_t GetUnsupportedCommandCount() const noexcept;
     const std::string &GetMessage() const noexcept;
     std::uint32_t GetMessageSerial() const noexcept { return messageSerial_; }
+    std::int32_t GetGravity() const noexcept { return gravity_; }
 
 private:
     enum class Event : std::uint8_t
@@ -87,6 +88,8 @@ private:
     {
         NoOp,
         Conditional,
+        BreakActorScript,
+        ApplyActorFall,
         SetVariable,
         AddVariable,
         SetVariableFromVariable,
@@ -265,4 +268,5 @@ private:
     std::size_t unsupportedCommandCount_ = 0;
     bool startupRun_ = false;
     std::uint32_t messageSerial_ = 0;
+    std::int32_t gravity_ = 176;
 };

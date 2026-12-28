@@ -1940,6 +1940,38 @@ static void TestScriptRuntime()
     Require(!con.LoadFromText(imports, player, interactions, actors,
                               "}\n", &error),
             "CON parser rejects a stray top-level closing brace");
+    const auto makeStartupSettings = [](std::int32_t gravity)
+    {
+        std::string source = "gamestartup";
+        for (std::int32_t index = 0; index < 30; ++index)
+        {
+            const std::int32_t value = index == 7 ? gravity
+                : index == 6 ? 53200 : index;
+            source += " " + std::to_string(value);
+        }
+        source += "\n";
+        return source;
+    };
+    Duke3DConRuntime stockStartupRuntime;
+    Require(stockStartupRuntime.LoadFromText(imports, player, interactions, actors,
+                makeStartupSettings(176), &error) &&
+                stockStartupRuntime.GetGravity() == 176,
+            "the stock 30-value gamestartup record supplies gravity 176");
+    Duke3DConRuntime customStartupRuntime;
+    Require(customStartupRuntime.LoadFromText(imports, player, interactions, actors,
+                makeStartupSettings(312), &error) &&
+                customStartupRuntime.GetGravity() == 312,
+            "the eighth gamestartup value overrides the default gravity");
+    Duke3DConRuntime invalidStartupRuntime;
+    Require(!invalidStartupRuntime.LoadFromText(imports, player, interactions, actors,
+                makeStartupSettings(1000001), &error),
+            "gamestartup rejects gravity values outside the supported range");
+
+    Duke3DConRuntime truncatedStartupRuntime;
+    Require(!truncatedStartupRuntime.LoadFromText(imports, player, interactions, actors,
+                "gamestartup 0 1 2 3 4 5 6 176\n", &error),
+            "numeric gamestartup records reject missing settings instead of becoming script blocks");
+
     const std::string unsupportedCondition =
         "gamevar guarded_value 0 0\n"
         "state unsupported_guard\n"
@@ -2018,6 +2050,181 @@ static void TestScriptRuntime()
     Require(player.GetState().GetHealth() == actorHealthBefore - 1,
             "ifpdistl and ifpdistg are strict comparisons at the threshold");
     player.GetMutableState().SetArmor(actorArmorBefore);
+
+    const std::string actorBreakSource =
+        "gamevar block_break_once 0 2\\n"
+        "gamevar block_break_prefix 0 2\\n"
+        "gamevar block_break_suffix 0 2\\n"
+        "gamevar after_block 0 2\\n"
+        "gamevar state_break_prefix 0 2\\n"
+        "gamevar state_break_suffix 0 2\\n"
+        "gamevar after_state 0 2\\n"
+        "gamevar root_break_count 0 2\\n"
+        "gamevar root_break_suffix 0 2\\n"
+        "state break_state\\n"
+        "    setvar state_break_prefix 1\\n"
+        "    break\\n"
+        "    setvar state_break_suffix 100\\n"
+        "ends\\n"
+        "actor 1680 42\\n"
+        "    ifvare block_break_once 0\\n"
+        "    {\\n"
+        "        setvar block_break_prefix 1\\n"
+        "        setvar block_break_once 1\\n"
+        "        break\\n"
+        "        setvar block_break_suffix 100\\n"
+        "    }\\n"
+        "    addvar after_block 1\\n"
+        "    state break_state\\n"
+        "    addvar after_state 1\\n"
+        "    addvar root_break_count 1\\n"
+        "    break\\n"
+        "    setvar root_break_suffix 100\\n"
+        "enda\\n";
+    Duke3DConRuntime actorBreakRuntime;
+    Require(actorBreakRuntime.LoadFromText(imports, player, interactions, actors,
+                                            actorBreakSource, &error),
+            "actor break command compiles as a native control-flow operation");
+    Require(actorBreakRuntime.RunActor(conActorIndex, 1680, 100.0),
+            "break exits the current actor pass without failing the script");
+    Require(actorBreakRuntime.GetActorVariable(conActorIndex, "block_break_prefix") == 1 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "block_break_suffix") == 0 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "after_block") == 1 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "state_break_prefix") == 1 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "state_break_suffix") == 0 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "after_state") == 1 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "root_break_count") == 1 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "root_break_suffix") == 0,
+            "break exits its nearest block or state parse loop while the caller continues");
+    Require(actorBreakRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "after_block") == 2 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "after_state") == 2 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "root_break_count") == 2 &&
+                actorBreakRuntime.GetActorVariable(conActorIndex, "root_break_suffix") == 0,
+            "top-level break ends only that actor pass and starts normally on the next update");
+
+    const BuildSprite fallActorBefore = world.sprites[conActorIndex];
+    const BuildSector fallSectorBefore = world.sectors[0];
+    const std::vector<Duke3DActorSaveState> fallActorStateBefore =
+        actors.CaptureSaveState();
+    const auto setFallVelocity = [&](double velocity)
+    {
+        std::vector<Duke3DActorSaveState> state = actors.CaptureSaveState();
+        const auto found = std::find_if(state.begin(), state.end(),
+            [conActorIndex](const Duke3DActorSaveState &entry)
+            { return entry.spriteIndex == conActorIndex; });
+        Require(found != state.end(), "fall test actor save state is available");
+        found->verticalVelocity = velocity;
+        Require(actors.RestoreSaveState(state),
+                "fall test can initialize actor vertical velocity");
+    };
+    const auto getFallState = [&]()
+    {
+        const std::vector<Duke3DActorSaveState> state = actors.CaptureSaveState();
+        const auto found = std::find_if(state.begin(), state.end(),
+            [conActorIndex](const Duke3DActorSaveState &entry)
+            { return entry.spriteIndex == conActorIndex; });
+        Require(found != state.end(), "fall test can read actor vertical velocity");
+        return *found;
+    };
+
+    // Give the test actor a legal vertical clearance larger than its collision
+    // height, then exercise each of the original gravity/sector cases.
+    world.sectors[0].ceilingZ = -32768;
+    world.sectors[0].lotag = 0;
+    world.sectors[0].floorFlags = 0;
+    world.sectors[0].floorTexture = -1;
+    world.sectors[0].ceilingTexture = -1;
+    world.sprites[conActorIndex].position.z =
+        static_cast<double>(world.sectors[0].floorZ) - 4096.0;
+    world.sprites[conActorIndex].xOffset = 7;
+    world.sprites[conActorIndex].yOffset = -9;
+    setFallVelocity(0.0);
+
+    const std::string actorFallSource =
+        "actor 1680 42\n"
+        "    fall\n"
+        "enda\n";
+    Duke3DConRuntime actorFallRuntime;
+    Require(actorFallRuntime.LoadFromText(imports, player, interactions, actors,
+                                           actorFallSource, &error),
+            "actor fall command compiles as a native physics instruction");
+    Require(actorFallRuntime.GetGravity() == 176,
+            "actor fall uses the stock default gravity when no gamestartup record is present");
+    actors.SetConRuntime(&actorFallRuntime);
+    const double fallStartZ = world.sprites[conActorIndex].position.z;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    const Duke3DActorSaveState normalFallState = getFallState();
+    Require(std::abs(normalFallState.verticalVelocity - 176.0) < 0.001 &&
+                std::abs(world.sprites[conActorIndex].position.z -
+                         (fallStartZ + 176.0)) < 0.001,
+            "fall applies configured gravity and integrates vertical position");
+    Require(world.sprites[conActorIndex].xOffset == 0 &&
+                world.sprites[conActorIndex].yOffset == 0,
+            "fall clears sprite offsets like the original actor command");
+
+    setFallVelocity(0.0);
+    world.sectors[0].lotag = 2;
+    const double underwaterStartZ = world.sprites[conActorIndex].position.z;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    const Duke3DActorSaveState underwaterFallState = getFallState();
+    Require(std::abs(underwaterFallState.verticalVelocity - 29.0) < 0.001 &&
+                std::abs(world.sprites[conActorIndex].position.z -
+                         (underwaterStartZ + 29.0)) < 0.001,
+            "fall applies one-sixth gravity in underwater sectors");
+
+    setFallVelocity(3200.0);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(std::abs(getFallState().verticalVelocity - 3173.0) < 0.001,
+            "fall applies the original underwater high-speed velocity adjustment");
+
+    setFallVelocity(0.0);
+    world.sectors[0].lotag = 0;
+    world.sectors[0].floorFlags = static_cast<std::uint16_t>(
+        fallSectorBefore.floorFlags | 1u);
+    world.sectors[0].floorTexture = 80;
+    world.sectors[0].ceilingPalette = 0;
+    const double skyFloorStartZ = world.sprites[conActorIndex].position.z;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(std::abs(getFallState().verticalVelocity) < 0.001 &&
+                std::abs(world.sprites[conActorIndex].position.z - skyFloorStartZ) < 0.001,
+            "fall disables gravity over parallax sky floor sectors");
+
+    setFallVelocity(2000.0);
+    world.sectors[0].floorFlags = fallSectorBefore.floorFlags;
+    world.sectors[0].floorTexture = fallSectorBefore.floorTexture;
+    world.sprites[conActorIndex].position.z =
+        static_cast<double>(world.sectors[0].floorZ) - 356.0;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(std::abs(getFallState().verticalVelocity) < 0.001 &&
+                std::abs(world.sprites[conActorIndex].position.z -
+                         (world.sectors[0].floorZ - 256.0)) < 0.001,
+            "fall stops at the original one-unit floor stand-off");
+
+    setFallVelocity(6100.0);
+    world.sprites[conActorIndex].position.z =
+        static_cast<double>(world.sectors[0].ceilingZ) + 66.0 * 256.0 + 2000.0;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(std::abs(getFallState().verticalVelocity - 6144.0) < 0.001,
+            "fall caps vertical velocity at 6144");
+
+    // The original water-surface case sinks non-floating actor tiles by 24 units
+    // but leaves their vertical velocity active; special flyer tiles are exempt.
+    setFallVelocity(0.0);
+    world.sectors[0].lotag = 1;
+    world.sprites[conActorIndex].position.z =
+        static_cast<double>(world.sectors[0].floorZ) - 356.0;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(std::abs(getFallState().verticalVelocity - 176.0) < 0.001 &&
+                std::abs(world.sprites[conActorIndex].position.z -
+                         (world.sectors[0].floorZ - 256.0 + 24.0 * 256.0)) < 0.001,
+            "fall preserves the original non-flyer water-surface adjustment");
+
+    actors.SetConRuntime(nullptr);
+    world.sectors[0] = fallSectorBefore;
+    world.sprites[conActorIndex] = fallActorBefore;
+    Require(actors.RestoreSaveState(fallActorStateBefore),
+            "fall regression restores actor state after its sector tests");
 
     const BuildSprite visualActorBefore = world.sprites[conActorIndex];
     const std::string actorVisualCommandSource =

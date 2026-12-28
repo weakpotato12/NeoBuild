@@ -501,6 +501,10 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     actorSpritePalette != 23)
                     return false;
             }
+            if (instruction.operation == Operation::ApplyActorFall &&
+                (!actors_ || !actors_->CanFallFromCon(spriteIndex) ||
+                 gravity_ < 0 || gravity_ > 1000000))
+                return false;
             if (instruction.operation == Operation::SpawnConSprite)
             {
                 if (instruction.value < 0 || instruction.value > INT16_MAX ||
@@ -835,6 +839,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         if (error) *error = "CON source exceeds the 4 MiB limit";
         return false;
     }
+    gravity_ = 176;
     constants_["no"] = 0;
     constants_["yes"] = 1;
 
@@ -1298,6 +1303,14 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "strength" ? Operation::SetActorStrength
                                           : Operation::AddActorStrength;
             cursor += 2;
+        } else if (operation == "fall")
+        {
+            instruction.operation = Operation::ApplyActorFall;
+            ++cursor;
+        } else if (operation == "break")
+        {
+            instruction.operation = Operation::BreakActorScript;
+            ++cursor;
         } else if (operation == "resetcount" || operation == "resetactioncount" ||
                    operation == "killit")
         {
@@ -1377,6 +1390,27 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         if (command == "{" || command == "}" ||
             command == "else" || command == "ends" || command == "enda")
             return fail(commandToken, "unexpected top-level " + command);
+
+        // Atomic GAMEDEF.C consumes exactly thirty numeric settings here;
+        // the eighth value is the gravitational constant used by actor fall.
+        // Retain the old script-block spelling below as a NeoBuild extension.
+        std::int32_t firstStartupValue = 0;
+        if (command == "gamestartup" && cursor + 1 < tokens.size() &&
+            parseValue(tokens[cursor + 1], firstStartupValue))
+        {
+            if (cursor + 30 >= tokens.size())
+                return fail(commandToken, "gamestartup requires exactly 30 numeric settings");
+            std::int32_t startupValues[30]{};
+            startupValues[0] = firstStartupValue;
+            for (std::size_t index = 1; index < 30; ++index)
+                if (!parseValue(tokens[cursor + 1 + index], startupValues[index]))
+                    return fail(commandToken, "invalid gamestartup settings record");
+            if (startupValues[7] < 0 || startupValues[7] > 1000000)
+                return fail(commandToken, "gamestartup gravity is out of range");
+            gravity_ = startupValues[7];
+            cursor += 31;
+            continue;
+        }
 
         if (command == "define" && cursor + 2 < tokens.size())
         {
@@ -1787,10 +1821,13 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         variables_[name] = value;
         return true;
     };
+    bool breakCurrentScope = false;
     for (const Instruction &instruction : instructions)
     {
         if (actorContext && actorContext->state &&
             actorContext->state->terminated)
+            return true;
+        if (breakCurrentScope)
             return true;
         if (++executionSteps > MaximumExecutionSteps) return false;
 
@@ -1913,6 +1950,13 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::NoOp:
             break;
         case Operation::Conditional:
+            break;
+        case Operation::BreakActorScript:
+            breakCurrentScope = true;
+            break;
+        case Operation::ApplyActorFall:
+            if (actors_ && actorContext)
+                (void)actors_->ApplyConFall(actorContext->spriteIndex, gravity_);
             break;
         case Operation::SetVariable:
             if (!writeVariable(instruction.name, instruction.value)) return false;

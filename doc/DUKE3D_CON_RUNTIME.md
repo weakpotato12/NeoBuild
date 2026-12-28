@@ -28,7 +28,12 @@ it is not a compatibility claim.
   type-specific behavior are not implemented.
 - `state NAME ... ends` defines a callable state. Nested state calls preserve
   the current actor context.
-- `gamestartup ... enda` runs once per map runtime.
+- The original `gamestartup` 30-number settings record is parsed at load;
+  its eighth value supplies the actor gravity (the stock `USER.CON` value is
+  176). Only gravity is currently applied; the other 29 settings are parsed
+  but are not yet connected to their corresponding game systems. The old
+  `gamestartup ... enda` script block remains a NeoBuild map-start extension,
+  not the original Atomic settings-record syntax.
 - `onevent EVENT_INIT`, `EVENT_GAME`, `EVENT_KILL` and `EVENT_PICKUP`
   register the corresponding NeoBuild map-start, fixed-update, actor-kill and
   pickup handlers. These event names/dispatch points are a bounded subset,
@@ -57,9 +62,22 @@ it is not a compatibility claim.
   `furthestdir` player-owner assignment is not reproduced.
   `dodgebullet` remains fail-closed until projectile-aware dodge behavior is
   implemented.
+- Actor-body `fall` applies the configured gravity to vertical velocity,
+  capped at 6144, then uses the actor system's geometry-clipped vertical range.
+  Parallax sky floors disable gravity; parallax sky ceilings and underwater
+  sectors use one-sixth gravity. The command clears sprite offsets, applies the
+  original 256-unit floor stand-off, preserves the underwater high-speed
+  velocity adjustment, and handles the water-surface tile exceptions for
+  octabrains, drones and commanders. High-impact squish/guts/landing sounds,
+  the original cached global-z refresh cadence, and complete slope/player/
+  badguy-specific falling cases remain unsupported. Fall currently requires
+  the sprite to be registered in the actor system; unregistered scripted sprites
+  and ordinary falling items do not yet receive this actor-fall integration.
 
-At the current game integration boundary, map setup completes before
-`gamestartup` and `EVENT_INIT` are invoked. Each fixed gameplay update runs
+At the current game integration boundary, the stock `gamestartup` settings
+record is parsed during load. Map setup then completes before the retained
+NeoBuild `gamestartup ... enda` map-start extension and `EVENT_INIT` run.
+Each fixed gameplay update runs
 the weapon system, actor system and pickup system first; accumulated actor
 kills are then dispatched as `EVENT_KILL`, followed by collected pickups as
 `EVENT_PICKUP`, and finally the CON fixed-update/`EVENT_GAME` handler. This is
@@ -156,6 +174,10 @@ Actor-body native commands currently include:
   Numbered sounds are limited to IDs 0–449 and must exist in the loaded sound
   definitions/assets; missing sounds are silent without forcing actor fallback.
   Exact Atomic multiplayer routing and sound counter timing are not reproduced.
+- `break` exits the nearest interpreter loop. At the actor-script root this
+  ends the current actor pass; inside a brace block or called `state`, it exits
+  only that block/state and the caller resumes after it. It does not kill the
+  actor or erase actor-local gamevars.
 - `sizeto XREPEAT YREPEAT` moves each repeat toward its target by one unit per
   actor update. Vertical growth is allowed only when the current ART tile height
   fits within the sector's ceiling/floor clearance; shrinking remains allowed.
@@ -197,8 +219,9 @@ approximate action and movement implementations.
 The parser has a bounded keyword/operand catalog and is not a complete Atomic
 CON grammar or preprocessor. It does not provide general expressions, full
 variable flags/scopes, original per-player state, directional actor action
-views, complete AI flag semantics, native actor-local physics, broad
-projectile/weapon scripting, actor construction, advanced audio routing,
+views, complete AI flag semantics, native actor-local physics outside the
+registered-actor fall path, broad projectile/weapon scripting, actor
+construction, advanced audio routing,
 unrestricted debris/guts/glass effects and tile-changing commands such as
 `cactor`, inventory commands, sector/wall mutation, rendering, file or native
 calls, multiplayer synchronization, or complete event sequencing. Holoduke
@@ -232,15 +255,18 @@ be loaded; it does not prove original runtime behavior.
 startup and event handlers, variable operations and comparisons, nested and
 same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
-visibility inputs, weapon-only `ifhitweapon` signaling, AI/action/move state
+visibility inputs, weapon-only `ifhitweapon` signaling, `fall` gravity
+settings and actor vertical motion, AI/action/move state
 comparisons, action-definition parsing and relative frame playback, bounded
 AI/move definition parsing and collision-clipped actor movement, bounded
 parent-owned visual spawn, configured ranged-projectile shoot, numbered actor
 sound commands and live sprite size/cstat/palette controls, stable source-tile
 damage/save behavior, actor counters and health commands, actor-local gamevar
 persistence and isolation between sprites, `useractor` registration and state
-execution, unsupported-predicate/command fail-closed behavior, execution-budget
-preflight, `killit` termination, god-mode suppression, Atomic Health's
+execution, nearest-scope `break` control flow, stock `gamestartup` gravity
+settings and registered-actor `fall` physics, unsupported-predicate/command
+fail-closed behavior, execution-budget preflight, `killit` termination,
+god-mode suppression, Atomic Health's
 double-health limit and malformed block/string handling. Tests do not copy retail CON
 scripts or compare against original-executable output.
 
