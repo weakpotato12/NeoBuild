@@ -417,14 +417,47 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     const auto script = actorScripts_.find(tile);
     if (script == actorScripts_.end()) return false;
 
+    std::set<std::string> activeStates;
+    std::function<bool(const std::vector<Instruction> &, std::size_t)> isSupported;
+    isSupported = [&](const std::vector<Instruction> &instructions,
+                      std::size_t depth)
+    {
+        if (depth >= MaximumNesting) return false;
+        for (const Instruction &instruction : instructions)
+        {
+            if (instruction.operation == Operation::NoOp)
+                return false;
+            if (instruction.operation == Operation::Conditional)
+            {
+                if (!instruction.conditionSupported ||
+                    !isSupported(instruction.body, depth + 1) ||
+                    !isSupported(instruction.alternative, depth + 1))
+                    return false;
+            } else if (instruction.operation == Operation::CallState)
+            {
+                const auto state = states_.find(instruction.name);
+                if (state == states_.end()) continue;
+                if (!activeStates.insert(instruction.name).second)
+                    return false;
+                const bool stateSupported = isSupported(state->second, depth + 1);
+                activeStates.erase(instruction.name);
+                if (!stateSupported) return false;
+            }
+        }
+        return true;
+    };
+
+    // Never execute a partial actor routine. Skipping unsupported instructions
+    // inside a stock actor body could otherwise duplicate effects with fallback AI.
+    if (!isSupported(script->second, 0)) return false;
+
     const ActorContext context{
         spriteIndex,
         tile,
         std::max(0.0, playerDistance)
     };
     std::size_t executionSteps = 0;
-    Run(script->second, 0, executionSteps, &context);
-    return true;
+    return Run(script->second, 0, executionSteps, &context);
 }
 
 void Duke3DConRuntime::TriggerActorKilled()
