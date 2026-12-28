@@ -615,16 +615,16 @@ bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
     if (definition.frameCount <= 0 || definition.direction == 0)
         return false;
 
-    // Atomic CON tempo values are grouped in four-value bands. Values 0..3
-    // advance each actor update; each following band adds one update of delay.
-    const std::int64_t frameDelay = definition.tempo < 4
-        ? 1 : static_cast<std::int64_t>(definition.tempo / 4) + 1;
+    // Atomic CON delay values are grouped in four-value bands: 0..3 advance
+    // every actor update, 4..7 every second update, 8..11 every third, etc.
+    const std::int64_t frameDelay = definition.delay < 4
+        ? 1 : static_cast<std::int64_t>(definition.delay / 4) + 1;
     const std::int64_t actionCount = std::max(0, actor->second.actionCount);
     const std::int64_t frame = (actionCount / frameDelay) %
         static_cast<std::int64_t>(definition.frameCount);
     const std::int64_t relativeFrame =
         static_cast<std::int64_t>(definition.startFrame) +
-        frame * definition.frameIncrement * definition.direction;
+        frame * definition.frameIncrement;
     const std::int64_t resolvedTile = static_cast<std::int64_t>(baseTile) +
         relativeFrame;
     if (resolvedTile < 0 || resolvedTile > INT16_MAX)
@@ -1384,7 +1384,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
 
             const std::string name = Lowercase(tokens[cursor + 1].value);
             ActionDefinition definition;
-            std::int32_t parameters[5] = { 0, 1, 1, 1, 0 };
+            std::int32_t parameters[5] = { 0, 1, 0, 1, 0 };
             std::size_t parameterCount = 0;
             cursor += 2;
             while (cursor < tokens.size() && tokens[cursor].line == commandToken.line)
@@ -1398,13 +1398,12 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
 
             definition.startFrame = parameters[0];
             definition.frameCount = parameters[1];
-            definition.frameIncrement = parameters[2];
-            definition.direction = parameters[3];
-            definition.tempo = parameters[4];
-            if (definition.frameCount < 1 ||
-                (definition.direction != 1 && definition.direction != -1) ||
-                definition.tempo < 0)
-                return fail(commandToken, "action declaration has invalid frame or timing values");
+            definition.viewType = parameters[2];
+            definition.frameIncrement = parameters[3];
+            definition.delay = parameters[4];
+            if (definition.frameCount < 1 || definition.viewType < 0 ||
+                definition.viewType > 8 || definition.delay < 0)
+                return fail(commandToken, "action declaration has invalid frame, view type or delay values");
             if (actions_.find(name) == actions_.end() &&
                 actions_.size() >= MaximumDefinitions)
                 return fail(commandToken, "action definition limit exceeded");

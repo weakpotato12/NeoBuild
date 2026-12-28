@@ -2084,7 +2084,7 @@ static void TestScriptRuntime()
 
     const std::string actorActionSource =
         "gamevar action_started 0 2\n"
-        "action test_walk 0 3 1 1 0\n"
+        "action test_walk 0 3 5 1 0\n"
         "actor 1680 42\n"
         "    ifvare action_started 0\n"
         "    {\n"

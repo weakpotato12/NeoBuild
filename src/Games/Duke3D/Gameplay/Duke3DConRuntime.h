@@ -170,9 +170,9 @@ private:
     {
         std::int32_t startFrame = 0;
         std::int32_t frameCount = 1;
+        std::int32_t viewType = 0;
         std::int32_t frameIncrement = 1;
-        std::int32_t direction = 1;
-        std::int32_t tempo = 0;
+        std::int32_t delay = 0;
     };
 
     struct Handler

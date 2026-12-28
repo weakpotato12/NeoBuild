@@ -33,12 +33,14 @@ it is not a compatibility claim.
   register the corresponding NeoBuild map-start, fixed-update, actor-kill and
   pickup handlers. These event names/dispatch points are a bounded subset,
   not full native event sequencing.
-- Top-level `action NAME START FRAMES INCREMENT DIRECTION TEMPO` definitions
+- Top-level `action NAME START FRAMES VIEWTYPE INCREMENT DELAY` definitions
   compile into bounded sequential-frame descriptors. Actor `action NAME`
   commands select the descriptor; relative frame offsets are applied to the
-  actor's stable source tile and loop by the declared frame count. Tempo values
-  0–3 advance on each actor-script update; larger values use four-value timing
-  bands. Directional view layouts are not selected yet.
+  actor's stable source tile and loop by the declared frame count. Frame
+  increments may be negative for reverse playback. Delay values use four-value
+  bands (0–3 advance each actor-script update, 4–7 every second update, 8–11
+  every third, and so on). The view type is retained but directional view
+  selection is not applied yet.
 - Top-level `ai` and `move` declarations are recognized and ignored. Their
   original AI and movement definitions are not compiled.
 
@@ -110,7 +112,7 @@ Actor-body native commands currently include:
   counter each time the command is invoked. The actor system displays
   the resulting relative tile frame while keeping the source tile stable for
   script dispatch, health definitions and save/restore. This is sequential,
-  single-view playback only; directional view selection, interpolation and
+  sequential playback only; view-angle selection, interpolation and
   exact original tic scheduling remain open.
 - `ai NAME` and `move NAME` store symbolic state names only. They do not
   execute original AI or movement definitions, so the built-in simplified AI
