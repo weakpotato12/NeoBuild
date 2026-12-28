@@ -527,6 +527,28 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                  instruction.operation == Operation::PlayGlobalSound) &&
                 (!actors_ || !actors_->CanPlayGlobalConSound(instruction.value)))
                 return false;
+            if (instruction.operation == Operation::SetActorSizeTo ||
+                instruction.operation == Operation::SetActorSizeAt)
+            {
+                if (!actors_ || !actors_->CanMutateActorSprite(spriteIndex) ||
+                    instruction.value < 0 || instruction.value > 255 ||
+                    instruction.value2 < 0 || instruction.value2 > 255)
+                    return false;
+            }
+            if (instruction.operation == Operation::SetActorCstat ||
+                instruction.operation == Operation::AddActorCstat)
+            {
+                if (!actors_ || !actors_->CanMutateActorSprite(spriteIndex) ||
+                    instruction.value < std::numeric_limits<std::int16_t>::min() ||
+                    instruction.value > std::numeric_limits<std::int16_t>::max())
+                    return false;
+            }
+            if (instruction.operation == Operation::SetActorPalette)
+            {
+                if (!actors_ || !actors_->CanMutateActorSprite(spriteIndex) ||
+                    instruction.value < 0 || instruction.value > 255)
+                    return false;
+            }
             if (instruction.operation == Operation::SetActorAction &&
                 instruction.name != "0" &&
                 actions_.find(instruction.name) == actions_.end())
@@ -1228,6 +1250,32 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return fail(commandToken, "invalid " + operation + " tile");
             instruction.operation = operation == "spawn"
                 ? Operation::SpawnConSprite : Operation::ShootConProjectile;
+            cursor += 2;
+        } else if ((operation == "sizeto" || operation == "sizeat") &&
+                   cursor + 2 < tokens.size())
+        {
+            if (!parseValue(tokens[cursor + 1], instruction.value) ||
+                !parseValue(tokens[cursor + 2], instruction.value2) ||
+                instruction.value < 0 || instruction.value > 255 ||
+                instruction.value2 < 0 || instruction.value2 > 255)
+                return fail(commandToken, "invalid " + operation + " repeat values");
+            instruction.operation = operation == "sizeto"
+                ? Operation::SetActorSizeTo : Operation::SetActorSizeAt;
+            cursor += 3;
+        } else if ((operation == "cstat" || operation == "cstator" ||
+                    operation == "spritepal") && cursor + 1 < tokens.size())
+        {
+            if (!parseValue(tokens[cursor + 1], instruction.value))
+                return fail(commandToken, "invalid " + operation + " value");
+            if ((operation == "spritepal" &&
+                 (instruction.value < 0 || instruction.value > 255)) ||
+                (operation != "spritepal" &&
+                 (instruction.value < std::numeric_limits<std::int16_t>::min() ||
+                  instruction.value > std::numeric_limits<std::int16_t>::max())))
+                return fail(commandToken, "out-of-range " + operation + " value");
+            instruction.operation = operation == "cstat" ? Operation::SetActorCstat
+                : operation == "cstator" ? Operation::AddActorCstat
+                                         : Operation::SetActorPalette;
             cursor += 2;
         } else if ((operation == "sound" || operation == "soundonce" ||
                     operation == "stopsound" || operation == "globalsound") &&
@@ -1993,6 +2041,31 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actors_)
                 (void)actors_->PlayGlobalConSound(instruction.value,
                     player_ ? player_->GetPlayerSpriteIndex() : -1);
+            break;
+        case Operation::SetActorSizeTo:
+            if (actors_ && actorContext)
+                (void)actors_->SetActorSizeTo(actorContext->spriteIndex,
+                    instruction.value, instruction.value2);
+            break;
+        case Operation::SetActorSizeAt:
+            if (actors_ && actorContext)
+                (void)actors_->SetActorSizeAt(actorContext->spriteIndex,
+                    instruction.value, instruction.value2);
+            break;
+        case Operation::SetActorCstat:
+            if (actors_ && actorContext)
+                (void)actors_->SetActorCstat(actorContext->spriteIndex,
+                                             instruction.value);
+            break;
+        case Operation::AddActorCstat:
+            if (actors_ && actorContext)
+                (void)actors_->AddActorCstat(actorContext->spriteIndex,
+                                             instruction.value);
+            break;
+        case Operation::SetActorPalette:
+            if (actors_ && actorContext)
+                (void)actors_->SetActorPalette(actorContext->spriteIndex,
+                                               instruction.value);
             break;
         case Operation::SetActorCount:
             if (actorContext && actorContext->state)

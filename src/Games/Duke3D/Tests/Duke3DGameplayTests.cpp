@@ -2019,6 +2019,45 @@ static void TestScriptRuntime()
             "ifpdistl and ifpdistg are strict comparisons at the threshold");
     player.GetMutableState().SetArmor(actorArmorBefore);
 
+    const BuildSprite visualActorBefore = world.sprites[conActorIndex];
+    const std::string actorVisualCommandSource =
+        "gamevar visual_commands_run 0 2\\n"
+        "actor 1680 42\\n"
+        "    ifvare visual_commands_run 0\\n"
+        "    {\\n"
+        "        sizeat 48 48\\n"
+        "        sizeto 49 47\\n"
+        "        cstat 257\\n"
+        "        cstator 4\\n"
+        "        spritepal 21\\n"
+        "        setvar visual_commands_run 1\\n"
+        "    }\\n"
+        "enda\\n";
+    Duke3DConRuntime actorVisualCommandCon;
+    Require(actorVisualCommandCon.LoadFromText(imports, player, interactions, actors,
+                                                actorVisualCommandSource, &error),
+            "actor visual commands compile with bounded operands");
+    Require(actorVisualCommandCon.RunActor(conActorIndex, 1680, 100.0),
+            "sizeat, sizeto, cstat, cstator and spritepal execute natively");
+    Require(world.sprites[conActorIndex].xRepeat == 49 &&
+                world.sprites[conActorIndex].yRepeat == 47 &&
+                world.sprites[conActorIndex].flags == 261 &&
+                world.sprites[conActorIndex].palette == 21,
+            "visual commands update sprite repeats, flags and palette without changing tile identity");
+    world.sprites[conActorIndex].xRepeat = visualActorBefore.xRepeat;
+    world.sprites[conActorIndex].yRepeat = visualActorBefore.yRepeat;
+    world.sprites[conActorIndex].flags = visualActorBefore.flags;
+    world.sprites[conActorIndex].palette = visualActorBefore.palette;
+
+    const std::string invalidVisualSource =
+        "actor 1680 42\\n"
+        "    sizeat 300 48\\n"
+        "enda\\n";
+    Duke3DConRuntime invalidVisualRuntime;
+    Require(!invalidVisualRuntime.LoadFromText(imports, player, interactions,
+                                                actors, invalidVisualSource, &error),
+            "visual commands reject repeat values outside the sprite byte range");
+
     const std::string actorSoundCommandSource =
         "gamevar sound_commands_run 0 2\\n"
         "actor 1680 42\\n"
