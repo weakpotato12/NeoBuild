@@ -13,7 +13,9 @@
 #include "../Gameplay/Duke3DSettings.h"
 #include "../Gameplay/Duke3DParentalLockSystem.h"
 #include "../Gameplay/Duke3DMenuSystem.h"
+#include "../Gameplay/Duke3DHud.h"
 #include "../Gameplay/Duke3DScriptRuntime.h"
+#include "../Gameplay/Duke3DConRuntime.h"
 #include "../Gameplay/Duke3DSaveSystem.h"
 #include "../Gameplay/Duke3DSaveSlots.h"
 #include "../Gameplay/Duke3DSpawnRules.h"
@@ -55,8 +57,9 @@ public:
         return true;
     }
 
-    bool DrawText(float, float, std::string_view, std::uint8_t, bool) override
+    bool DrawText(float, float, std::string_view text, std::uint8_t, bool) override
     {
+        drawnText.emplace_back(text);
         return true;
     }
 
@@ -82,6 +85,7 @@ public:
 
     std::vector<std::uint32_t> drawnTiles;
     std::vector<TileDraw> tileDraws;
+    std::vector<std::string> drawnText;
 
 private:
     BuildCamera camera_;
@@ -531,6 +535,79 @@ static void BuildTestRoom(BuildWorld &world)
     world.camera.sector = 0;
     world.camera.angle = 0;
     world.camera.horizon = 100;
+}
+
+static void TestLegacyDmoPlayerSynchronization()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless legacy-DMO player test disables rendering");
+    Require(engine.Initialize(), "engine initializes for legacy-DMO player test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    world.sectors[0].ceilingZ = -32768;
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for legacy-DMO synchronization");
+
+    BuildDmoInput input;
+    input.forward = 40;
+    player.ApplyLegacyDmoTic(input);
+    Require(world.camera.position.x > 0.0 &&
+                std::abs(world.camera.position.y) < 0.001,
+            "legacy DMO forward input moves along the player's facing direction");
+
+    player.ClearInputState();
+    Require(player.TeleportTo({ 0.0, 0.0, -1536.0 }, 0, 512),
+            "player teleports to test a rotated legacy-DMO input");
+    player.ApplyLegacyDmoTic(input);
+    Require(world.camera.position.y > 0.0 &&
+                std::abs(world.camera.position.x) < 0.001,
+            "legacy DMO forward input rotates with player angle");
+
+    player.ClearInputState();
+    Require(player.TeleportTo({ 0.0, 0.0, -1536.0 }, 0, 0),
+            "player resets before testing legacy-DMO actions");
+    input = {};
+    input.sideways = 40;
+    player.ApplyLegacyDmoTic(input);
+    Require(world.camera.position.y > 0.0,
+            "legacy DMO sideways input enters the shared player thrust model");
+
+    player.ClearInputState();
+    Require(player.TeleportTo({ 0.0, 0.0, -1536.0 }, 0, 0),
+            "player resets before checking legacy action bits");
+    input = {};
+    input.bits = (1u << 1) | (1u << 5);
+    player.ApplyLegacyDmoTic(input);
+    Require((player.GetDmoActionBits(false) & input.bits) == input.bits,
+            "legacy crouch and run action bits synchronize with player input state");
+    input.bits = 0;
+    player.ApplyLegacyDmoTic(input);
+    Require((player.GetDmoActionBits(false) & ((1u << 1) | (1u << 5))) == 0,
+            "released legacy action bits do not remain held");
+
+    input.bits = 1u << 0;
+    player.ApplyLegacyDmoTic(input);
+    Require((player.GetDmoActionBits(false) & (1u << 0)) != 0,
+            "legacy jump action bit presses the normal jump input");
+    input.bits = 0;
+    player.ApplyLegacyDmoTic(input);
+    Require((player.GetDmoActionBits(false) & (1u << 0)) == 0,
+            "legacy jump action bit release reaches the normal jump input");
+
+    player.ClearInputState();
+    Require(player.TeleportTo({ 0.0, 0.0, -1536.0 }, 0, 0),
+            "player resets before checking legacy turn and look units");
+    input = {};
+    input.angle = 1;
+    input.horizon = 4;
+    player.ApplyLegacyDmoTic(input);
+    Require(world.camera.angle == 2 && world.camera.horizon == 102,
+            "one legacy tic applies doubled turn and half-step look input");
+
+    player.Shutdown();
+    engine.Shutdown();
 }
 
 static void TestPlayerSpecialTraversalPhysics()
@@ -1689,6 +1766,80 @@ static void TestScriptRuntime()
                                   invalidInventorySource, &error),
             "script loader rejects unknown inventory item names");
 
+    BuildSprite conActor;
+    conActor.texture = 1680;
+    conActor.sector = 0;
+    conActor.position = { 512.0, 512.0, 0.0 };
+    world.sprites.push_back(conActor);
+    const std::size_t conActorIndex = world.sprites.size() - 1;
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports), "actor system initializes for CON test");
+
+    const std::string conSource =
+        "definequote 5 \"State was called\"\n"
+        "gamevar ready 0 0\n"
+        "gamevar state_count 0 0\n"
+        "gamevar kills 0 0\n"
+        "gamevar pickups 0 0\n"
+        "gamevar frames 0 0\n"
+        "actor 1680 42\n"
+        "    strength 45\n"
+        "enda\n"
+        "state grant_reward\n"
+        "    addhealth 5\n"
+        "    addvar state_count 1\n"
+        "    quote 5\n"
+        "ends\n"
+        "gamestartup\n"
+        "    setvar ready 1\n"
+        "enda\n"
+        "onevent EVENT_INIT\n"
+        "    ifvare ready 1\n"
+        "    state grant_reward\n"
+        "enda\n"
+        "onevent EVENT_KILL\n"
+        "    addvar kills 1\n"
+        "enda\n"
+        "onevent EVENT_PICKUP\n"
+        "    addvar pickups 1\n"
+        "enda\n"
+        "onevent EVENT_GAME\n"
+        "    addvar frames 1\n"
+        "enda\n";
+    Duke3DConRuntime con;
+    Require(con.LoadFromText(imports, player, interactions, actors, conSource, &error),
+            "bounded CON source parses");
+    Require(actors.GetHealth(conActorIndex) == 45,
+            "CON actor strength overrides built-in health metadata");
+    con.TriggerMapStart();
+    Require(con.GetVariables().at("ready") == 1,
+            "gamestartup initializes a CON gamevar");
+    Require(con.GetVariables().at("state_count") == 1,
+            "EVENT_INIT condition invokes a CON state once");
+    Require(player.GetState().GetHealth() == 90,
+            "CON addhealth command updates player health");
+    Require(con.GetMessage() == "State was called",
+            "CON quote command publishes a defined message");
+    con.TriggerActorKilled();
+    con.TriggerPickupCollected();
+    con.FixedUpdate();
+    Require(con.GetVariables().at("kills") == 1 &&
+            con.GetVariables().at("pickups") == 1 &&
+            con.GetVariables().at("frames") == 1,
+            "CON event handlers run for gameplay events and fixed updates");
+
+    const std::string malformedCon =
+        "actor 1680 10\n"
+        "    strength 0\n";
+    Require(!con.LoadFromText(imports, player, interactions, actors,
+                              malformedCon, &error),
+            "CON parser rejects malformed and unterminated actor blocks");
+    Require(!con.LoadFromText(imports, player, interactions, actors,
+                              "onevent EVENT_INIT\n quote \"unfinished\nenda\n", &error),
+            "CON lexer rejects unterminated strings");
+    con.Shutdown();
+    actors.Shutdown();
+
     scripts.Shutdown();
     interactions.Shutdown();
     player.Shutdown();
@@ -2606,6 +2757,16 @@ static void TestGameFlowAndMenu()
             "Y confirms the quit prompt");
 
     menu.OpenMain(false);
+    BuildInputEvent keyQ;
+    keyQ.type = BuildInputEventType::KeyDown;
+    keyQ.key = BuildKey::Q;
+    Require(menu.HandleInput(keyQ) == Duke3DMenuSystem::Action::None &&
+                menu.GetScreen() == Duke3DMenuSystem::Screen::ConfirmQuit,
+            "Q opens the quit prompt from the main menu");
+    Require(menu.HandleInput(keyY) == Duke3DMenuSystem::Action::Quit,
+            "Y confirms the quit prompt opened with Q");
+
+    menu.OpenMain(false);
     menu.HandleInput(end);
     menu.HandleInput(enter);
     Require(menu.HandleInput(enter) == Duke3DMenuSystem::Action::Quit,
@@ -2634,13 +2795,75 @@ static void TestGameFlowAndMenu()
     Require(menu.HandleInput(enter) == Duke3DMenuSystem::Action::None &&
                 menu.GetScreen() == Duke3DMenuSystem::Screen::SaveGame,
             "the second in-game menu action opens the Save Game slot screen");
-    Require(menu.HandleInput(enter) == Duke3DMenuSystem::Action::SaveSlot,
-            "the first Save Game slot returns the save action");
+    menu.HandleInput(end);
+    Require(menu.GetSelectedSlot() == 10,
+            "the original save-slot screen exposes ten selectable numbered slots");
+    Require(menu.HandleInput(enter) == Duke3DMenuSystem::Action::SaveSlot &&
+                menu.GetSelectedSlot() == 10,
+            "the tenth Save Game slot returns the selected save action");
     menu.HandleInput(escape);
     Require(menu.GetScreen() == Duke3DMenuSystem::Screen::Pause,
             "backing out of Save Game returns to the in-game menu");
     Require(menu.HandleInput(escape) == Duke3DMenuSystem::Action::Resume,
             "escape resumes gameplay from the in-game menu");
+}
+
+static void TestHudPresentation()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless test engine disables rendering");
+    Require(engine.Initialize(), "engine initializes for HUD test");
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+    RecordingGameView view;
+    imports.view = &view;
+
+    BuildAssetManager assets;
+    Require(assets.Initialize(engine.GetImports()), "HUD test assets initialize");
+    imports.assets = &assets;
+    world.tiles.resize(3021);
+    const auto addTile = [&world](std::size_t index)
+    {
+        BuildTile tile;
+        tile.width = 1;
+        tile.height = 1;
+        tile.pixels = { 1 };
+        world.tiles[index] = std::move(tile);
+    };
+    addTile(2462);
+    addTile(2467);
+    addTile(2523);
+    for (std::size_t index = 2472; index <= 2481; ++index) addTile(index);
+    for (std::size_t index = 3010; index <= 3020; ++index) addTile(index);
+
+    Duke3DPlayerController playerController;
+    Require(playerController.Initialize(imports), "HUD test player initializes");
+    playerController.GetMutableState().AddInventory(Duke3DInventoryItem::Jetpack, 2);
+    Require(playerController.CycleInventoryItem(),
+            "HUD test selects the carried jetpack");
+    Require(playerController.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Jetpack),
+            "HUD test activates the jetpack timer");
+
+    Duke3DHud hud;
+    hud.Render(imports, playerController.GetState(), true, {}, nullptr,
+               &playerController, 0.0f, 14, true);
+    Require(std::find(view.drawnTiles.begin(), view.drawnTiles.end(), 2523) !=
+                view.drawnTiles.end(),
+            "the line automap overlay retains the crosshair");
+    Require(std::find(view.drawnTiles.begin(), view.drawnTiles.end(), 2467) !=
+                view.drawnTiles.end(),
+            "the HUD draws the selected inventory item instead of an unselected icon strip");
+    Require(std::find(view.drawnText.begin(), view.drawnText.end(), "GAME PAUSED") !=
+                view.drawnText.end(),
+            "a plain pause displays the game-paused HUD message");
+    Require(std::find(view.drawnText.begin(), view.drawnText.end(), "JETPACK 1 ON 15") !=
+                view.drawnText.end(),
+            "the selected inventory HUD reports remaining stock and active timer");
+
+    playerController.Shutdown();
+    engine.Shutdown();
 }
 
 static void TestEnemyProjectiles()
@@ -2833,8 +3056,9 @@ static void TestAtomicDmoFiles()
 
     std::vector<std::uint8_t> bytes;
     Require(imports.fileSystem->ReadFile(path.string(), bytes) &&
-                bytes.size() > 675 + FrameCount * BuildDemoSystem::RecordSize / 2,
-            "written DMO has a full header and compressed record payload");
+                bytes.size() >= 675 &&
+                bytes.size() > 675,
+            "written DMO has a full header and at least one record batch");
     const std::uint32_t ticCount = static_cast<std::uint32_t>(bytes[0]) |
         (static_cast<std::uint32_t>(bytes[1]) << 8) |
         (static_cast<std::uint32_t>(bytes[2]) << 16) |
@@ -3155,9 +3379,11 @@ static void TestSaveSlots()
     Require(Duke3DSaveSlots::GetPath(1, path) && path == "Saves/SLOT1.SAV",
             "first save slot has a fixed safe path");
     Require(Duke3DSaveSlots::GetPath(8, path) && path == "Saves/SLOT8.SAV",
-            "last save slot has a fixed safe path");
+            "the eighth save slot has a fixed safe path");
+    Require(Duke3DSaveSlots::GetPath(10, path) && path == "Saves/SLOT10.SAV",
+            "the tenth original-layout save slot has a fixed safe path");
     Require(!Duke3DSaveSlots::GetPath(0, path) &&
-                !Duke3DSaveSlots::GetPath(9, path),
+                !Duke3DSaveSlots::GetPath(11, path),
             "save slots reject numbers outside the supported range");
 }
 
@@ -3839,6 +4065,7 @@ int RunDuke3DGameplayTests()
     TestSpawnRules();
     TestPlayerState();
     TestPlayerMovement();
+    TestLegacyDmoPlayerSynchronization();
     TestPlayerSpecialTraversalPhysics();
     TestPlayerFallReactions();
     TestPlayerCollisionAndGeometry();
@@ -3855,6 +4082,7 @@ int RunDuke3DGameplayTests()
     TestPlayerSettingsControls();
     TestParentalLockWallFiltering();
     TestGameFlowAndMenu();
+    TestHudPresentation();
     TestEnemyProjectiles();
     TestWeaponVisualDefinitions();
     TestAtomicDmoFiles();

@@ -19,6 +19,8 @@ struct KenBuildTiles final
     static constexpr std::uint16_t Bullet = 98;
     static constexpr std::uint16_t Launcher = 171;
     static constexpr std::uint16_t GrabCannon = 168;
+    static constexpr std::uint16_t Grabber = 167;
+    static constexpr std::uint16_t Missile = 169;
     static constexpr std::uint16_t Airplane = 148;
     static constexpr std::uint16_t Bomb = 100;
     static constexpr std::uint16_t Cannon = 101;
@@ -40,6 +42,8 @@ struct KenBuildPlayerStatus final
 {
     static constexpr std::int16_t Player = 8;
     static constexpr std::int16_t ActiveMonster = 10;
+    static constexpr std::int16_t Projectile = 6;
+    static constexpr std::int16_t Explosion = 5;
 };
 
 struct KenBuildSectorTags final

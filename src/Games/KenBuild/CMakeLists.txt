@@ -1,5 +1,6 @@
 set(KENBUILD_GAMEPLAY_SOURCES
     Gameplay/KenBuildPlayerController.cpp
+    Gameplay/KenBuildCombatSystem.cpp
     Gameplay/KenBuildInteractionSystem.cpp
     Gameplay/KenBuildSound.cpp
     Gameplay/KenBuildHud.cpp)

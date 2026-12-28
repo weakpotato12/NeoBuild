@@ -74,7 +74,34 @@ reactions, knockback and death/respawn handling. This is still partial
 PLAYER.C parity; see [GAME_MODULE_PARITY.md](../../../doc/GAME_MODULE_PARITY.md)
 for the remaining differences.
 
-## Gameplay event scripts
+## Original CON files
+
+When `GAME.CON` is present in the selected game data, the module reads it and
+follows bounded, basename-only `include` directives through the mounted file
+system. The current runtime slice recognizes numeric `define` declarations,
+`gamevar`, `definequote`, actor blocks and their `strength`, `state` routines,
+`gamestartup`, and named `onevent` handlers for `EVENT_INIT`, `EVENT_GAME`,
+`EVENT_KILL` and `EVENT_PICKUP`. Runtime instructions currently implemented
+are `setvar`, `addvar`, `ifvare`, `ifvarn`, `ifvarl`, `ifvarg`, `state`,
+`addhealth` and `quote`. `action`, `ai` and `move` declarations are accepted
+but do not drive actor behavior. Other commands are skipped and counted in a
+startup warning; a parsed file is not proof that its gameplay has been
+reproduced.
+
+The parser caps expanded input at 4 MiB, includes at 32 files and depth 8,
+tokens at 131,072, gamevars at 256, and compiled instructions at 4,096.
+Execution is limited to 2,048 instructions per handler and state nesting of
+8. `gamestartup` currently runs when a map's runtime starts, not once for an
+entire game session. There is no general expression evaluator, conditional
+block syntax, actor AI/action/movement execution, projectile/spawn support,
+file/native access, or complete preprocessor and original CON instruction
+set. Unsupported commands must not be treated as active behavior.
+
+These files are read from the user's installed game data; none are included
+with the module. See [the bounded CON runtime reference](../../../doc/DUKE3D_CON_RUNTIME.md)
+for the exact supported slice and test scope.
+
+## NeoBuild gameplay event scripts
 
 Copy `Data/DUKE3D.SCRIPT.example` to `Data/DUKE3D.SCRIPT` and edit it for your
 map. The script runtime supports these event types:
@@ -95,7 +122,8 @@ integer values that start at zero. A script can activate a matching rule from
 The script loader checks input size, event count, command count, variable count
 and conditional depth. A delayed timer catches up by at most four runs per
 update. Scripts have no file access, native calls, loops or general code
-execution. This is a new format and does not provide CON compatibility.
+execution. This is a NeoBuild-only supplemental event format. It does not parse or
+replace original `GAME.CON`.
 
 ## Save files
 
@@ -146,18 +174,21 @@ Duke3D adds these commands while its module is loaded:
 - `duke_save_slot <1-8>` / `duke_load_slot <1-8>`: save or load a numbered slot.
 - `duke_dmo_record <name>`: record a native single-player `.DMO` file.
 - `duke_dmo_stop`: stop native demo recording or playback.
-- `duke_dmo_play <name>`: play `Demos/<name>.DMO`.
+- `duke_dmo_play <name>`: play a native single-player `Demos/<name>.DMO`.
 
 The console is an engine service. Game modules register and remove their own
 commands during their lifetime; they do not create a separate console or
 access the window and renderer directly. DMO files store player input records,
-not game snapshots. Playback is adapted to NeoBuild's current simulation and
-is not guaranteed to be deterministic with the original Build engine. The
-current engine codec does not yet decode the early 1.0/1.1 shareware DMO layout
-used by the supplied `DEMO1.DMO`, `DEMO2.DMO` and `DEMO3.DMO`; see
-ENGINE_PARITY.md and GAME_MODULE_PARITY.md for the next compatibility
-task. The `duke3d_content_check` executable checks a data directory and map
-before a game session is started.
+not game snapshots. The player can also play the early 1.0/1.1 shareware
+layout; the title attract sequence tries loose `DEMO1.DMO`, `DEMO2.DMO` and
+`DEMO3.DMO` files in the game data directory after 45 seconds on the main menu.
+Legacy demos are clocked at 30 tics per second and apply their inputs to the
+module's player/action systems. Playback still uses NeoBuild's simulation and
+is not guaranteed to be deterministic with the original Build engine. Only
+native `.DMO` playback is supported; missing or malformed demos do not fall
+back to the removed NeoBuild-only `.D3D` replay behavior. The
+`duke3d_content_check` executable checks a data directory and map before a
+game session is started.
 
 
 ## Build and run automated checks

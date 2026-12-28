@@ -1,5 +1,6 @@
 #include "KenBuildHud.h"
 
+#include "KenBuildCombatSystem.h"
 #include "KenBuildPlayerController.h"
 #include "../KenBuildTiles.h"
 #include <Core/BuildWorld.h>
@@ -10,6 +11,7 @@
 
 void KenBuildHud::Render(const BuildGameImports &imports,
                          const KenBuildPlayerController &player,
+                         const KenBuildCombatSystem &combat,
                          bool showAutomap) const
 {
     if (!imports.world || !imports.view) return;
@@ -61,7 +63,8 @@ void KenBuildHud::Render(const BuildGameImports &imports,
     }
 
     const std::string health = "HEALTH " + std::to_string(player.GetHealth());
-    const std::string inventory = "B " + std::to_string(player.GetBombs()) +
+    const std::string inventory = std::string(combat.GetSelectedWeaponDefinition().name) + "  B " +
+        std::to_string(player.GetBombs()) +
         "   M " + std::to_string(player.GetMissiles()) +
         "   G " + std::to_string(player.GetGrabbers());
     // Text is vertically centred in the bar (the font is 8 pixels tall), or

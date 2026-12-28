@@ -1,4 +1,5 @@
 #include "Core/BuildEngine.h"
+#include "Games/KenBuild/Gameplay/KenBuildCombatSystem.h"
 #include "Games/KenBuild/Gameplay/KenBuildInteractionSystem.h"
 #include "Games/KenBuild/Gameplay/KenBuildPlayerController.h"
 #include "Games/KenBuild/Gameplay/KenBuildSound.h"
@@ -448,6 +449,132 @@ struct MovementRoom
     }
 };
 
+static void TestWeaponSelectionAndProjectiles()
+{
+    MovementRoom room;
+    room.Build();
+
+    KenBuildCombatSystem combat;
+    assert(combat.Initialize(room.imports, room.player));
+    std::size_t definitionCount = 0;
+    const KenBuildWeaponDefinition *definitions =
+        KenBuildCombatSystem::GetWeaponDefinitions(definitionCount);
+    assert(definitions && definitionCount == static_cast<std::size_t>(KenBuildWeapon::Count));
+    assert(definitions[0].projectileTile == KenBuildTiles::Bomb);
+    assert(definitions[1].projectileTile == KenBuildTiles::Missile);
+    assert(definitions[2].projectileTile == KenBuildTiles::Grabber);
+
+    room.player.AddBombs(2);
+    room.player.AddMissiles(2);
+    room.player.AddGrabbers(1);
+
+    BuildInputEvent selectMissile;
+    selectMissile.type = BuildInputEventType::KeyDown;
+    selectMissile.key = BuildKey::Digit2;
+    combat.HandleInput(selectMissile);
+    assert(combat.GetSelectedWeapon() == KenBuildWeapon::Missile);
+
+    BuildInputEvent fire;
+    fire.type = BuildInputEventType::KeyDown;
+    fire.key = BuildKey::F;
+    combat.HandleInput(fire);
+    combat.FixedUpdate(3.0 / 280.0);
+    combat.FixedUpdate(3.0 / 280.0);
+    assert(room.player.GetMissiles() == 1);
+    assert(combat.GetActiveProjectileCount() == 1);
+
+    const BuildSprite *missile = nullptr;
+    for (const BuildSprite &sprite : room.imports.world->sprites)
+        if (sprite.status == KenBuildPlayerStatus::Projectile)
+            missile = &sprite;
+    assert(missile);
+    assert(missile->texture == KenBuildTiles::Missile);
+    assert(missile->owner == room.player.GetPlayerSprite());
+    assert(missile->xVelocity == 1024);
+    assert(missile->position.x > 0.0);
+
+    BuildInputEvent selectGrabber = selectMissile;
+    selectGrabber.key = BuildKey::Digit3;
+    combat.HandleInput(selectGrabber);
+    BuildInputEvent fireGrabber = fire;
+    combat.HandleInput(fireGrabber);
+    combat.FixedUpdate(3.0 / 280.0);
+    assert(room.player.GetGrabbers() == 0);
+    assert(combat.GetActiveProjectileCount() == 2);
+
+    BuildInputEvent emptyWeapon = fire;
+    combat.HandleInput(emptyWeapon);
+    combat.FixedUpdate(3.0 / 280.0);
+    assert(combat.GetActiveProjectileCount() == 2);
+
+    combat.Shutdown();
+}
+
+static void TestMonsterDamageAndDeath()
+{
+    MovementRoom room;
+    room.Build();
+
+    BuildTile monsterTile;
+    monsterTile.width = 64;
+    monsterTile.height = 64;
+    monsterTile.pixels.assign(64 * 64, 1);
+    assert(room.imports.assets->StoreTile(KenBuildTiles::BrownMonster, monsterTile));
+
+    BuildSprite monster;
+    monster.position = { 1000.0, 0.0, 0.0 };
+    monster.sector = 0;
+    monster.status = 0;
+    monster.texture = static_cast<std::int16_t>(KenBuildTiles::BrownMonster);
+    monster.xRepeat = 32;
+    monster.yRepeat = 32;
+    const std::int32_t monsterIndex = room.imports.sprites->Create(monster);
+    assert(monsterIndex >= 0);
+
+    KenBuildCombatSystem combat;
+    assert(combat.Initialize(room.imports, room.player));
+    BuildSprite *activeMonster = room.imports.sprites->Get(
+        static_cast<std::size_t>(monsterIndex));
+    assert(activeMonster && activeMonster->status == 2 && activeMonster->lotag == 32);
+
+    room.player.AddMissiles(1);
+    BuildInputEvent selectMissile;
+    selectMissile.type = BuildInputEventType::KeyDown;
+    selectMissile.key = BuildKey::Digit2;
+    combat.HandleInput(selectMissile);
+    BuildInputEvent fire;
+    fire.type = BuildInputEventType::KeyDown;
+    fire.key = BuildKey::F;
+    combat.HandleInput(fire);
+    combat.FixedUpdate(3.0 / 280.0);
+    const BuildSprite *projectile = nullptr;
+    for (const BuildSprite &sprite : room.imports.world->sprites)
+        if (sprite.status == KenBuildPlayerStatus::Projectile)
+            projectile = &sprite;
+    assert(projectile && projectile->position.x == 768.0);
+    const BuildRayHit nextHit = room.imports.geometry->HitScan(
+        projectile->position, projectile->sector, { 1.0, 0.0, 0.0 }, 768.0,
+        true, 0x00010001u);
+    assert(nextHit.hit && nextHit.sprite == monsterIndex);
+    combat.FixedUpdate(3.0 / 280.0);
+    activeMonster = room.imports.sprites->Get(static_cast<std::size_t>(monsterIndex));
+    assert(activeMonster);
+    assert(activeMonster->lotag == 28);
+    assert(combat.GetActiveProjectileCount() == 0);
+
+    assert(!combat.ApplyDamageToSprite(static_cast<std::size_t>(monsterIndex), 0));
+    assert(combat.ApplyDamageToSprite(static_cast<std::size_t>(monsterIndex), 4));
+    assert(activeMonster->lotag == 24 && activeMonster->texture == KenBuildTiles::BrownMonster);
+    assert(combat.ApplyDamageToSprite(static_cast<std::size_t>(monsterIndex), 100));
+    assert(activeMonster->lotag == 0);
+    assert(activeMonster->texture == KenBuildTiles::GiftBox);
+    assert(activeMonster->status == 12);
+    assert((activeMonster->flags & 0x0083u) == 0);
+    assert(!combat.ApplyDamageToSprite(static_cast<std::size_t>(monsterIndex), 1));
+
+    combat.Shutdown();
+}
+
 static void TestIdleDoesNotTurn()
 {
     MovementRoom room;
@@ -524,6 +651,8 @@ static void TestInterpolatedCamera()
 int RunKenBuildGameplayTests()
 {
     TestPickupsAndRespawn();
+    TestWeaponSelectionAndProjectiles();
+    TestMonsterDamageAndDeath();
     TestIdleDoesNotTurn();
     TestWallsContainRunning();
     TestInterpolatedCamera();

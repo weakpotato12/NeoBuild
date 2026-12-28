@@ -245,6 +245,26 @@ bool Duke3DActorSystem::RegisterDefinition(const Duke3DActorDefinition &definiti
     return true;
 }
 
+bool Duke3DActorSystem::SetActorStrength(std::int32_t tile, std::int32_t strength) noexcept
+{
+    auto definition = definitions_.find(tile);
+    if (definition == definitions_.end() || strength <= 0 || strength > 1000000)
+        return false;
+
+    definition->second.health = strength;
+    for (Actor &actor : actors_)
+    {
+        if (!imports_ || !imports_->sprites) break;
+        const BuildSprite *sprite = imports_->sprites->Get(actor.spriteIndex);
+        if (!sprite || sprite->texture != tile) continue;
+        const std::int32_t previousMaximum = actor.maximumHealth;
+        if (actor.health == previousMaximum) actor.health = strength;
+        else actor.health = std::min(actor.health, strength);
+        actor.maximumHealth = strength;
+    }
+    return true;
+}
+
 std::size_t Duke3DActorSystem::BuildActorsFromMap()
 {
     if (!imports_ || !imports_->world) return 0;

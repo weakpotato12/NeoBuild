@@ -392,7 +392,9 @@ void Duke3DPlayerController::ApplyDmoActionKeys(std::uint32_t bits)
     const bool jumpDown = (bits & (1u << 0)) != 0;
     const bool wasJumpDown = IsDown(BuildKey::Space);
     keysDown_[static_cast<std::size_t>(BuildKey::Space)] = jumpDown;
-    keysDown_[static_cast<std::size_t>(BuildKey::LeftControl)] = (bits & (1u << 1)) != 0;
+    const bool crouchDown = (bits & (1u << 1)) != 0;
+    keysDown_[static_cast<std::size_t>(BuildKey::LeftControl)] = crouchDown;
+    keysDown_[static_cast<std::size_t>(BuildKey::RightControl)] = crouchDown;
     keysDown_[static_cast<std::size_t>(BuildKey::LeftShift)] = (bits & (1u << 5)) != 0;
     keysDown_[static_cast<std::size_t>(BuildKey::PageUp)] =
         (bits & ((1u << 3) | (1u << 13))) != 0;
@@ -427,7 +429,7 @@ void Duke3DPlayerController::ApplyLegacyDmoTic(const BuildDmoInput &input)
     damageFlashRemaining_ = std::max(0.0, damageFlashRemaining_ - PlayerPhysicsTicSeconds);
     UpdateVerticalMovement(PlayerPhysicsTicSeconds);
     if (state_.GetHealth() > 0 && !IsHorizontalMovementSuppressed())
-        ApplyHorizontalThrust(input.forward, input.sideways);
+        ApplyCameraRelativeThrust(input.forward, input.sideways);
     UpdatePlayerSprite();
     imports_->view->SetCamera(camera);
 }
@@ -662,25 +664,7 @@ void Duke3DPlayerController::UpdateHorizontalMovement(double deltaSeconds)
     forward = std::clamp(forward, -PlayerMaximumMovementInput, PlayerMaximumMovementInput);
     sideways = std::clamp(sideways, -PlayerMaximumMovementInput, PlayerMaximumMovementInput);
 
-    const double angle = static_cast<double>(camera.angle) *
-        (FullTurn / AngleUnitsPerTurn);
-    const std::int64_t sine = static_cast<std::int64_t>(
-        std::lround(std::sin(angle) * 16384.0));
-    const std::int64_t cosine = static_cast<std::int64_t>(
-        std::lround(std::cos(angle) * 16384.0));
-
-    // Duke3D keeps forward and sideways input independent. Diagonal movement
-    // is not normalized, so it can reach a higher total speed.
-    const std::int64_t forwardX = ShiftRightArithmetic(
-        static_cast<std::int64_t>(forward) * cosine, 9);
-    const std::int64_t forwardY = ShiftRightArithmetic(
-        static_cast<std::int64_t>(forward) * sine, 9);
-    const std::int64_t sideX = ShiftRightArithmetic(
-        -static_cast<std::int64_t>(sideways) * sine, 9);
-    const std::int64_t sideY = ShiftRightArithmetic(
-        static_cast<std::int64_t>(sideways) * cosine, 9);
-
-    ApplyHorizontalThrust(forwardX + sideX, forwardY + sideY);
+    ApplyCameraRelativeThrust(forward, sideways);
 }
 
 bool Duke3DPlayerController::IsHorizontalMovementSuppressed()
@@ -766,6 +750,25 @@ void Duke3DPlayerController::ApplyHorizontalThrust(std::int64_t inputX, std::int
         VerticalClearance, ShallowWaterFloorClearance, PlayerClipMask);
     camera.position = pushed.position;
     camera.sector = pushed.sector;
+}
+
+void Duke3DPlayerController::ApplyCameraRelativeThrust(std::int64_t forward,
+                                                        std::int64_t sideways)
+{
+    const BuildCamera &camera = imports_->world->camera;
+    const double angle = static_cast<double>(camera.angle) *
+        (FullTurn / AngleUnitsPerTurn);
+    const std::int64_t sine = static_cast<std::int64_t>(
+        std::lround(std::sin(angle) * 16384.0));
+    const std::int64_t cosine = static_cast<std::int64_t>(
+        std::lround(std::cos(angle) * 16384.0));
+
+    // The recorded axes are relative to the player's facing direction.
+    const std::int64_t forwardX = ShiftRightArithmetic(forward * cosine, 9);
+    const std::int64_t forwardY = ShiftRightArithmetic(forward * sine, 9);
+    const std::int64_t sideX = ShiftRightArithmetic(-sideways * sine, 9);
+    const std::int64_t sideY = ShiftRightArithmetic(sideways * cosine, 9);
+    ApplyHorizontalThrust(forwardX + sideX, forwardY + sideY);
 }
 
 void Duke3DPlayerController::UpdateVerticalMovement(double deltaSeconds)

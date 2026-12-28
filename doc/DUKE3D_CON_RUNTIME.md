@@ -1,0 +1,65 @@
+# Duke3D original CON runtime slice
+
+The Duke3D module optionally reads user-supplied `GAME.CON`. It follows
+`include` declarations through the engine filesystem, with each include limited
+to a basename. No original CON file or game source is distributed here. This
+document describes the new NeoBuild implementation, not a compatibility
+claim.
+
+## Recognized declarations
+
+- `define NAME INTEGER` adds a numeric symbol. Values use the engine's bounded
+  integer parser.
+- `gamevar NAME INTEGER [FLAGS]` creates a zero-based runtime variable. The
+  optional flags value is parsed but does not implement original variable
+  scoping or persistence rules.
+- `definequote INTEGER "text"` registers a message up to 160 bytes.
+- `actor TILE [STRENGTH] ... strength INTEGER ... enda` records an actor
+  strength override. It applies only to a tile already having a built-in
+  Duke3D actor definition; it does not register a new actor or supply its
+  behavior.
+- `state NAME ... ends` defines a callable state.
+- `gamestartup ... enda` runs when the current CON runtime starts.
+- `onevent EVENT_INIT`, `EVENT_GAME`, `EVENT_KILL` and `EVENT_PICKUP` register
+  handlers for map start, each fixed gameplay update, actor kills and collected
+  pickups, respectively.
+- `action`, `ai` and `move` declaration lines are recognized and ignored.
+
+Executable instructions in startup, event and state bodies are `setvar`,
+`addvar`, the one-instruction conditions `ifvare`, `ifvarn`, `ifvarl` and
+`ifvarg`, `state`, `addhealth`, and `quote`. A quote operand can be a numeric
+`definequote` ID or literal token. Missing state calls and undefined quote IDs
+are harmless no-ops/messages using the supplied token.
+
+The module logs how many unsupported command lines it skipped while loading a
+CON file. Unknown gameplay instructions do not execute. `DUKE3D.SCRIPT`
+continues to work as a separate supplemental NeoBuild event language; it is
+not used to parse or emulate CON.
+
+## Bounds and failure behavior
+
+The loader limits expanded source to 4 MiB, include files to 32, include depth
+to 8, token count to 131,072, line count to 16,384, token length to 4,096
+bytes, definitions and quotes to 512 each, gamevars to 256, event handlers to
+64, and compiled instructions to 4,096. Execution is bounded to 2,048
+instructions per invocation and state-call nesting of 8. Include cycles,
+unsafe include paths, missing included files, unterminated strings/comments,
+malformed recognized declarations and unclosed actor/state/event blocks reject
+the CON load.
+
+`gamestartup` currently runs once per map runtime because gameplay systems and
+the CON runtime are recreated at map start. It is not session-global. The
+subset does not implement the original preprocessor, general expressions,
+multi-line control-flow blocks, variable flags/scopes, actor action/AI/movement,
+weapons, projectiles, spawning, sounds, rendering, file/native calls, or the
+full instruction/event set. Reading a real `GAME.CON` successfully only means
+the supported declarations were parsed; it does not establish original-game
+behavior.
+
+## Regression coverage
+
+`Duke3DGameplayTests.cpp` exercises numeric declarations, actor strength
+overrides, `gamestartup`, an `EVENT_INIT` condition and state call, player
+health/message effects, kill/pickup/game events, an unclosed actor block, and
+an unfinished quoted string. These are generated fixtures, not copied retail
+CON data and not original-executable comparisons.

@@ -16,6 +16,7 @@
 #include "Gameplay/Duke3DPlayerController.h"
 #include "Gameplay/Duke3DTraversalSystem.h"
 #include "Gameplay/Duke3DScriptRuntime.h"
+#include "Gameplay/Duke3DConRuntime.h"
 #include "Gameplay/Duke3DMapEventSystem.h"
 #include "Gameplay/Duke3DSaveSystem.h"
 #include "Gameplay/Duke3DSaveSlots.h"
@@ -97,6 +98,7 @@ private:
     Duke3DMenuSystem menu_;
     Duke3DSettings settings_;
     Duke3DScriptRuntime scripts_;
+    Duke3DConRuntime conRuntime_;
     Duke3DMapEventSystem mapEvents_;
     Duke3DSaveSystem saveSystem_;
     BuildDemoSystem *dmo_ = nullptr;
@@ -107,6 +109,7 @@ private:
     Duke3DHud hud_;
     Duke3DAutomapDiscovery automap_;
     std::uint32_t shownMessageSerial_ = 0;
+    std::uint32_t shownConMessageSerial_ = 0;
     double messageSecondsRemaining_ = 0.0;
     std::size_t observedKillCount_ = 0;
     std::size_t observedPickupCount_ = 0;

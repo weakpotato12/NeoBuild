@@ -74,16 +74,25 @@ placeholder values with values from data you are allowed to use:
 - `DUKE3D.CFG`: saved mouse sensitivity, inverted look and always-run options.
 - `Demos/`: input recordings written by the demo console commands.
 
-`DUKE3D.SCRIPT` is a small, new event language for this module. It is not the
-original CON language and it does not load or translate original CON files.
-See `DUKE3D.SCRIPT.example` for its syntax. Script `activate` commands use
-rules from `DUKE3D.INTERACTIONS` and `DUKE3D.WORLD`.
+Common actor and pickup tile IDs already have built-in starter metadata, so
+`DUKE3D.ACTORS` and `DUKE3D.PICKUPS` are optional extensions or overrides, not
+required catalogues. When a user-provided `GAME.CON` defines actor strength
+for a tile with a built-in actor definition, that value overrides starter
+health. It does not provide the missing AI, animation, attack or movement
+behavior. `DUKE3D.WEAPONS` can replace default weapon view tiles.
 
-`DUKE3D.ACTORS` and `DUKE3D.PICKUPS` can change or add to the built-in
-starting rules for common Duke3D tile numbers. A custom entry for a tile
-replaces its default rule. The example files show the format; their sample
-values are still placeholders. `DUKE3D.WEAPONS` can replace the default
-weapon view tiles.
+When `GAME.CON` exists, the module loads its bounded original-CON runtime
+slice and follows safe, basename-only `include` directives. `DEFS.CON` and
+`USER.CON` are read as CON sources only when included by `GAME.CON`; the sound
+loader may also read them independently for legacy sound definitions. The
+runtime supports selected declarations, states and event handlers only.
+Unsupported instructions are skipped with a startup warning; see
+`doc/DUKE3D_CON_RUNTIME.md` for the implemented syntax and hard limits.
+
+`DUKE3D.SCRIPT` remains a separate NeoBuild-only event language. It does not
+parse, replace or translate original CON files. See
+`DUKE3D.SCRIPT.example` for its syntax. Its `activate` commands use rules from
+`DUKE3D.INTERACTIONS` and `DUKE3D.WORLD`.
 
 The shareware example files document paths that exist in the shareware GRP;
 they do not copy those sounds or tracks into the module. Every path in an

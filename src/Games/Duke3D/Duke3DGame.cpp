@@ -914,15 +914,39 @@ bool Duke3DGame::StartGameplaySystems()
     actors_.SetSpawnSkill(difficulty_);
     player_.SetMovementOptions(settings_.alwaysRun, settings_.mouseSensitivity,
                                settings_.invertMouse, settings_.screenTilting);
-    if (!traversal_.Initialize(*imports_, player_) ||
-        !actors_.Initialize(*imports_, &sounds_) ||
-        !pickups_.Initialize(*imports_) ||
-        !interactions_.Initialize(*imports_) ||
-        !worldSimulation_.Initialize(*imports_, player_, interactions_, &sounds_) ||
-        !worldObjects_.Initialize(*imports_, player_, worldSimulation_, actors_) ||
-        !weapons_.Initialize(*imports_, player_, actors_, &worldObjects_, &sounds_) ||
-        !scripts_.Initialize(*imports_, player_, interactions_) ||
-        !mapEvents_.Initialize(*imports_, &sounds_))
+    std::string error;
+    if (!traversal_.Initialize(*imports_, player_, &error))
+    {
+        std::cerr << "Duke3D: traversal initialization failed: " << error << '\n';
+    } else if (!actors_.Initialize(*imports_, &sounds_))
+        std::cerr << "Duke3D: actor initialization failed\n";
+    else if (!pickups_.Initialize(*imports_))
+        std::cerr << "Duke3D: pickup initialization failed\n";
+    else if (!interactions_.Initialize(*imports_))
+        std::cerr << "Duke3D: interaction initialization failed\n";
+    else if (!worldSimulation_.Initialize(*imports_, player_, interactions_, &sounds_))
+        std::cerr << "Duke3D: world simulation initialization failed\n";
+    else if (!worldObjects_.Initialize(*imports_, player_, worldSimulation_, actors_))
+        std::cerr << "Duke3D: world object initialization failed\n";
+    else if (!weapons_.Initialize(*imports_, player_, actors_, &worldObjects_, &sounds_))
+        std::cerr << "Duke3D: weapon initialization failed\n";
+    else if (!scripts_.Initialize(*imports_, player_, interactions_))
+        std::cerr << "Duke3D: script initialization failed\n";
+    else if (!conRuntime_.Initialize(*imports_, player_, interactions_, actors_, &error))
+        std::cerr << "Duke3D: CON initialization failed: " << error << '\n';
+    else if (!mapEvents_.Initialize(*imports_, &sounds_))
+        std::cerr << "Duke3D: map-event initialization failed\n";
+    else
+    {
+        worldSimulation_.SetMapEventSystem(&mapEvents_);
+        player_.SetActorSystem(&actors_);
+        actors_.SetDifficulty(difficulty_);
+        observedKillCount_ = actors_.GetKillCount();
+        observedPickupCount_ = pickups_.GetCollectedCount();
+        return true;
+    }
+    ShutdownGameplaySystems();
+    return false;
     {
         ShutdownGameplaySystems();
         return false;
@@ -940,6 +964,8 @@ void Duke3DGame::ShutdownGameplaySystems() noexcept
     mapEvents_.Shutdown();
     weapons_.Shutdown();
     traversal_.Shutdown();
+    conRuntime_.Shutdown();
+    shownConMessageSerial_ = 0;
     scripts_.Shutdown();
     worldObjects_.Shutdown();
     worldSimulation_.Shutdown();
@@ -977,6 +1003,13 @@ bool Duke3DGame::StartMap(const std::string &mapName)
     }
     episode_.BeginLevel(imports_->world->mapName);
     scripts_.TriggerMapStart();
+    conRuntime_.TriggerMapStart();
+    if (conRuntime_.GetMessageSerial() != shownConMessageSerial_)
+    {
+        shownConMessageSerial_ = conRuntime_.GetMessageSerial();
+        if (!conRuntime_.GetMessage().empty())
+            scripts_.SetMessage(conRuntime_.GetMessage());
+    }
     showAutomap_ = false;
     automap_.Reset();
     messageSecondsRemaining_ = 0.0;
@@ -1803,15 +1836,43 @@ void Duke3DGame::ProcessInput(const BuildInputEvent &event)
     }
 
     if (event.type == BuildInputEventType::KeyDown && !event.repeat &&
-        (event.key == BuildKey::Escape || event.key == BuildKey::P))
+        event.key == BuildKey::P)
     {
         if (gameFlow_.TogglePause())
         {
+            if (gameFlow_.GetState() == Duke3DGameFlow::State::Paused)
+            {
+                sounds_.StopAllSounds();
+                sounds_.PauseMusic();
+                player_.ClearInputState();
+                weapons_.ClearFireInput();
+                imports_->view->SetMouseCapture(false);
+            } else
+            {
+                sounds_.ResumeMusic();
+                player_.ClearInputState();
+                weapons_.ClearFireInput();
+                imports_->view->SetMouseCapture(true);
+            }
+        }
+        return;
+    }
+
+    if (event.type == BuildInputEventType::KeyDown && !event.repeat &&
+        event.key == BuildKey::Escape)
+    {
+        if (gameFlow_.GetState() == Duke3DGameFlow::State::Playing)
+        {
+            gameFlow_.Pause();
             sounds_.StopAllSounds();
             sounds_.PauseMusic();
             menu_.OpenPause();
             player_.ClearInputState();
             weapons_.ClearFireInput();
+            imports_->view->SetMouseCapture(false);
+        } else if (gameFlow_.GetState() == Duke3DGameFlow::State::Paused)
+        {
+            menu_.OpenPause();
             imports_->view->SetMouseCapture(false);
         }
         return;
@@ -1895,18 +1956,6 @@ void Duke3DGame::ApplyDmoActions(const BuildDmoInput &input)
 void Duke3DGame::FixedUpdate(double deltaSeconds)
 {
     if (!imports_ || !initialized_ || !sessionStarted_ || menu_.IsOpen()) return;
-
-    // Messages stay up for 100 game tics (30 per second), restarting whenever a
-    // new one is posted.
-    if (scripts_.GetMessageSerial() != shownMessageSerial_)
-    {
-        shownMessageSerial_ = scripts_.GetMessageSerial();
-        messageSecondsRemaining_ = MessageDisplaySeconds;
-    }
-    messageSecondsRemaining_ = std::max(0.0, messageSecondsRemaining_ - deltaSeconds);
-
-    // Relative mouse input is enabled only while the player is in the level.
-    imports_->view->SetMouseCapture(true);
     const bool wasPlayingDmo = dmo_->GetMode() == BuildDemoSystem::Mode::Playback;
     const bool legacyDmo = wasPlayingDmo &&
         dmo_->GetHeader().version == BuildDemoSystem::LegacyVersion;
@@ -1946,6 +1995,15 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
         episode_.GetStage() != Duke3DEpisodeSystem::Stage::Playing)
         return;
 
+    // HUD messages use game tics, so pause screens do not consume their lifetime.
+    if (scripts_.GetMessageSerial() != shownMessageSerial_)
+    {
+        shownMessageSerial_ = scripts_.GetMessageSerial();
+        messageSecondsRemaining_ = MessageDisplaySeconds;
+    }
+    messageSecondsRemaining_ = std::max(0.0, messageSecondsRemaining_ - deltaSeconds);
+
+    imports_->view->SetMouseCapture(true);
     episode_.FixedUpdate(deltaSeconds);
     traversal_.FixedUpdate();
 
@@ -2018,6 +2076,7 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
     while (observedKillCount_ < killCount)
     {
         scripts_.TriggerActorKilled();
+        conRuntime_.TriggerActorKilled();
         episode_.AddKill();
         player_.GetMutableState().AddScore(100);
         ++observedKillCount_;
@@ -2027,12 +2086,20 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
     while (observedPickupCount_ < pickupCount)
     {
         scripts_.TriggerPickupCollected();
+        conRuntime_.TriggerPickupCollected();
         episode_.AddPickup();
         player_.GetMutableState().AddScore(25);
         ++observedPickupCount_;
     }
 
     scripts_.FixedUpdate(deltaSeconds);
+    conRuntime_.FixedUpdate();
+    if (conRuntime_.GetMessageSerial() != shownConMessageSerial_)
+    {
+        shownConMessageSerial_ = conRuntime_.GetMessageSerial();
+        if (!conRuntime_.GetMessage().empty())
+            scripts_.SetMessage(conRuntime_.GetMessage());
+    }
     interactions_.FixedUpdate(deltaSeconds);
     worldSimulation_.FixedUpdate(deltaSeconds);
 
@@ -2081,7 +2148,9 @@ void Duke3DGame::Render(const BuildGameFrameContext &context)
             automap_.Update(*imports_->world, imports_->world->camera.sector);
         hud_.Render(*imports_, player_.GetState(), showAutomap_,
                     messageSecondsRemaining_ > 0.0 ? scripts_.GetMessage() : std::string(),
-                    &weapons_, player_.GetDamageFlashAlpha(), player_.GetDamageFlashColor());
+                    &weapons_, &player_, player_.GetDamageFlashAlpha(),
+                    player_.GetDamageFlashColor(),
+                    gameFlow_.GetState() == Duke3DGameFlow::State::Paused && !menu_.IsOpen());
     }
 
     if (menu_.IsOpen())

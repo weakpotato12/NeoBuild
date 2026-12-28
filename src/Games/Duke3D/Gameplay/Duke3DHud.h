@@ -4,6 +4,7 @@
 #include <SDK/BuildGame.h>
 
 class Duke3DWeaponSystem;
+class Duke3DPlayerController;
 
 class Duke3DHud final
 {
@@ -13,6 +14,8 @@ public:
                 bool showAutomap,
                 const std::string &message = {},
                 const Duke3DWeaponSystem *weapons = nullptr,
+                const Duke3DPlayerController *playerController = nullptr,
                 float damageFlash = 0.0f,
-                std::uint8_t damageColor = 14) const;
+                std::uint8_t damageColor = 14,
+                bool gamePaused = false) const;
 };

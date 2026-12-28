@@ -24,6 +24,9 @@ public:
     void AddBombs(std::int32_t amount) noexcept;
     void AddMissiles(std::int32_t amount) noexcept;
     void AddGrabbers(std::int32_t amount) noexcept;
+    bool ConsumeBomb() noexcept;
+    bool ConsumeMissile() noexcept;
+    bool ConsumeGrabber() noexcept;
     void AddFlightTime(std::int32_t lockTicks) noexcept;
     void Damage(std::int32_t amount) noexcept;
     void Heal(std::int32_t amount) noexcept;

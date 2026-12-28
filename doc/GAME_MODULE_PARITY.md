@@ -1,6 +1,6 @@
 # Game module parity
 
-Last updated: 2026-12-04
+Last updated: 2026-12-28
 
 ## Scope
 
@@ -37,7 +37,7 @@ Keep edition data separate. Never claim that shareware testing validates registe
 
 | Original area | Current implementation | Game-level assessment |
 |---|---|---|
-| Original CON runtime (GAMEDEF.C) | New bounded DUKE3D.SCRIPT event format for map start, use, actor death, pickup and timed events | **Not compatible.** It is not the original CON parser/runtime, preprocessor, instruction set or game-rule system. It has no general expressions, functions, loops or script-created actors. |
+| Original CON runtime (GAMEDEF.C) | A bounded independent `GAME.CON` lexer/parser/runtime for include, define, gamevar, definequote, actor-strength, state, startup, event, condition and instruction subsets, plus the separate NeoBuild `DUKE3D.SCRIPT` event format | **Partial implementation, not compatible.** The runtime is independently written and does not implement the original preprocessor, general expressions, variable flags/scopes, full actor/AI/move/action systems, weapons, projectiles, full event coverage or native/source semantics. Duke3DGameplayTests verifies generated subset fixtures only; no retail CON or original-executable behavior is certified. |
 | Player (PLAYER.C) | Physics Parts 1A–1E are merged: horizontal momentum; normal jump/fall; movement/collision/traversal; underwater, scuba, oxygen/drowning, jetpack and crouch; fall reactions, knockback, death movement lock and respawn cleanup | **Partial.** Uses floating-point collision, not bit-exact BUILD fixed-point. Wall-aligned sprite collision and full moving-sector carry/pushers remain open. Fall damage uses a player-local random seed, not original shared RNG call order. Toilet-specific transporter behavior, full landing/death sound/palette/animation, matched camera/eye-height traces and DMO timing remain incomplete. Ladder traversal is a NeoBuild extension, not confirmed Atomic v1.5 behavior. |
 | Actors and bosses (ACTORS.C) | Configurable starter actor definitions and basic AI/state, projectiles, damage and effects | **Major gap.** Full enemy/boss/friendly behavior, attack timing, animation, reactions, knockback and physics are not reproduced. |
 | Weapons and inventory | Weapon ownership/ammo, hitscan and projectile framework, idle/fire view frames, selected pickup/inventory items | **Partial.** Damage, timing, spread, projectile physics and weapon balance are starter values. Reload/equip animations, complete weapon visuals and full original inventory behavior are missing. |
@@ -48,7 +48,7 @@ Keep edition data separate. Never claim that shareware testing validates registe
 | Sound effects (SOUNDS.C, SOUNDEFS.H) | PR #43 merged: joins DEFS.CON/USER.CON sound numbers and aliases, metadata inheritance/overrides, pitch/priority/flags, source ownership, priority stealing, eight-voice Duke3D mixer cap, positional pan/range/attenuation/occlusion/water pitch, player voice/parental/ambience gates and MUSICANDSFX lotag/hitag activation | **Partial.** Not every original sound, xyzsound, callsound, CON, actor, menu and map event is integrated. Exact pitch/mixer output and full edition-wide sound-ID coverage need matched reference comparisons. |
 | Music | Map-to-MIDI manifest and shareware Episode 1 map mapping; Standard MIDI through the engine's required FluidSynth backend | **Partial/unverified.** Map/track coverage, timing and SoundFont timbre/output have not been compared across editions. FluidSynth is separate from sound effects and has no fallback synthesizer. |
 | Intro animation (ANIMLIB.C) | Engine-owned bounded LPF/ANIM decoder/player; Duke3D selects registered/Atomic LOGO.ANM; shareware retains its ART-card sequence | **Implemented path; real-asset result unverified.** Tests use synthetic ANM fixtures. No commercial LOGO.ANM is bundled, so real palette, timing and visual output have not been compared. |
-| Demo recording/playback | Engine-owned single-player DMO service, Record menu path and console commands; current newer stream uses a 675-byte extended header, 12-byte records, 2,520-record flush batches and bounded LZW blocks | **Partial.** The newer layout (version 117/28, packed 10-byte records) is tested with generated fixtures, and the supplied retail Atomic DEMO1/2/3 (headers name E3L11, E4L11 and E4L2; 2706/3936/3237 tics) now decode and start playback from the console. Their runs were only inspected visually at software-GL frame rates; determinism against the original is not verified. The supplied shareware 1.0/1.1 DEMO1/2/3 files (9-byte header, 10-byte records) now decode completely in the engine service (E1L2, E1L6, E1L1; 2933/1645/4090 tics) and play from the title attract loop (45 s idle on the main menu; the demos must sit as loose files next to the GRP, they are not GRP entries). Legacy tics run one per 30 Hz physics step through the player's momentum model with the original input units (turn doubled, look halved). The decoded runs still diverge from the originals: in DEMO3 the player leaves the E1L1 start roof within seconds and ends wedged in a shaft, so deterministic playback is not achieved and the cause (collision, start state or another rule) is not yet isolated. Playback adapts input into NeoBuild's simulation; it is not deterministic original-Build playback. Multiplayer demos are unsupported. |
+| Demo recording/playback | Engine-owned single-player DMO service, Record menu path and console commands; native `.DMO` is the only replay format | **Partial.** The newer layout (version 117/28, packed 10-byte records) is tested with generated fixtures, and the supplied retail Atomic DEMO1/2/3 (headers name E3L11, E4L11 and E4L2; 2706/3936/3237 tics) decode and start playback from the console. The supplied shareware 1.0/1.1 DEMO1/2/3 files (9-byte header, 10-byte records) decode in the engine service (E1L2, E1L6, E1L1; 2933/1645/4090 tics). Legacy tics use camera-relative movement through the player momentum model at 30 Hz, with doubled turn and halved look units. `TestLegacyDmoFiles` covers decoded records, tic delivery and malformed/truncated/trailing stream rejection; `TestLegacyDmoPlayerSynchronization` covers camera-relative axes, action-bit press/release for jump/crouch/run, and turn/look scaling. Stock-demo visual determinism remains unverified and earlier stock DEMO3 inspection showed divergence from the original simulation. The custom `.D3D` format has no playback path. Multiplayer demos are unsupported. |
 | Save/load | Versioned NeoBuild save format, quick save/load, eight numbered slots and transactional restore | **Not original-compatible.** Current save version 9 is project-specific and does not store all transient gameplay/animation/input state. Original Duke3D save compatibility is not implemented. |
 | Multiplayer | No original-compatible game sessions or network gameplay | **Missing.** |
 
@@ -61,21 +61,24 @@ KenBuildGame is a real, separately loaded module and the primary gameplay exampl
 - Player start conventions, input, 280 Hz timing basis, three-tick gameplay step, movement-vector conversion, clip movement and basic vertical movement.
 - Sector trigger tags 1/2; door tags 6/7/8; wall/sprite switches; AL-to-Evil-AL interaction.
 - Health, ammunition and flight pickups with respawn behavior; water-fountain healing.
+- Data-driven bomb/missile/grabber selection and firing; ammunition consumption; status-6 projectile movement and direct hitscan damage to brown monsters; status-12 gift-box death transition.
 - Initial HUD/automap and WAVES.KWV pickup/door/switch sounds.
 
 **Major gaps**
-- Weapon selection/firing/projectiles, enemy AI and status-list simulation.
-- Complete damage/death/rebirth and remaining movement behavior.
+- Enemy movement/attacks and complete status-list simulation; bomb blast damage, grabber homing, bouncing and full projectile physics.
+- Player damage/death/rebirth and remaining movement behavior.
 - Remaining sector tags including warp, swing, revolve and subway.
 - Remaining sound events and original KDM music sequencing.
 - Save/load/replay, multiplayer rules, full HUD/OSD and .def processing.
 - The current movement and sound paths still use approximations; generated tests are not a substitute for loading and comparing the original data.
 
+**Combat evidence (synthetic only):** `KenBuildGameplayTests.cpp` verifies weapon definitions and selection, ammo consumption, empty-ammo firing, projectile movement, a missile hit against a brown-monster fixture, damage, and the death-to-gift-box transition. The headless build completed for `neobuild_tests`, `BuildEngineHost`, and `KenBuildGame`; `ctest --test-dir src/build/kenbuild-review -R 'kenbuild_(gameplay_tests|game_module_smoke)' --output-on-failure` passed **2/2** (`kenbuild_gameplay_tests`, `kenbuild_game_module_smoke`). Tests use generated room/tile fixtures and no original KenBuild data or executable comparison. See [KENBUILD_GAMEPLAY.md](KENBUILD_GAMEPLAY.md) for behavior and limits. This is an implemented slice, not reference-verified game parity.
+
 SampleBuildGame is a loader/SDK regression module only. It is not a game port.
 
 ## Work order
 
-1. **Shareware DMO playback:** the engine reader is done (see `ENGINE_PARITY.md`). Connect decoded legacy input to the title attract path, confirm the tic rate and action bits, and compare simulation playback of all three stock demos. Keep parsing distinct from deterministic game-simulation compatibility.
+1. **Shareware DMO playback:** legacy input is connected to title-attract playback and applied through the player movement/action systems at 30 Hz (see `ENGINE_PARITY.md`). Compare timing, action-bit meanings and simulation playback against original behavior for all three stock demos; generated-fixture tests do not establish deterministic compatibility.
 2. **Original CON support:** build a real lexer/parser/runtime for the selected edition's CON language. Do not expand DUKE3D.SCRIPT and call it CON compatibility.
 3. **Gameplay coverage:** expand player edge cases, actors/bosses, weapon timing/damage, inventory, map interactions and progression against reproducible original-game traces.
 4. **Presentation and audio:** complete HUD/menu/intro coverage, sound-event auditing and matched visual/audio comparisons. Keep shared renderer fidelity tracked in ENGINE_PARITY.md.

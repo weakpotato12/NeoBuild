@@ -319,6 +319,27 @@ void KenBuildPlayerController::AddGrabbers(std::int32_t amount) noexcept
     if (amount > 0) grabbers_ = std::min(999, grabbers_ + amount);
 }
 
+bool KenBuildPlayerController::ConsumeBomb() noexcept
+{
+    if (bombs_ <= 0) return false;
+    --bombs_;
+    return true;
+}
+
+bool KenBuildPlayerController::ConsumeMissile() noexcept
+{
+    if (missiles_ <= 0) return false;
+    --missiles_;
+    return true;
+}
+
+bool KenBuildPlayerController::ConsumeGrabber() noexcept
+{
+    if (grabbers_ <= 0) return false;
+    --grabbers_;
+    return true;
+}
+
 void KenBuildPlayerController::AddFlightTime(std::int32_t lockTicks) noexcept
 {
     if (!imports_ || !imports_->world || lockTicks <= 0) return;
