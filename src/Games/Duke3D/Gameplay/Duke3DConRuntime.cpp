@@ -510,6 +510,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     state.terminated = false;
     std::int16_t sectorLotag = 0;
     std::uint16_t ceilingFlags = 0;
+    std::uint8_t spritePalette = 0;
     std::int32_t verticalGapZ = 0;
     if (imports_ && imports_->world &&
         spriteIndex < imports_->world->sprites.size())
@@ -522,6 +523,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 static_cast<std::size_t>(sprite.sector)];
             sectorLotag = sector.lotag;
             ceilingFlags = sector.ceilingFlags;
+            spritePalette = sprite.palette;
             const std::int64_t gap = (static_cast<std::int64_t>(sector.floorZ) -
                 static_cast<std::int64_t>(sector.ceilingZ)) >> 8;
             verticalGapZ = static_cast<std::int32_t>(std::clamp<std::int64_t>(
@@ -537,6 +539,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         actorHealth,
         sectorLotag,
         ceilingFlags,
+        spritePalette,
         verticalGapZ,
         &state
     };
@@ -723,11 +726,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "lotsofglass" || operation == "lotsofcolour" ||
             operation == "tip")
             return 1;
-        if (operation == "addammo" || operation == "addweapon" ||
-            operation == "sizeto" || operation == "sizeat" ||
-            operation == "debris" || operation == "addinventory" ||
-            operation == "guts" || operation == "palfrom" ||
-            operation == "quake")
+        if (operation == "sizeto" || operation == "sizeat" ||
+            operation == "debris" || operation == "guts" ||
+            operation == "palfrom" || operation == "quake")
             return 1;
         if (operation == "flash" || operation == "palfrom")
             return 2;
@@ -1011,6 +1012,16 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             if (!parseValue(tokens[cursor + 1], instruction.value))
                 return fail(commandToken, "invalid addphealth operand");
             cursor += 2;
+        } else if ((operation == "addammo" || operation == "addweapon" ||
+                    operation == "addinventory") && cursor + 2 < tokens.size())
+        {
+            if (!parseValue(tokens[cursor + 1], instruction.value) ||
+                !parseValue(tokens[cursor + 2], instruction.value2))
+                return fail(commandToken, "invalid " + operation + " operands");
+            instruction.operation = operation == "addammo" ? Operation::AddPlayerAmmo
+                : operation == "addweapon" ? Operation::AddPlayerWeapon
+                                           : Operation::AddPlayerInventory;
+            cursor += 3;
         } else if ((operation == "count" || operation == "strength" ||
                     operation == "addstrength") && cursor + 1 < tokens.size())
         {
@@ -1544,6 +1555,56 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 }
                 player_->GetMutableState().AdjustHealth(
                     instruction.value, atomicHealth);
+            }
+            break;
+        case Operation::AddPlayerAmmo:
+        case Operation::AddPlayerWeapon:
+            if (player_ && instruction.value >= 1 &&
+                instruction.value < static_cast<std::int32_t>(Duke3DWeapon::Count))
+            {
+                const Duke3DWeapon weapon =
+                    static_cast<Duke3DWeapon>(instruction.value);
+                const Duke3DAmmo ammunition = weapon == Duke3DWeapon::Pistol ||
+                    weapon == Duke3DWeapon::Chaingun ? Duke3DAmmo::Bullets
+                    : weapon == Duke3DWeapon::Shotgun ? Duke3DAmmo::Shells
+                    : weapon == Duke3DWeapon::RPG ? Duke3DAmmo::Rockets
+                    : weapon == Duke3DWeapon::PipeBomb ? Duke3DAmmo::PipeBombs
+                    : weapon == Duke3DWeapon::Shrinker ? Duke3DAmmo::ShrinkerCells
+                    : weapon == Duke3DWeapon::Devastator ? Duke3DAmmo::DevastatorRounds
+                    : weapon == Duke3DWeapon::TripMine ? Duke3DAmmo::TripMines
+                    : weapon == Duke3DWeapon::FreezeRay ? Duke3DAmmo::FreezerCells
+                    : Duke3DAmmo::ExpanderCells;
+                if (instruction.operation == Operation::AddPlayerWeapon)
+                    player_->GetMutableState().UnlockWeapon(weapon);
+                player_->GetMutableState().AddAmmo(ammunition, instruction.value2);
+            }
+            break;
+        case Operation::AddPlayerInventory:
+            if (player_ && instruction.value2 > 0)
+            {
+                Duke3DPlayerState &state = player_->GetMutableState();
+                switch (instruction.value)
+                {
+                case 0: state.AddInventory(Duke3DInventoryItem::Steroids, instruction.value2); break;
+                case 1: state.AddArmor(instruction.value2); break;
+                case 2: state.AddInventory(Duke3DInventoryItem::ScubaGear, instruction.value2); break;
+                case 4: state.AddInventory(Duke3DInventoryItem::Jetpack, instruction.value2); break;
+                case 6:
+                    if (actorContext)
+                    {
+                        if (actorContext->spritePalette == 0)
+                            state.AddKeycard(Duke3DKeycard::Red);
+                        else if (actorContext->spritePalette == 21)
+                            state.AddKeycard(Duke3DKeycard::Blue);
+                        else if (actorContext->spritePalette == 23)
+                            state.AddKeycard(Duke3DKeycard::Yellow);
+                    }
+                    break;
+                case 7: state.AddInventory(Duke3DInventoryItem::NightVision, instruction.value2); break;
+                case 9: state.AddInventory(Duke3DInventoryItem::Medkit, instruction.value2); break;
+                case 10: state.AddInventory(Duke3DInventoryItem::ProtectiveBoots, instruction.value2); break;
+                default: break;
+                }
             }
             break;
         case Operation::SetActorCount:
