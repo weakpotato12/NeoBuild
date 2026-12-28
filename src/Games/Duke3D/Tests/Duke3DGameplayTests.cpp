@@ -1777,6 +1777,11 @@ static void TestScriptRuntime()
     secondConActor.position.x += 256.0;
     world.sprites.push_back(secondConActor);
     const std::size_t secondConActorIndex = world.sprites.size() - 1;
+    BuildSprite userActorSprite = conActor;
+    userActorSprite.texture = 32000;
+    userActorSprite.position.y += 256.0;
+    world.sprites.push_back(userActorSprite);
+    const std::size_t userActorIndex = world.sprites.size() - 1;
     Duke3DActorSystem actors;
     Require(actors.Initialize(imports), "actor system initializes for CON test");
 
@@ -2009,6 +2014,7 @@ static void TestScriptRuntime()
         "    ifcansee addvar actor_result 1\\n"
         "    ifhitweapon addvar actor_result 2\\n"
         "    ifactor 1680 addvar actor_result 2048\\n"
+        "    ifactor 999 addvar actor_result 4096\\n"
         "    ifai ai_chase addvar actor_result 4\\n"
         "    ifaction act_idle addvar actor_result 8\\n"
         "    ifmove move_forward addvar actor_result 16\\n"
@@ -2130,7 +2136,9 @@ static void TestScriptRuntime()
                                       userActorState, &error),
             "CON parser compiles useractor declarations into actor scripts");
     const std::int32_t userActorHealth = player.GetState().GetHealth();
-    Require(userActorCon.RunActor(conActorIndex, 32000, 100.0),
+    Require(actors.IsActor(userActorIndex) && actors.GetHealth(userActorIndex) == 20,
+            "useractor declaration registers its matching live map sprite");
+    Require(userActorCon.RunActor(userActorIndex, 32000, 100.0),
             "useractor tile invokes its declared state program");
     Require(player.GetState().GetHealth() == std::min(100, userActorHealth + 1),
             "useractor scripts execute their supported state commands");
