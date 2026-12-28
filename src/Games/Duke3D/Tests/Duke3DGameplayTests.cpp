@@ -2002,6 +2002,20 @@ static void TestScriptRuntime()
     Require(player.GetState().GetHealth() == healthBeforeUnsupportedActor,
             "skipped partial actor scripts do not duplicate fallback AI effects");
 
+    const std::string unknownActorCommandSource =
+        "actor 1680 42\\n"
+        "    addphealth -50\\n"
+        "    unknownnativecommand 0\\n"
+        "enda\\n";
+    Duke3DConRuntime unknownActorCommandCon;
+    Require(unknownActorCommandCon.LoadFromText(imports, player, interactions, actors,
+                                                unknownActorCommandSource, &error),
+            "unknown actor commands remain parseable and bounded");
+    Require(!unknownActorCommandCon.RunActor(conActorIndex, 1680, 100.0),
+            "unknown ordinary commands mark the whole actor program unsupported");
+    Require(player.GetState().GetHealth() == healthBeforeUnsupportedActor,
+            "supported commands are not partially executed before an unknown actor command");
+
     std::string largeState = "gamevar large_count 0 0\nstate large_body\n";
     for (std::size_t index = 0; index < 4097; ++index)
         largeState += "    addvar large_count 1\n";
