@@ -393,6 +393,9 @@ void Duke3DConRuntime::Shutdown() noexcept
     actorStates_.clear();
     actorVariableDefaults_.clear();
     actorScopedVariables_.clear();
+    pendingActorStateErasures_.clear();
+    activeActorSpriteIndex_ = static_cast<std::size_t>(-1);
+    actorScriptRunning_ = false;
     handlers_.clear();
     startup_.clear();
     actorStrengths_.clear();
@@ -513,7 +516,16 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         &state
     };
     std::size_t executionSteps = 0;
+    actorScriptRunning_ = true;
+    activeActorSpriteIndex_ = spriteIndex;
     const bool executed = Run(script->second, 0, executionSteps, &context);
+    const bool terminated = state.terminated;
+    actorScriptRunning_ = false;
+    activeActorSpriteIndex_ = static_cast<std::size_t>(-1);
+    for (const std::size_t removedSprite : pendingActorStateErasures_)
+        actorStates_.erase(removedSprite);
+    pendingActorStateErasures_.clear();
+    if (terminated) actorStates_.erase(spriteIndex);
     if (ownsActorUpdate)
         *ownsActorUpdate = executed && !usesSymbolicActorState;
     return executed;
@@ -523,11 +535,24 @@ std::int32_t Duke3DConRuntime::GetActorVariable(
     std::size_t spriteIndex, const std::string &name) const noexcept
 {
     const auto actor = actorStates_.find(spriteIndex);
-    if (actor == actorStates_.end()) return 0;
-    const auto value = actor->second.variables.find(Lowercase(name));
+    const std::string key = Lowercase(name);
+    if (actor == actorStates_.end())
+    {
+        const auto initial = actorVariableDefaults_.find(key);
+        return initial == actorVariableDefaults_.end() ? 0 : initial->second;
+    }
+    const auto value = actor->second.variables.find(key);
     if (value != actor->second.variables.end()) return value->second;
-    const auto initial = actorVariableDefaults_.find(Lowercase(name));
+    const auto initial = actorVariableDefaults_.find(key);
     return initial == actorVariableDefaults_.end() ? 0 : initial->second;
+}
+
+void Duke3DConRuntime::ForgetActorState(std::size_t spriteIndex) noexcept
+{
+    if (actorScriptRunning_ && activeActorSpriteIndex_ == spriteIndex)
+        pendingActorStateErasures_.insert(spriteIndex);
+    else
+        actorStates_.erase(spriteIndex);
 }
 
 void Duke3DConRuntime::TriggerActorKilled()
