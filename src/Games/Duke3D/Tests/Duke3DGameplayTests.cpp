@@ -1973,10 +1973,14 @@ static void TestScriptRuntime()
                                   actorConSource, &error),
             "actor CON blocks compile into per-tile executable scripts");
     const std::int32_t actorHealthBefore = player.GetState().GetHealth();
+    const std::int32_t actorArmorBefore = player.GetState().GetArmor();
+    player.GetMutableState().SetArmor(10);
     Require(actorCon.RunActor(conActorIndex, 1680, 100.0),
             "actor tile invokes its CON body with sprite context");
     Require(player.GetState().GetHealth() == actorHealthBefore - 2,
             "ifpdistl evaluates the current actor-to-player distance through a called state");
+    Require(player.GetState().GetArmor() == 10,
+            "addphealth changes player health directly without absorbing armor");
     Require(actorCon.RunActor(conActorIndex, 1680, 200.0),
             "actor script can run on a later actor update");
     Require(player.GetState().GetHealth() == actorHealthBefore - 1,
@@ -1985,6 +1989,7 @@ static void TestScriptRuntime()
             "distance boundary keeps the actor script available");
     Require(player.GetState().GetHealth() == actorHealthBefore - 1,
             "ifpdistl and ifpdistg are strict comparisons at the threshold");
+    player.GetMutableState().SetArmor(actorArmorBefore);
     Require(!actorCon.RunActor(conActorIndex, 9999, 100.0),
             "tiles without an actor declaration have no CON actor body");
 
