@@ -1859,8 +1859,8 @@ static void TestScriptRuntime()
             "bounded CON source parses");
     Require(con.GetUnsupportedCommandCount() == 0,
             "CON parser recognizes braces and stock control lines");
-    Require(actors.GetHealth(conActorIndex) == 45,
-            "CON actor strength overrides built-in health metadata");
+    Require(actors.GetHealth(conActorIndex) == 42,
+            "actor header strength sets the built-in actor health override; body strength remains a runtime command");
     con.TriggerMapStart();
     Require(con.GetVariables().at("ready") == 1,
             "gamestartup initializes a CON gamevar");
@@ -1959,6 +1959,81 @@ static void TestScriptRuntime()
     inlineCon.TriggerMapStart();
     Require(inlineCon.GetVariables().at("inline_value") == 19,
             "inline nested branches, else and following commands retain token boundaries");
+
+    const std::string actorConSource =
+        "state actor_distance_reaction\\n"
+        "    ifpdistl 128 addphealth -2\\n"
+        "    else ifpdistg 128 addphealth 1\\n"
+        "ends\\n"
+        "actor 1680 42\\n"
+        "    state actor_distance_reaction\\n"
+        "enda\\n";
+    Duke3DConRuntime actorCon;
+    Require(actorCon.LoadFromText(imports, player, interactions, actors,
+                                  actorConSource, &error),
+            "actor CON blocks compile into per-tile executable scripts");
+    const std::int32_t actorHealthBefore = player.GetState().GetHealth();
+    const std::int32_t actorArmorBefore = player.GetState().GetArmor();
+    player.GetMutableState().SetArmor(10);
+    Require(actorCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor tile invokes its CON body with sprite context");
+    Require(player.GetState().GetHealth() == actorHealthBefore - 2,
+            "ifpdistl evaluates the current actor-to-player distance through a called state");
+    Require(player.GetState().GetArmor() == 10,
+            "addphealth changes player health directly without absorbing armor");
+    Require(actorCon.RunActor(conActorIndex, 1680, 200.0),
+            "actor script can run on a later actor update");
+    Require(player.GetState().GetHealth() == actorHealthBefore - 1,
+            "ifpdistg executes the alternate player-health branch");
+    Require(actorCon.RunActor(conActorIndex, 1680, 128.0),
+            "distance boundary keeps the actor script available");
+    Require(player.GetState().GetHealth() == actorHealthBefore - 1,
+            "ifpdistl and ifpdistg are strict comparisons at the threshold");
+    player.GetMutableState().SetArmor(actorArmorBefore);
+    Require(!actorCon.RunActor(conActorIndex, 9999, 100.0),
+            "tiles without an actor declaration have no CON actor body");
+
+    const std::string unsupportedActorSource =
+        "actor 1680 42\\n"
+        "    ifai 0 addphealth -50\\n"
+        "enda\\n";
+    Duke3DConRuntime unsupportedActorCon;
+    Require(unsupportedActorCon.LoadFromText(imports, player, interactions, actors,
+                                             unsupportedActorSource, &error),
+            "unsupported stock actor blocks remain loadable");
+    const std::int32_t healthBeforeUnsupportedActor = player.GetState().GetHealth();
+    Require(!unsupportedActorCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor scripts containing unsupported predicates do not execute partially");
+    Require(player.GetState().GetHealth() == healthBeforeUnsupportedActor,
+            "skipped partial actor scripts do not duplicate fallback AI effects");
+
+    const std::string unknownActorCommandSource =
+        "actor 1680 42\\n"
+        "    addphealth -50\\n"
+        "    unknownnativecommand 0\\n"
+        "enda\\n";
+    Duke3DConRuntime unknownActorCommandCon;
+    Require(unknownActorCommandCon.LoadFromText(imports, player, interactions, actors,
+                                                unknownActorCommandSource, &error),
+            "unknown actor commands remain parseable and bounded");
+    Require(!unknownActorCommandCon.RunActor(conActorIndex, 1680, 100.0),
+            "unknown ordinary commands mark the whole actor program unsupported");
+    Require(player.GetState().GetHealth() == healthBeforeUnsupportedActor,
+            "supported commands are not partially executed before an unknown actor command");
+
+    std::string oversizedActorSource = "actor 1680 42\\n";
+    for (std::size_t index = 0; index < 2049; ++index)
+        oversizedActorSource += "    addphealth -1\\n";
+    oversizedActorSource += "enda\\n";
+    Duke3DConRuntime oversizedActorCon;
+    Require(oversizedActorCon.LoadFromText(imports, player, interactions, actors,
+                                           oversizedActorSource, &error),
+            "oversized actor scripts parse within the compile-time instruction bound");
+    const std::int32_t healthBeforeOversizedActor = player.GetState().GetHealth();
+    Require(!oversizedActorCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor scripts above the per-update execution budget are rejected at preflight");
+    Require(player.GetState().GetHealth() == healthBeforeOversizedActor,
+            "execution-budget rejection occurs before actor script side effects");
 
     std::string largeState = "gamevar large_count 0 0\nstate large_body\n";
     for (std::size_t index = 0; index < 4097; ++index)
