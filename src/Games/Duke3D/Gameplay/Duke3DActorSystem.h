@@ -115,6 +115,8 @@ public:
                             std::int32_t playerSpriteIndex);
     bool StopConSound(std::int32_t soundNumber);
     bool CanMutateActorSprite(std::size_t spriteIndex) const noexcept;
+    bool CanFallFromCon(std::size_t spriteIndex) const noexcept;
+    bool ApplyConFall(std::size_t spriteIndex, std::int32_t gravity) noexcept;
     bool SetActorSizeTo(std::size_t spriteIndex,
                         std::int32_t xRepeat, std::int32_t yRepeat) noexcept;
     bool SetActorSizeAt(std::size_t spriteIndex,
@@ -159,6 +161,7 @@ private:
         Duke3DActorEffect effect = Duke3DActorEffect::None;
         bool alive = true;
         bool wasHitByWeapon = false;
+        bool conFallActiveThisTick = false;
         BuildVector3 homePosition{};
         bool patrolOutbound = true;
     };
@@ -190,6 +193,8 @@ private:
     void UpdateConMovement(Actor &actor, BuildSprite &sprite,
                            double deltaSeconds,
                            const Duke3DPlayerController &player);
+    void IntegrateConFall(Actor &actor, BuildSprite &sprite,
+                          double deltaSeconds);
     void LaunchProjectile(const Actor &actor, const BuildSprite &sprite,
                           const Duke3DActorDefinition &definition,
                           const BuildCamera &camera);
