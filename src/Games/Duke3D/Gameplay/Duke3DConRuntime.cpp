@@ -1601,7 +1601,12 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     : weapon == Duke3DWeapon::FreezeRay ? Duke3DAmmo::FreezerCells
                     : Duke3DAmmo::ExpanderCells;
                 if (instruction.operation == Operation::AddPlayerWeapon)
-                    player_->GetMutableState().UnlockWeapon(weapon);
+                {
+                    Duke3DPlayerState &state = player_->GetMutableState();
+                    state.UnlockWeapon(weapon);
+                    if (state.GetCurrentWeapon() == Duke3DWeapon::Kick)
+                        state.SelectWeapon(weapon);
+                }
                 player_->GetMutableState().AddAmmo(ammunition, instruction.value2);
             }
             break;
