@@ -1217,17 +1217,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             break;
         case Operation::AddPlayerHealth:
             if (player_)
-            {
-                if (instruction.value < 0)
-                {
-                    const std::int64_t damage = -static_cast<std::int64_t>(instruction.value);
-                    player_->Damage(static_cast<std::int32_t>(std::min<std::int64_t>(
-                        damage, INT32_MAX)));
-                } else if (instruction.value > 0)
-                {
-                    player_->Heal(instruction.value);
-                }
-            }
+                player_->GetMutableState().AdjustHealth(instruction.value);
             break;
         case Operation::Message:
             SetMessage(instruction.text);
