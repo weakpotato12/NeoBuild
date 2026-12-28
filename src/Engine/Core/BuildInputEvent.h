@@ -19,6 +19,12 @@ enum class BuildKey : std::uint8_t
     PageUp, PageDown, Home, End,
     Insert, Delete, Backspace,
     Comma, Period, Minus, Equals, Grave,
+    Slash, Backslash, Semicolon, Apostrophe, LeftBracket, RightBracket,
+    CapsLock, NumLock, ScrollLock, PrintScreen, Pause,
+    Keypad0, Keypad1, Keypad2, Keypad3, Keypad4,
+    Keypad5, Keypad6, Keypad7, Keypad8, Keypad9,
+    KeypadDivide, KeypadMultiply, KeypadMinus, KeypadPlus,
+    KeypadPeriod,
     F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
     Count
 };
@@ -52,6 +58,9 @@ struct BuildInputEvent
     std::int32_t deltaY = 0;
     std::int32_t wheelX = 0;
     std::int32_t wheelY = 0;
+    double preciseWheelX = 0.0;
+    double preciseWheelY = 0.0;
+    bool wheelFlipped = false;
     std::int32_t width = 0;
     std::int32_t height = 0;
     std::uint8_t mouseButton = 0;

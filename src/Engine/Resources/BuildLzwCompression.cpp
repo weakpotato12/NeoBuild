@@ -7,6 +7,8 @@
 
 static constexpr std::size_t BuildLzwHeaderSize = 4;
 static constexpr std::size_t BuildLzwDictionaryCapacity = BuildLzwCompression::MaximumEncodedBlockSize;
+static constexpr std::size_t BuildLzwHashCapacity = 1u << 15u;
+static constexpr std::size_t BuildLzwMaximumCode = 1u << 15u;
 
 static std::uint16_t BuildLzwReadU16(const std::uint8_t *data) noexcept
 {
@@ -23,22 +25,134 @@ static void BuildLzwAppendU16(std::vector<std::uint8_t> &data, std::uint16_t val
 bool BuildLzwCompression::Compress(const std::vector<std::uint8_t> &source,
                                    std::vector<std::uint8_t> &destination)
 {
+    return EncodeBlock(source, destination, Format::Standard);
+}
+
+bool BuildLzwCompression::Compress(const std::vector<std::uint8_t> &source,
+                                   std::vector<std::uint8_t> &destination,
+                                   Format format)
+{
+    return EncodeBlock(source, destination, format);
+}
+
+bool BuildLzwCompression::EncodeBlock(const std::vector<std::uint8_t> &source,
+                                      std::vector<std::uint8_t> &destination,
+                                      Format format) const
+{
     if (source.size() > BlockSize || source.size() > std::numeric_limits<std::uint16_t>::max())
         return false;
+    if (format != Format::Standard && format != Format::Early)
+        return false;
+
+    struct DictionaryEntry
+    {
+        std::uint32_t key = 0;
+        std::uint16_t code = 0;
+    };
+    std::array<DictionaryEntry, BuildLzwHashCapacity> dictionary{};
+    std::vector<std::uint16_t> codes;
+    codes.reserve(source.size());
+
+    if (!source.empty())
+    {
+        std::size_t nextCode = 256;
+        std::uint16_t prefix = source[0];
+        for (std::size_t index = 1; index < source.size(); ++index)
+        {
+            const std::uint32_t key =
+                (static_cast<std::uint32_t>(prefix) << 8u) | source[index];
+            std::size_t slot = (key * 2654435761u) >> 17u;
+            while (dictionary[slot].code != 0 && dictionary[slot].key != key)
+                slot = (slot + 1u) & (BuildLzwHashCapacity - 1u);
+
+            if (dictionary[slot].code != 0)
+            {
+                prefix = dictionary[slot].code;
+                continue;
+            }
+
+            codes.push_back(prefix);
+            if (nextCode < BuildLzwMaximumCode)
+            {
+                dictionary[slot].key = key;
+                dictionary[slot].code = static_cast<std::uint16_t>(nextCode++);
+            }
+            prefix = source[index];
+        }
+        codes.push_back(prefix);
+    }
+
+    std::vector<std::uint8_t> compressed(BuildLzwHeaderSize, 0);
+    std::size_t bitPosition = BuildLzwHeaderSize * 8u;
+    std::size_t currentString = 256;
+    unsigned int bitWidth = format == Format::Early ? 9u : 8u;
+    std::size_t nextWidthAt = format == Format::Early ? 512u : 256u;
+    for (std::uint16_t code : codes)
+    {
+        unsigned int codeWidth = bitWidth;
+        if (format == Format::Standard)
+        {
+            const std::size_t lowerMask = (nextWidthAt >> 1u) - 1u;
+            if ((code & lowerMask) > ((currentString - 1u) & lowerMask))
+                --codeWidth;
+        }
+
+        for (unsigned int bit = 0; bit < codeWidth; ++bit)
+        {
+            const std::size_t byteIndex = bitPosition >> 3u;
+            if (byteIndex == compressed.size())
+                compressed.push_back(0);
+            if ((code & (1u << bit)) != 0)
+                compressed[byteIndex] |= static_cast<std::uint8_t>(1u << (bitPosition & 7u));
+            ++bitPosition;
+        }
+
+        ++currentString;
+        if (format == Format::Early ? currentString >= nextWidthAt : currentString > nextWidthAt)
+        {
+            if (bitWidth < 15u)
+            {
+                ++bitWidth;
+                nextWidthAt <<= 1u;
+            }
+        }
+    }
+
+    if (!codes.empty())
+        compressed.push_back(0);
+
+    if (compressed.size() - BuildLzwHeaderSize >= source.size())
+    {
+        destination.clear();
+        destination.reserve(BuildLzwHeaderSize + source.size());
+        BuildLzwAppendU16(destination, static_cast<std::uint16_t>(source.size()));
+        BuildLzwAppendU16(destination, 0);
+        destination.insert(destination.end(), source.begin(), source.end());
+        return true;
+    }
 
     destination.clear();
-    destination.reserve(BuildLzwHeaderSize + source.size());
+    destination.reserve(compressed.size());
     BuildLzwAppendU16(destination, static_cast<std::uint16_t>(source.size()));
-    BuildLzwAppendU16(destination, 0);
-    destination.insert(destination.end(), source.begin(), source.end());
+    BuildLzwAppendU16(destination, static_cast<std::uint16_t>(codes.size() + 256u));
+    destination.insert(destination.end(),
+                       compressed.begin() + static_cast<std::ptrdiff_t>(BuildLzwHeaderSize),
+                       compressed.end());
     return true;
 }
 
 bool BuildLzwCompression::Decompress(const std::vector<std::uint8_t> &source,
                                      std::vector<std::uint8_t> &destination)
 {
+    return Decompress(source, destination, Format::Standard);
+}
+
+bool BuildLzwCompression::Decompress(const std::vector<std::uint8_t> &source,
+                                     std::vector<std::uint8_t> &destination,
+                                     Format format)
+{
     destination.clear();
-    return DecodeBlock(source.data(), source.size(), destination);
+    return DecodeBlock(source.data(), source.size(), destination, format);
 }
 
 bool BuildLzwCompression::DecodeBlock(const std::uint8_t *source, std::size_t sourceSize,
@@ -46,6 +160,8 @@ bool BuildLzwCompression::DecodeBlock(const std::uint8_t *source, std::size_t so
                                       Format format) const
 {
     if (!source || sourceSize < BuildLzwHeaderSize)
+        return false;
+    if (format != Format::Standard && format != Format::Early)
         return false;
 
     const std::size_t uncompressedSize = BuildLzwReadU16(source);
@@ -57,6 +173,7 @@ bool BuildLzwCompression::DecodeBlock(const std::uint8_t *source, std::size_t so
     if (stringCount == 0)
     {
         const std::size_t copySize = std::min(uncompressedSize, sourceSize - BuildLzwHeaderSize);
+        if (copySize != uncompressedSize) return false;
         if (copySize != 0)
             std::memcpy(destination.data(), source + BuildLzwHeaderSize, copySize);
         return true;
@@ -79,34 +196,61 @@ bool BuildLzwCompression::DecodeBlock(const std::uint8_t *source, std::size_t so
     std::size_t nextWidthAt = early ? 512 : 256;
     stringCount = std::min(stringCount, BuildLzwDictionaryCapacity);
 
-    const auto getBits = [source, sourceSize](std::size_t offset, unsigned int count) noexcept
+    const auto getBits = [source, sourceSize](std::size_t offset, unsigned int count,
+                                               std::uint32_t &value) noexcept
     {
-        std::uint32_t value = 0;
+        if (sourceSize > std::numeric_limits<std::size_t>::max() / 8u)
+            return false;
+        const std::size_t totalBits = sourceSize * 8u;
+        if (offset > totalBits || count > totalBits - offset)
+            return false;
+
+        value = 0;
         for (unsigned int bit = 0; bit < count; ++bit)
         {
             const std::size_t absoluteBit = offset + bit;
-            const std::size_t byteIndex = absoluteBit >> 3;
-            if (byteIndex >= sourceSize) break;
+            const std::size_t byteIndex = absoluteBit >> 3u;
             if ((source[byteIndex] & (1u << (absoluteBit & 7u))) != 0)
                 value |= (1u << bit);
         }
-        return value;
+        return true;
     };
 
     while (currentString < stringCount && outputPosition < uncompressedSize)
     {
-        std::size_t code = getBits(bitPosition, bitWidth) & (nextWidthAt - 1u);
-        bitPosition += bitWidth;
-        if (!early && (code & ((nextWidthAt >> 1u) - 1u)) >
-            ((currentString - 1u) & ((nextWidthAt >> 1u) - 1u)))
+        std::uint32_t code = 0;
+        if (!early)
         {
-            code &= (nextWidthAt >> 1u) - 1u;
-            --bitPosition;
+            const unsigned int narrowWidth = bitWidth - 1u;
+            const std::uint32_t lowerMask =
+                static_cast<std::uint32_t>((nextWidthAt >> 1u) - 1u);
+            std::uint32_t narrowCode = 0;
+            if (!getBits(bitPosition, narrowWidth, narrowCode))
+                return false;
+            if ((narrowCode & lowerMask) > ((currentString - 1u) & lowerMask))
+            {
+                code = narrowCode & lowerMask;
+                bitPosition += narrowWidth;
+            }
+            else
+            {
+                if (!getBits(bitPosition, bitWidth, code))
+                    return false;
+                bitPosition += bitWidth;
+                code &= static_cast<std::uint32_t>(nextWidthAt - 1u);
+            }
+        }
+        else
+        {
+            if (!getBits(bitPosition, bitWidth, code))
+                return false;
+            bitPosition += bitWidth;
+            code &= static_cast<std::uint32_t>(nextWidthAt - 1u);
         }
 
         parentCode[currentString] = static_cast<std::int16_t>(code);
         std::size_t stackSize = 0;
-        std::size_t walk = code;
+        std::size_t walk = static_cast<std::size_t>(code);
         std::size_t safety = 0;
         while (walk >= 256u && walk < currentString &&
                stackSize < reverseStack.size() && safety++ < BuildLzwDictionaryCapacity)
@@ -142,7 +286,8 @@ bool BuildLzwCompression::DecodeBlock(const std::uint8_t *source, std::size_t so
 bool BuildLzwCompression::CompressRecords(const std::vector<std::uint8_t> &records,
                                           std::size_t recordSize,
                                           std::size_t recordCount,
-                                          std::vector<std::uint8_t> &destination)
+                                          std::vector<std::uint8_t> &destination,
+                                          Format format)
 {
     destination.clear();
     if (recordSize == 0 || recordCount == 0)
@@ -179,7 +324,8 @@ bool BuildLzwCompression::CompressRecords(const std::vector<std::uint8_t> &recor
         std::vector<std::uint8_t> block(
             delta.begin() + static_cast<std::ptrdiff_t>(firstByte),
             delta.begin() + static_cast<std::ptrdiff_t>(firstByte + blockSize));
-        if (!Compress(block, encodedBlock) || encodedBlock.size() > std::numeric_limits<std::uint16_t>::max())
+        if (!Compress(block, encodedBlock, format) ||
+            encodedBlock.size() > std::numeric_limits<std::uint16_t>::max())
         {
             destination.clear();
             return false;

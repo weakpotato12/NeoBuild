@@ -421,7 +421,7 @@ bool BuildAnmAnimation::DecodeRunSkipDump(
 
         if (operationKind <= 1u)
         {
-            const std::size_t skipCount = encodedOperation;
+            const std::size_t skipCount = count;
             if (skipCount > destination.size() - destinationOffset)
                 return fail("ANM long-skip operation exceeds image bounds");
             destinationOffset += skipCount;

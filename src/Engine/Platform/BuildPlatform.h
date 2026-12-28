@@ -92,6 +92,7 @@ private:
     bool headless_ = true;
     bool running_ = false;
     bool mouseCaptured_ = false;
+    bool mouseCaptureRequested_ = false;
     bool hasFocus_ = true;
     bool ownsWindow_ = false;
     bool ownsGraphicsContext_ = false;
