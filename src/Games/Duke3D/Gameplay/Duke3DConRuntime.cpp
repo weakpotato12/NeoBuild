@@ -444,6 +444,24 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         {
             if (instruction.operation == Operation::NoOp)
                 return false;
+            if (instruction.operation == Operation::AddPlayerAmmo ||
+                instruction.operation == Operation::AddPlayerWeapon)
+            {
+                if (instruction.value <= 0 ||
+                    instruction.value >= static_cast<std::int32_t>(Duke3DWeapon::Count) ||
+                    instruction.value2 < 0)
+                    return false;
+            }
+            if (instruction.operation == Operation::AddPlayerInventory)
+            {
+                const bool supportedInventory = instruction.value == 0 ||
+                    instruction.value == 1 || instruction.value == 2 ||
+                    instruction.value == 4 || instruction.value == 6 ||
+                    instruction.value == 7 || instruction.value == 9 ||
+                    instruction.value == 10;
+                if (!supportedInventory || instruction.value2 < 0)
+                    return false;
+            }
             if (instruction.operation == Operation::SetActorAction ||
                 instruction.operation == Operation::SetActorAI ||
                 instruction.operation == Operation::SetActorMove)
