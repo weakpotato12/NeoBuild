@@ -30,8 +30,10 @@ it is not a compatibility claim.
   the current actor context.
 - The original `gamestartup` 30-number settings record is parsed at load;
   its eighth value supplies the actor gravity (the stock `USER.CON` value is
-  176). The old `gamestartup ... enda` script block remains a NeoBuild
-  map-start extension, not the original Atomic settings-record syntax.
+  176). Only gravity is currently applied; the other 29 settings are parsed
+  but are not yet connected to their corresponding game systems. The old
+  `gamestartup ... enda` script block remains a NeoBuild map-start extension,
+  not the original Atomic settings-record syntax.
 - `onevent EVENT_INIT`, `EVENT_GAME`, `EVENT_KILL` and `EVENT_PICKUP`
   register the corresponding NeoBuild map-start, fixed-update, actor-kill and
   pickup handlers. These event names/dispatch points are a bounded subset,
@@ -68,10 +70,14 @@ it is not a compatibility claim.
   velocity adjustment, and handles the water-surface tile exceptions for
   octabrains, drones and commanders. High-impact squish/guts/landing sounds,
   the original cached global-z refresh cadence, and complete slope/player/
-  badguy-specific falling cases remain unsupported.
+  badguy-specific falling cases remain unsupported. Fall currently requires
+  the sprite to be registered in the actor system; unregistered scripted sprites
+  and ordinary falling items do not yet receive this actor-fall integration.
 
-At the current game integration boundary, map setup completes before
-`gamestartup` and `EVENT_INIT` are invoked. Each fixed gameplay update runs
+At the current game integration boundary, the stock `gamestartup` settings
+record is parsed during load. Map setup then completes before the retained
+NeoBuild `gamestartup ... enda` map-start extension and `EVENT_INIT` run.
+Each fixed gameplay update runs
 the weapon system, actor system and pickup system first; accumulated actor
 kills are then dispatched as `EVENT_KILL`, followed by collected pickups as
 `EVENT_PICKUP`, and finally the CON fixed-update/`EVENT_GAME` handler. This is
@@ -213,8 +219,9 @@ approximate action and movement implementations.
 The parser has a bounded keyword/operand catalog and is not a complete Atomic
 CON grammar or preprocessor. It does not provide general expressions, full
 variable flags/scopes, original per-player state, directional actor action
-views, complete AI flag semantics, native actor-local physics, broad
-projectile/weapon scripting, actor construction, advanced audio routing,
+views, complete AI flag semantics, native actor-local physics outside the
+registered-actor fall path, broad projectile/weapon scripting, actor
+construction, advanced audio routing,
 unrestricted debris/guts/glass effects and tile-changing commands such as
 `cactor`, inventory commands, sector/wall mutation, rendering, file or native
 calls, multiplayer synchronization, or complete event sequencing. Holoduke
@@ -257,8 +264,8 @@ sound commands and live sprite size/cstat/palette controls, stable source-tile
 damage/save behavior, actor counters and health commands, actor-local gamevar
 persistence and isolation between sprites, `useractor` registration and state
 execution, nearest-scope `break` control flow, stock `gamestartup` gravity
-settings and actor `fall` physics, unsupported-predicate/command fail-closed
-behavior, execution-budget preflight, `killit` termination,
+settings and registered-actor `fall` physics, unsupported-predicate/command
+fail-closed behavior, execution-budget preflight, `killit` termination,
 god-mode suppression, Atomic Health's
 double-health limit and malformed block/string handling. Tests do not copy retail CON
 scripts or compare against original-executable output.

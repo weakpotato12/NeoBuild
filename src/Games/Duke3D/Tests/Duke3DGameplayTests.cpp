@@ -1949,33 +1949,6 @@ static void TestScriptRuntime()
                 : index == 6 ? 53200 : index;
             source += " " + std::to_string(value);
         }
-        source += "\\n";
-        return source;
-    };
-    Duke3DConRuntime stockStartupRuntime;
-    Require(stockStartupRuntime.LoadFromText(imports, player, interactions, actors,
-                makeStartupSettings(176), &error) &&
-                stockStartupRuntime.GetGravity() == 176,
-            "the stock 30-value gamestartup record supplies gravity 176");
-    Duke3DConRuntime customStartupRuntime;
-    Require(customStartupRuntime.LoadFromText(imports, player, interactions, actors,
-                makeStartupSettings(312), &error) &&
-                customStartupRuntime.GetGravity() == 312,
-            "the eighth gamestartup value overrides the default gravity");
-    Duke3DConRuntime invalidStartupRuntime;
-    Require(!invalidStartupRuntime.LoadFromText(imports, player, interactions, actors,
-                makeStartupSettings(1000001), &error),
-            "gamestartup rejects gravity values outside the supported range");
-
-    const auto makeStartupSettings = [](std::int32_t gravity)
-    {
-        std::string source = "gamestartup";
-        for (std::int32_t index = 0; index < 30; ++index)
-        {
-            const std::int32_t value = index == 7 ? gravity
-                : index == 6 ? 53200 : index;
-            source += " " + std::to_string(value);
-        }
         source += "\n";
         return source;
     };

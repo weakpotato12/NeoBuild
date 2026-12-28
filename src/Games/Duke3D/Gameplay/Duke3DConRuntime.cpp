@@ -1394,25 +1394,22 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         // Atomic GAMEDEF.C consumes exactly thirty numeric settings here;
         // the eighth value is the gravitational constant used by actor fall.
         // Retain the old script-block spelling below as a NeoBuild extension.
-        if (command == "gamestartup" && cursor + 30 < tokens.size())
+        std::int32_t firstStartupValue = 0;
+        if (command == "gamestartup" && cursor + 1 < tokens.size() &&
+            parseValue(tokens[cursor + 1], firstStartupValue))
         {
+            if (cursor + 30 >= tokens.size())
+                return fail(commandToken, "gamestartup requires exactly 30 numeric settings");
             std::int32_t startupValues[30]{};
-            bool isSettingsRecord = true;
-            for (std::size_t index = 0; index < 30; ++index)
+            startupValues[0] = firstStartupValue;
+            for (std::size_t index = 1; index < 30; ++index)
                 if (!parseValue(tokens[cursor + 1 + index], startupValues[index]))
-                {
-                    isSettingsRecord = false;
-                    break;
-                }
-
-            if (isSettingsRecord)
-            {
-                if (startupValues[7] < 0 || startupValues[7] > 1000000)
-                    return fail(commandToken, "gamestartup gravity is out of range");
-                gravity_ = startupValues[7];
-                cursor += 31;
-                continue;
-            }
+                    return fail(commandToken, "invalid gamestartup settings record");
+            if (startupValues[7] < 0 || startupValues[7] > 1000000)
+                return fail(commandToken, "gamestartup gravity is out of range");
+            gravity_ = startupValues[7];
+            cursor += 31;
+            continue;
         }
 
         if (command == "define" && cursor + 2 < tokens.size())

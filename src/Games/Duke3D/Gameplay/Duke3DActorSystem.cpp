@@ -1201,7 +1201,9 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
 void Duke3DActorSystem::IntegrateConFall(Actor &actor, BuildSprite &sprite,
                                          double deltaSeconds)
 {
-    if (!imports_ || !imports_->world || !imports_->geometry)
+    if (!imports_ || !imports_->world || !imports_->geometry ||
+        sprite.sector < 0 ||
+        static_cast<std::size_t>(sprite.sector) >= imports_->world->sectors.size())
     {
         actor.conFallActiveThisTick = false;
         return;
