@@ -741,6 +741,13 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 {
                     return fail(commandToken, "invalid comparison value");
                 }
+            } else if (operation == "ifpdistl" || operation == "ifpdistg")
+            {
+                if (!parseValue(tokens[cursor], conditional.compareValue))
+                    return fail(commandToken, "invalid player-distance threshold");
+                conditional.nativeCondition = operation == "ifpdistl"
+                    ? NativeCondition::PlayerDistanceLess
+                    : NativeCondition::PlayerDistanceGreater;
             }
             cursor += *argumentCount;
             if (!parseBranch(cursor, conditional.body, depth + 1))
