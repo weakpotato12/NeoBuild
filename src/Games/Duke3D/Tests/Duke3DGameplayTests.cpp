@@ -1642,6 +1642,8 @@ static void TestTaggedWorldInteraction()
 
     BuildWorld &world = engine.GetWorld();
     BuildTestRoom(world);
+    world.sectors[0].lotag = 1;
+    world.sectors[0].ceilingFlags = 1;
     world.walls[1].lotag = 5;
     world.walls[1].hitag = 2;
     world.camera.position.x = 3500.0;
@@ -2020,6 +2022,11 @@ static void TestScriptRuntime()
         "    ifhitweapon addvar actor_result 2\\n"
         "    ifactor 1680 addvar actor_result 2048\\n"
         "    ifactor 999 addvar actor_result 4096\\n"
+        "    ifonwater addvar actor_result 8192\\n"
+        "    ifinwater addvar actor_result 16384\\n"
+        "    ifoutside addvar actor_result 32768\\n"
+        "    ifgapzl 65 addvar actor_result 65536\\n"
+        "    ifgapzl 64 addvar actor_result 131072\\n"
         "    ifai ai_chase addvar actor_result 4\\n"
         "    ifaction act_idle addvar actor_result 8\\n"
         "    ifmove move_forward addvar actor_result 16\\n"
@@ -2052,7 +2059,7 @@ static void TestScriptRuntime()
             "native actor context executes with geometry visibility and weapon-hit inputs");
     Require(!nativeActorOwnsUpdate,
             "symbolic action/AI/move values leave unimplemented actor motion on fallback AI");
-    Require(nativeActorCon.GetVariables().at("actor_result") == 3071,
+    Require(nativeActorCon.GetVariables().at("actor_result") == 109567,
             "visibility, hit, AI, action, move, counters, strength, player health and random predicates execute");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 8,
             "gamevar flag 2 stores an independent actor-local value");
@@ -2063,7 +2070,7 @@ static void TestScriptRuntime()
             "actor-local state survives a subsequent update");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 9,
             "actor-local variables persist across calls for the same sprite");
-    Require(nativeActorCon.GetVariables().at("actor_result") == 6139,
+    Require(nativeActorCon.GetVariables().at("actor_result") == 219131,
             "false visibility and hit predicates skip only their own branches");
     Require(nativeActorCon.RunActor(secondConActorIndex, 1680, 100.0,
                                     true, false, 42),
