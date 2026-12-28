@@ -389,6 +389,7 @@ void Duke3DConRuntime::Shutdown() noexcept
     variables_.clear();
     constants_.clear();
     states_.clear();
+    actorScripts_.clear();
     handlers_.clear();
     startup_.clear();
     actorStrengths_.clear();
@@ -407,6 +408,23 @@ void Duke3DConRuntime::TriggerMapStart()
         Run(startup_);
     }
     RunEvent(Event::MapStart);
+}
+
+bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
+                                std::int32_t tile,
+                                double playerDistance)
+{
+    const auto script = actorScripts_.find(tile);
+    if (script == actorScripts_.end()) return false;
+
+    const ActorContext context{
+        spriteIndex,
+        tile,
+        std::max(0.0, playerDistance)
+    };
+    std::size_t executionSteps = 0;
+    Run(script->second, 0, executionSteps, &context);
+    return true;
 }
 
 void Duke3DConRuntime::TriggerActorKilled()
@@ -696,8 +714,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
 
             Instruction conditional;
             conditional.operation = Operation::Conditional;
-            conditional.conditionSupported = isVariableCondition(operation);
-            if (conditional.conditionSupported)
+            conditional.conditionSupported = isVariableCondition(operation) ||
+                operation == "ifpdistl" || operation == "ifpdistg";
+            if (isVariableCondition(operation))
             {
                 if (!IsName(tokens[cursor].value))
                     return fail(commandToken, "invalid variable condition");
@@ -773,6 +792,12 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             instruction.operation = Operation::AddHealth;
             if (!parseValue(tokens[cursor + 1], instruction.value))
                 return fail(commandToken, "invalid addhealth operand");
+            cursor += 2;
+        } else if (operation == "addphealth" && cursor + 1 < tokens.size())
+        {
+            instruction.operation = Operation::AddPlayerHealth;
+            if (!parseValue(tokens[cursor + 1], instruction.value))
+                return fail(commandToken, "invalid addphealth operand");
             cursor += 2;
         } else if (operation == "state" && cursor + 1 < tokens.size())
         {
