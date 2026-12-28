@@ -49,8 +49,12 @@ the bounded gamevar table used by generated NeoBuild fixtures. They are not
 claimed as native Duke3D v1.5 predicates; likewise, `gamevar` and `onevent`
 are NeoBuild extensions in this runtime slice. Actor scripts evaluate native `ifpdistl` and `ifpdistg` against the current
 actor-to-player horizontal Euclidean distance, then execute `addphealth` as a
-signed player-health delta. These distance checks are a first implementation
-slice, not a claim of bit-exact original BUILD `ldist` behavior. Native
+signed player-health delta. Negative values decrease health directly without
+using armor absorption; positive values heal up to the current 100-health cap.
+Actor bodies are preflighted against the 2,048-step per-invocation budget, the
+256-gamevar limit and the nesting limit before any command runs. These distance
+checks are a first implementation slice, not a claim of bit-exact original
+BUILD `ldist` behavior. Native
 predicates such as `ifai`, `ifrnd`, `ifaction`, `ifhitweapon`, `ifcount`
 and `ifmove` remain unsupported. Any actor script containing one of those
 predicates or another unsupported instruction is skipped entirely, including
@@ -122,7 +126,7 @@ true/false paths and nearest-`else` binding, same-line nested commands and
 braces, actor script dispatch by tile, native actor distance predicates,
 signed `addphealth`, state calls that retain actor context, unsupported
 same-line predicates, actor bodies containing unknown commands, all-or-nothing
-actor execution, malformed conditional blocks,
+actor execution, execution-budget preflight, malformed conditional blocks,
 kill/pickup/game events, an unclosed actor block, and an unfinished quoted string. These are generated fixtures, not copied retail
 CON data and not original-executable comparisons.
 
