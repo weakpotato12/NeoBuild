@@ -2117,6 +2117,10 @@ static void TestScriptRuntime()
     Require(restoredAtomicHealth.RestoreSaveData(atomicHealthSave) &&
                 restoredAtomicHealth.GetHealth() == player.GetState().GetHealth(),
             "Atomic Health overcharge survives player save-state validation");
+    Duke3DPlayerState::SaveData invalidAtomicHealthSave = atomicHealthSave;
+    invalidAtomicHealthSave.health = 201;
+    Require(!restoredAtomicHealth.RestoreSaveData(invalidAtomicHealthSave),
+            "player save-state validation rejects health above the Atomic Health cap");
 
     Duke3DConRuntime regularHealthCon;
     Require(regularHealthCon.LoadFromText(imports, player, interactions, actors,
