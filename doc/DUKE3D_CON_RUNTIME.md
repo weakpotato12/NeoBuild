@@ -156,6 +156,10 @@ Actor-body native commands currently include:
   Numbered sounds are limited to IDs 0–449 and must exist in the loaded sound
   definitions/assets; missing sounds are silent without forcing actor fallback.
   Exact Atomic multiplayer routing and sound counter timing are not reproduced.
+- `break` exits the current actor-script pass for this update. It neither kills
+  the actor nor erases actor-local gamevars; the break request is cleared before
+  the next actor update. A break inside a called `state` also unwinds the
+  remaining caller statements for that update.
 - `sizeto XREPEAT YREPEAT` moves each repeat toward its target by one unit per
   actor update. Vertical growth is allowed only when the current ART tile height
   fits within the sector's ceiling/floor clearance; shrinking remains allowed.
@@ -239,8 +243,9 @@ parent-owned visual spawn, configured ranged-projectile shoot, numbered actor
 sound commands and live sprite size/cstat/palette controls, stable source-tile
 damage/save behavior, actor counters and health commands, actor-local gamevar
 persistence and isolation between sprites, `useractor` registration and state
-execution, unsupported-predicate/command fail-closed behavior, execution-budget
-preflight, `killit` termination, god-mode suppression, Atomic Health's
+execution, per-update `break` termination, unsupported-predicate/command
+fail-closed behavior, execution-budget preflight, `killit` termination,
+god-mode suppression, Atomic Health's
 double-health limit and malformed block/string handling. Tests do not copy retail CON
 scripts or compare against original-executable output.
 

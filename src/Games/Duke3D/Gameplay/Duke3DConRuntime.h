@@ -87,6 +87,7 @@ private:
     {
         NoOp,
         Conditional,
+        BreakActorScript,
         SetVariable,
         AddVariable,
         SetVariableFromVariable,
@@ -165,6 +166,7 @@ private:
         std::int32_t moveCount = 0;
         std::uint32_t randomSeed = 1;
         bool randomAnglePending = false;
+        bool breakRequested = false;
         bool terminated = false;
     };
 

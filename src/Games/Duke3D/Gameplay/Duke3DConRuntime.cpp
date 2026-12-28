@@ -635,6 +635,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     state.moveCount = state.moveCount == INT32_MAX
         ? state.moveCount : state.moveCount + 1;
     state.motion.moveCounter = state.moveCount;
+    state.breakRequested = false;
     state.terminated = false;
     std::int16_t sectorLotag = 0;
     std::uint16_t ceilingFlags = 0;
@@ -1298,6 +1299,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "strength" ? Operation::SetActorStrength
                                           : Operation::AddActorStrength;
             cursor += 2;
+        } else if (operation == "break")
+        {
+            instruction.operation = Operation::BreakActorScript;
+            ++cursor;
         } else if (operation == "resetcount" || operation == "resetactioncount" ||
                    operation == "killit")
         {
@@ -1790,7 +1795,8 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
     for (const Instruction &instruction : instructions)
     {
         if (actorContext && actorContext->state &&
-            actorContext->state->terminated)
+            (actorContext->state->terminated ||
+             actorContext->state->breakRequested))
             return true;
         if (++executionSteps > MaximumExecutionSteps) return false;
 
@@ -1913,6 +1919,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::NoOp:
             break;
         case Operation::Conditional:
+            break;
+        case Operation::BreakActorScript:
+            if (actorContext && actorContext->state)
+                actorContext->state->breakRequested = true;
             break;
         case Operation::SetVariable:
             if (!writeVariable(instruction.name, instruction.value)) return false;
