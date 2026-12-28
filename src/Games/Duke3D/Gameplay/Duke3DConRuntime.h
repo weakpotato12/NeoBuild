@@ -37,7 +37,7 @@ public:
                   bool hitByWeapon = false, std::int32_t actorHealth = 0,
                   bool *ownsActorUpdate = nullptr);
     std::int32_t GetActorVariable(std::size_t spriteIndex,
-                                  const std::string &name) const noexcept;
+                                  const std::string &name) const;
     void ForgetActorState(std::size_t spriteIndex) noexcept;
     void TriggerActorKilled();
     void TriggerPickupCollected();
@@ -182,9 +182,9 @@ private:
     std::map<std::size_t, ActorLocalState> actorStates_;
     std::map<std::string, std::int32_t> actorVariableDefaults_;
     std::set<std::string> actorScopedVariables_;
-    std::set<std::size_t> pendingActorStateErasures_;
     std::size_t activeActorSpriteIndex_ = static_cast<std::size_t>(-1);
     bool actorScriptRunning_ = false;
+    bool activeActorStateErasePending_ = false;
     std::vector<Handler> handlers_;
     std::vector<Instruction> startup_;
     std::map<std::int32_t, std::int32_t> actorStrengths_;
