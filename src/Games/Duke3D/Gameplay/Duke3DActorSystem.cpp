@@ -659,7 +659,8 @@ const Duke3DActorSystem::Actor *Duke3DActorSystem::FindActor(
 }
 
 void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
-                                          double deltaSeconds)
+                                          double deltaSeconds,
+                                          const Duke3DPlayerController &player)
 {
     if (!conRuntime_ || !imports_ || !imports_->geometry || !imports_->world)
         return;
@@ -669,57 +670,148 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
         !motion.supported)
         return;
 
+    const double ticScale = std::clamp(deltaSeconds * 30.0, 0.0, 4.0);
+    if (ticScale <= 0.0) return;
+
+    constexpr double FullTurn = 6.28318530717958647692;
+    constexpr double AngleScale = FullTurn / 2048.0;
+    constexpr double MaximumHitScanDistance = 1048576.0;
+    constexpr double ActorHeight = 66.0 * 256.0;
+
     std::int32_t randomAngle = 0;
     if (motion.randomAngle &&
         conRuntime_->ConsumeActorRandomAngle(actor.spriteIndex, &randomAngle))
         sprite.angle = static_cast<std::int16_t>(randomAngle);
 
     const BuildCamera &camera = imports_->world->camera;
-    const double dx = camera.position.x - sprite.position.x;
-    const double dy = camera.position.y - sprite.position.y;
-
-    if (motion.facePlayer || motion.facePlayerSmart ||
-        motion.facePlayerSlow || motion.seekPlayer || motion.fleeEnemy)
+    const auto angleToPlayer = [&](double targetX, double targetY)
     {
-        std::int32_t targetAngle = imports_->geometry->GetAngle(
-            static_cast<std::int32_t>(dx), static_cast<std::int32_t>(dy)) & 2047;
-        if (motion.fleeEnemy) targetAngle = (targetAngle + 1024) & 2047;
+        return imports_->geometry->GetAngle(
+            static_cast<std::int32_t>(targetX - sprite.position.x),
+            static_cast<std::int32_t>(targetY - sprite.position.y)) & 2047;
+    };
+    const auto angleDifference = [](std::int32_t current, std::int32_t target)
+    {
+        return ((target - current + 3072) & 2047) - 1024;
+    };
+    const auto turnQuarter = [&](std::int32_t targetAngle)
+    {
+        const std::int32_t current = sprite.angle & 2047;
+        const std::int32_t difference = angleDifference(current, targetAngle);
+        std::int32_t turn = difference >= 0
+            ? difference / 4 : -((-difference + 3) / 4);
+        if (turn > -8 && turn < 0) turn = 0;
+        sprite.angle = static_cast<std::int16_t>((current + turn) & 2047);
+    };
 
-        if (motion.facePlayerSlow)
-        {
-            const std::int32_t current = sprite.angle & 2047;
-            const std::int32_t difference =
-                ((targetAngle - current + 3072) & 2047) - 1024;
-            const std::int32_t maximumTurn = std::max(1,
-                static_cast<std::int32_t>(std::lround(deltaSeconds * 30.0 * 32.0)));
-            const std::int32_t turn = std::clamp(
-                difference, -maximumTurn, maximumTurn);
-            sprite.angle = static_cast<std::int16_t>((current + turn) & 2047);
-        } else
-            sprite.angle = static_cast<std::int16_t>(targetAngle);
+    // Atomic move() handles the flags independently, rather than collapsing
+    // all player-facing modes into one direct angle assignment.
+    if (motion.facePlayer)
+        turnQuarter(angleToPlayer(camera.position.x, camera.position.y));
+
+    if (motion.spin)
+    {
+        const std::int32_t phase = (motion.moveCounter << 3) & 2047;
+        const std::int32_t spinStep = static_cast<std::int32_t>(std::lround(
+            std::sin(static_cast<double>(phase) * AngleScale) * 256.0 * ticScale));
+        sprite.angle = static_cast<std::int16_t>(
+            (static_cast<std::int32_t>(sprite.angle) + spinStep) & 2047);
     }
 
-    const double ticScale = std::clamp(deltaSeconds * 30.0, 0.0, 4.0);
-    const double response = std::clamp(ticScale * 0.5, 0.0, 1.0);
-    if (motion.accelerateHorizontal)
-        actor.horizontalVelocity +=
-            (static_cast<double>(motion.horizontalSpeed) -
-             actor.horizontalVelocity) * response;
-    if (motion.accelerateVertical)
-        actor.verticalVelocity +=
-            (static_cast<double>(motion.verticalSpeed) * 16.0 -
-             actor.verticalVelocity) * response;
+    if (motion.facePlayerSlow)
+    {
+        const std::int32_t current = sprite.angle & 2047;
+        const std::int32_t difference = angleDifference(
+            current, angleToPlayer(camera.position.x, camera.position.y));
+        const std::int32_t turn = difference == 0 ? 0 : (difference > 0 ? 32 : -32);
+        sprite.angle = static_cast<std::int16_t>(
+            (current + static_cast<std::int32_t>(std::lround(turn * ticScale))) & 2047);
+    }
 
     if (motion.jumpToPlayer && motion.moveCounter < 16)
     {
-        const double phase = (512.0 + motion.moveCounter * 16.0) *
-            (6.28318530717958647692 / 2048.0);
-        actor.verticalVelocity -= std::sin(phase) * 512.0 * ticScale;
+        const std::int32_t phase = (512 + (motion.moveCounter << 4)) & 2047;
+        actor.verticalVelocity -= std::sin(static_cast<double>(phase) * AngleScale) *
+            512.0 * ticScale;
     }
-    if (motion.spin)
-        sprite.angle = static_cast<std::int16_t>(
-            (static_cast<std::int32_t>(sprite.angle) +
-             std::max(1, static_cast<std::int32_t>(std::lround(ticScale * 8.0)))) & 2047);
+
+    if (motion.facePlayerSmart)
+    {
+        const BuildVector2 velocity = player.GetHorizontalVelocity();
+        turnQuarter(angleToPlayer(
+            camera.position.x + velocity.x / 768.0,
+            camera.position.y + velocity.y / 768.0));
+    }
+
+    // geth/getv add the faster half-delta convergence first. alterang() then
+    // applies its baseline one-fifth convergence on every active movement.
+    const double substepCount = std::max(1.0, std::ceil(ticScale));
+    const double subTicScale = ticScale / substepCount;
+    for (std::int32_t step = 0;
+         step < static_cast<std::int32_t>(substepCount); ++step)
+    {
+        const double targetHorizontal = static_cast<double>(motion.horizontalSpeed);
+        const double targetVertical = static_cast<double>(motion.verticalSpeed) * 16.0;
+
+        if (motion.accelerateHorizontal)
+            actor.horizontalVelocity +=
+                (targetHorizontal - actor.horizontalVelocity) * (subTicScale / 2.0);
+        actor.horizontalVelocity +=
+            (targetHorizontal - actor.horizontalVelocity) * (subTicScale / 5.0);
+
+        if (motion.accelerateVertical)
+            actor.verticalVelocity +=
+                (targetVertical - actor.verticalVelocity) * (subTicScale / 2.0);
+        if (actor.verticalVelocity < 648.0)
+            actor.verticalVelocity +=
+                (targetVertical - actor.verticalVelocity) * (subTicScale / 5.0);
+    }
+
+    // alterang() seeks periodically while moving and faces directly while stopped.
+    // Holoduke/last-shot ownership is outside this bounded clean-room slice.
+    if (motion.seekPlayer)
+    {
+        const std::int32_t seekTic = motion.moveCounter & 31;
+        const std::int32_t targetAngle = angleToPlayer(
+            camera.position.x, camera.position.y);
+        if (std::abs(actor.horizontalVelocity) < 1.0)
+            sprite.angle = static_cast<std::int16_t>(targetAngle);
+        else if (seekTic > 18 && seekTic < 26)
+            turnQuarter(targetAngle);
+    }
+
+    // fleeenemy and furthestdir use furthestangle() in the reference: compare
+    // two opposite geometry hitscans and choose the more open direction.
+    if ((motion.fleeEnemy || motion.furthestDirection) &&
+        (motion.moveCounter & 31) == 0)
+    {
+        const BuildVector3 origin{
+            sprite.position.x,
+            sprite.position.y,
+            sprite.position.z - 8.0 * 256.0
+        };
+        double furthestDistance = -1.0;
+        std::int32_t furthestAngle = sprite.angle & 2047;
+        for (std::int32_t candidate = 0; candidate < 2; ++candidate)
+        {
+            const std::int32_t angle = (furthestAngle + candidate * 1024) & 2047;
+            const double radians = static_cast<double>(angle) * AngleScale;
+            const BuildVector3 direction{
+                std::cos(radians), std::sin(radians), 0.0
+            };
+            const BuildRayHit hit = imports_->geometry->HitScan(
+                origin, sprite.sector, direction, MaximumHitScanDistance,
+                true, ActorClipMask);
+            const double distance = hit.hit
+                ? hit.distance : MaximumHitScanDistance;
+            if (distance > furthestDistance)
+            {
+                furthestDistance = distance;
+                furthestAngle = angle;
+            }
+        }
+        sprite.angle = static_cast<std::int16_t>(furthestAngle);
+    }
 
     double horizontalDistance = actor.horizontalVelocity * ticScale;
     if (actor.effect == Duke3DActorEffect::Shrunk)
@@ -727,8 +819,7 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
 
     if (std::abs(horizontalDistance) > 0.001)
     {
-        const double radians = static_cast<double>(sprite.angle & 2047) *
-            (6.28318530717958647692 / 2048.0);
+        const double radians = static_cast<double>(sprite.angle & 2047) * AngleScale;
         const BuildVector2 delta{
             std::cos(radians) * horizontalDistance,
             std::sin(radians) * horizontalDistance
@@ -737,7 +828,7 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
         const double radius = definition ? definition->collisionRadius : 64.0;
         const BuildMoveResult moved = imports_->geometry->ClipMove(
             sprite.position, sprite.sector, delta, radius,
-            MovementClipHeight, MovementClipHeight, ActorClipMask);
+            ActorHeight, 0.0, ActorClipMask);
         sprite.position = moved.position;
         sprite.sector = static_cast<std::int16_t>(moved.sector);
     }
@@ -745,24 +836,22 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
     if (std::abs(actor.verticalVelocity) > 0.001)
     {
         sprite.position.z += actor.verticalVelocity * ticScale;
-        if (sprite.sector >= 0 &&
-            static_cast<std::size_t>(sprite.sector) < imports_->world->sectors.size())
+        const Duke3DActorDefinition *definition = FindDefinition(actor.baseTile);
+        const double radius = definition ? definition->collisionRadius : 64.0;
+        const BuildVerticalRange range = imports_->geometry->GetZRange(
+            sprite.position, sprite.sector, radius, ActorClipMask);
+        const double ceilingLimit = range.ceilingZ + ActorHeight;
+        const double floorLimit = range.floorZ;
+        if (sprite.position.z < ceilingLimit)
         {
-            const BuildSector &sector =
-                imports_->world->sectors[static_cast<std::size_t>(sprite.sector)];
-            const double ceilingLimit = sector.ceilingZ + MovementClipHeight;
-            const double floorLimit = sector.floorZ - MovementClipHeight;
-            if (sprite.position.z < ceilingLimit)
-            {
-                sprite.position.z = ceilingLimit;
-                if (actor.verticalVelocity < 0.0)
-                    actor.verticalVelocity = 0.0;
-            } else if (sprite.position.z > floorLimit)
-            {
-                sprite.position.z = floorLimit;
-                if (actor.verticalVelocity > 0.0)
-                    actor.verticalVelocity = 0.0;
-            }
+            sprite.position.z = ceilingLimit;
+            if (actor.verticalVelocity < 0.0)
+                actor.verticalVelocity *= 0.5;
+        } else if (sprite.position.z > floorLimit)
+        {
+            sprite.position.z = floorLimit;
+            if (actor.verticalVelocity > 0.0)
+                actor.verticalVelocity = 0.0;
         }
     }
 }
@@ -817,7 +906,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     if (actorScriptExecuted && conOwnsActorUpdate)
     {
         if (actor.effect != Duke3DActorEffect::Frozen)
-            UpdateConMovement(actor, *sprite, deltaSeconds);
+            UpdateConMovement(actor, *sprite, deltaSeconds, player);
         return;
     }
 

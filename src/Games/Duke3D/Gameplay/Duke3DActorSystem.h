@@ -164,7 +164,8 @@ private:
     void UpdateActor(Actor &actor, double deltaSeconds,
                     Duke3DPlayerController &player);
     void UpdateConMovement(Actor &actor, BuildSprite &sprite,
-                           double deltaSeconds);
+                           double deltaSeconds,
+                           const Duke3DPlayerController &player);
     void LaunchProjectile(const Actor &actor, const BuildSprite &sprite,
                           const Duke3DActorDefinition &definition,
                           const BuildCamera &camera);

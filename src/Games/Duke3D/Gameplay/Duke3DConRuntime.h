@@ -27,6 +27,7 @@ struct Duke3DActorMotion
     bool spin = false;
     bool seekPlayer = false;
     bool fleeEnemy = false;
+    bool furthestDirection = false;
     bool randomAngle = false;
     bool supported = true;
 };

@@ -2144,6 +2144,48 @@ static void TestScriptRuntime()
             "the actor system applies acceleration from a selected CON move");
     actors.SetConRuntime(nullptr);
 
+    const std::string baselineMoveSource =
+        "gamevar baseline_initialized 0 2\\n"
+        "action baseline_idle 0\\n"
+        "move baseline_forward 48 0\\n"
+        "ai baseline_seek baseline_idle baseline_forward seekplayer\\n"
+        "actor 1680 42\\n"
+        "    ifvare baseline_initialized 0\\n"
+        "    {\\n"
+        "        ai baseline_seek\\n"
+        "        setvar baseline_initialized 1\\n"
+        "    }\\n"
+        "enda\\n";
+    Duke3DConRuntime baselineMoveCon;
+    Require(baselineMoveCon.LoadFromText(imports, player, interactions, actors,
+                                          baselineMoveSource, &error),
+            "baseline AI movement without geth/getv compiles");
+    std::vector<Duke3DActorSaveState> baselineActors = actors.CaptureSaveState();
+    for (Duke3DActorSaveState &state : baselineActors)
+    {
+        state.horizontalVelocity = 0.0;
+        state.verticalVelocity = 0.0;
+    }
+    Require(actors.RestoreSaveState(baselineActors),
+            "actor velocities can be reset before the baseline convergence test");
+    actors.SetConRuntime(&baselineMoveCon);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    const std::vector<Duke3DActorSaveState> baselineMovedActors =
+        actors.CaptureSaveState();
+    const auto baselineMovedActor = std::find_if(
+        baselineMovedActors.begin(), baselineMovedActors.end(),
+        [conActorIndex](const Duke3DActorSaveState &entry)
+        { return entry.spriteIndex == conActorIndex; });
+    Duke3DActorMotion baselineMotion;
+    Require(baselineMoveCon.GetActorMotion(conActorIndex, &baselineMotion) &&
+                !baselineMotion.accelerateHorizontal &&
+                baselineMotion.horizontalSpeed == 48,
+            "a move without geth retains its declared horizontal target");
+    Require(baselineMovedActor != baselineMovedActors.end() &&
+                baselineMovedActor->horizontalVelocity > 0.0,
+            "active moves converge toward their horizontal target without geth");
+    actors.SetConRuntime(nullptr);
+
     const std::string unsupportedMoveSource =
         "action act_idle 0\\n"
         "move unsafe_move 32 0\\n"
@@ -2151,6 +2193,19 @@ static void TestScriptRuntime()
         "actor 1680 42\\n"
         "    ai unsafe_ai\\n"
         "enda\\n";
+    const std::string furthestMoveSource =
+        "action act_idle 0\\n"
+        "move escape_move 32 0\\n"
+        "ai escape_ai act_idle escape_move furthestdir\\n"
+        "actor 1680 42\\n"
+        "    ai escape_ai\\n"
+        "enda\\n";
+    Duke3DConRuntime furthestMoveCon;
+    Require(furthestMoveCon.LoadFromText(imports, player, interactions, actors,
+                                          furthestMoveSource, &error),
+            "furthestdir AI movement descriptors compile");
+    Require(furthestMoveCon.RunActor(conActorIndex, 1680, 100.0),
+            "furthestdir actors remain executable through the hitscan movement path");
     Duke3DConRuntime unsupportedMoveCon;
     Require(unsupportedMoveCon.LoadFromText(imports, player, interactions, actors,
                                              unsupportedMoveSource, &error),

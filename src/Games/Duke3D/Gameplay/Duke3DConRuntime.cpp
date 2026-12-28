@@ -121,8 +121,8 @@ bool AddActorMoveFlag(const std::string &name, Duke3DActorMotion &motion)
     else if (name == "randomangle") motion.randomAngle = true;
     else if (name == "seekplayer") motion.seekPlayer = true;
     else if (name == "fleeenemy") motion.fleeEnemy = true;
-    else if (name == "dodgebullet" || name == "furthestdir")
-        motion.supported = false;
+    else if (name == "furthestdir") motion.furthestDirection = true;
+    else if (name == "dodgebullet") motion.supported = false;
     return true;
 }
 
@@ -708,7 +708,7 @@ bool Duke3DConRuntime::GetActorMotion(std::size_t spriteIndex,
         motion->accelerateHorizontal || motion->accelerateVertical ||
         motion->facePlayer || motion->facePlayerSlow || motion->facePlayerSmart ||
         motion->jumpToPlayer || motion->spin || motion->seekPlayer ||
-        motion->fleeEnemy || motion->randomAngle;
+        motion->fleeEnemy || motion->furthestDirection || motion->randomAngle;
 }
 
 bool Duke3DConRuntime::ConsumeActorRandomAngle(std::size_t spriteIndex,
