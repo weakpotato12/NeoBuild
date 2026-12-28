@@ -1773,6 +1773,10 @@ static void TestScriptRuntime()
     conActor.position = { 512.0, 512.0, 0.0 };
     world.sprites.push_back(conActor);
     const std::size_t conActorIndex = world.sprites.size() - 1;
+    BuildSprite secondConActor = conActor;
+    secondConActor.position.x += 256.0;
+    world.sprites.push_back(secondConActor);
+    const std::size_t secondConActorIndex = world.sprites.size() - 1;
     Duke3DActorSystem actors;
     Require(actors.Initialize(imports), "actor system initializes for CON test");
 
@@ -2018,9 +2022,18 @@ static void TestScriptRuntime()
     Require(nativeActorCon.LoadFromText(imports, player, interactions, actors,
                                         nativeActorSource, &error),
             "native actor predicates and state commands compile");
+    Require(actors.ApplyDamage(conActorIndex, 1),
+            "non-weapon actor damage is accepted");
+    Require(!actors.ConsumeWasHitByWeapon(conActorIndex),
+            "non-weapon damage does not set the CON ifhitweapon flag");
+    Require(actors.ApplyDamage(conActorIndex, 1, true),
+            "player weapon damage is accepted");
+    const bool wasHitByWeapon = actors.ConsumeWasHitByWeapon(conActorIndex);
+    Require(wasHitByWeapon && !actors.ConsumeWasHitByWeapon(conActorIndex),
+            "player weapon hit state is a one-shot actor-tic flag");
     Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
-                                    true, true, 42),
-            "native actor context executes with visibility and weapon-hit inputs");
+                                    true, wasHitByWeapon, 42),
+            "native actor context executes with geometry visibility and weapon-hit inputs");
     Require(nativeActorCon.GetVariables().at("actor_result") == 1023,
             "visibility, hit, AI, action, move, counters, strength, player health and random predicates execute");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "actor_ticks") == 8,
@@ -2034,6 +2047,11 @@ static void TestScriptRuntime()
             "actor-local variables persist across calls for the same sprite");
     Require(nativeActorCon.GetVariables().at("actor_result") == 2044,
             "false visibility and hit predicates skip only their own branches");
+    Require(nativeActorCon.RunActor(secondConActorIndex, 1680, 100.0,
+                                    true, false, 42),
+            "the same tile program can run for another actor sprite");
+    Require(nativeActorCon.GetActorVariable(secondConActorIndex, "actor_ticks") == 8,
+            "per-actor gamevars are isolated between sprites");
 
     Require(!actorCon.RunActor(conActorIndex, 9999, 100.0),
             "tiles without an actor declaration have no CON actor body");
