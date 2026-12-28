@@ -1909,6 +1909,9 @@ static void TestScriptRuntime()
     Require(!con.LoadFromText(imports, player, interactions, actors,
                               "state orphan_else\n else\n addhealth 5\nends\n", &error),
             "CON parser rejects an else without a preceding condition");
+    Require(!con.LoadFromText(imports, player, interactions, actors,
+                              "}\n", &error),
+            "CON parser rejects a stray top-level closing brace");
     const std::string unsupportedCondition =
         "gamevar guarded_value 0 0\n"
         "state unsupported_guard\n"
@@ -1933,6 +1936,30 @@ static void TestScriptRuntime()
     unsupportedCon.TriggerMapStart();
     Require(unsupportedCon.GetVariables().at("guarded_value") == 0,
             "unsupported predicates do not execute either conditional branch");
+
+    const std::string inlineConSource =
+        "gamevar inline_value 0 0\n"
+        "gamevar inline_a 7 0\n"
+        "gamevar inline_b 3 0\n"
+        "state inline_body\n"
+        "ifvare inline_a 7 { addvar inline_value 1 ifvare inline_b 3 "
+        "{ addvar inline_value 2 } else { addvar inline_value 4 } } "
+        "else { addvar inline_value 8 }\n"
+        "ends\n"
+        "state skipped_inline\n"
+        "ifai 0 { addvar inline_value 100 } else { addvar inline_value 200 }\n"
+        "ends\n"
+        "gamestartup\n"
+        "state inline_body break sound PRED_ATTACK addvar inline_value 16\n"
+        "state skipped_inline enda\n";
+    Duke3DConRuntime inlineCon;
+    Require(inlineCon.LoadFromText(imports, player, interactions, actors,
+                                   inlineConSource, &error),
+            "token-stream CON parser accepts multiple statements and braces on one line");
+    inlineCon.TriggerMapStart();
+    Require(inlineCon.GetVariables().at("inline_value") == 19,
+            "inline nested branches, else and following commands retain token boundaries");
+
     std::string largeState = "gamevar large_count 0 0\nstate large_body\n";
     for (std::size_t index = 0; index < 4097; ++index)
         largeState += "    addvar large_count 1\n";
