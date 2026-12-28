@@ -158,7 +158,8 @@ visibility inputs, weapon-only `ifhitweapon` signaling, AI/action/move symbolic
 state comparisons, actor counters and health commands, actor-local gamevar
 persistence and isolation between sprites, `useractor` registration and state
 execution, unsupported-predicate/command fail-closed behavior, execution-budget
-preflight, `killit` termination and malformed block/string handling. Tests do not copy retail CON
+preflight, `killit` termination, god-mode suppression, Atomic Health's
+double-health limit and malformed block/string handling. Tests do not copy retail CON
 scripts or compare against original-executable output.
 
 The supplied shareware Duke3D GRP has also passed the existing
