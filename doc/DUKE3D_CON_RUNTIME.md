@@ -14,8 +14,9 @@ claim.
   optional flags value is parsed but does not implement original variable
   scoping or persistence rules.
 - `definequote INTEGER "text"` registers a message up to 160 bytes.
-- `actor TILE [STRENGTH] ... enda` compiles a per-tile actor script and records
-  an optional actor-strength override. The script is invoked for matching live
+- `actor TILE [STRENGTH] ... enda` compiles a per-tile actor script. The
+  optional numeric strength is read from the actor header and records an
+  initial actor-strength override. The body is invoked for matching live
   actors during the actor-system update. A body runs only if all its reachable
   instructions and called states are supported; a partially supported body is
   skipped as a whole so its side effects cannot duplicate the fallback AI. A
@@ -23,8 +24,9 @@ claim.
   command/predicate marks the complete reachable body unsupported, so no part
   of it executes. The current native actor slice includes `ifpdistl`,
   `ifpdistg`, and signed `addphealth`, along with supported
-  state/variable/message/health instructions. It does not register a new actor
-  definition or implement the original actor/action model.
+  state/variable/message/health instructions. Dynamic body commands such as
+  `strength` remain unsupported and do not change the header override. It does
+  not register a new actor definition or implement the original actor/action model.
 - `useractor` blocks are bounded and skipped by the gameplay subset. Their
   nested `state` calls do not open top-level state declarations.
 - `state NAME ... ends` defines a callable state.
