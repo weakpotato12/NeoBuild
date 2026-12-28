@@ -2078,6 +2078,57 @@ static void TestScriptRuntime()
     Require(nativeActorCon.GetActorVariable(secondConActorIndex, "actor_ticks") == 8,
             "per-actor gamevars are isolated between sprites");
 
+    world.sprites[conActorIndex].palette = 21;
+    const Duke3DPlayerState::SaveData playerBeforeConPickups =
+        player.GetState().CaptureSaveData();
+    const std::string pickupCommandSource =
+        "actor 1680 42\\n"
+        "    addammo 1 10\\n"
+        "    addweapon 2 5\\n"
+        "    addinventory 0 2\\n"
+        "    addinventory 1 20\\n"
+        "    addinventory 6 1\\n"
+        "    addinventory 7 1\\n"
+        "    addinventory 9 1\\n"
+        "    addinventory 10 1\\n"
+        "enda\\n";
+    Duke3DConRuntime pickupCommandCon;
+    Require(pickupCommandCon.LoadFromText(imports, player, interactions, actors,
+                                          pickupCommandSource, &error),
+            "native ammo, weapon and inventory commands compile");
+    const std::int32_t bulletsBefore = player.GetState().GetAmmo(Duke3DAmmo::Bullets);
+    const std::int32_t shellsBefore = player.GetState().GetAmmo(Duke3DAmmo::Shells);
+    const std::int32_t armorBefore = player.GetState().GetArmor();
+    Require(pickupCommandCon.RunActor(conActorIndex, 1680, 100.0),
+            "native ammo, weapon and inventory commands execute");
+    Require(player.GetState().GetAmmo(Duke3DAmmo::Bullets) == bulletsBefore + 10 &&
+                player.GetState().GetAmmo(Duke3DAmmo::Shells) == shellsBefore + 5 &&
+                player.GetState().OwnsWeapon(Duke3DWeapon::Shotgun),
+            "addammo and addweapon use Duke weapon-to-ammunition mappings");
+    Require(player.GetState().GetArmor() == armorBefore + 20 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Steroids) == 2 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::NightVision) == 1 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Medkit) == 1 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::ProtectiveBoots) == 1 &&
+                player.GetState().HasKeycard(Duke3DKeycard::Blue),
+            "addinventory maps supported items, armor and palette-specific keycards");
+    const std::string unsupportedInventorySource =
+        "actor 1680 42\\n"
+        "    addhealth 5\\n"
+        "    addinventory 3 1\\n"
+        "enda\\n";
+    Duke3DConRuntime unsupportedInventoryCon;
+    Require(unsupportedInventoryCon.LoadFromText(imports, player, interactions, actors,
+                                                  unsupportedInventorySource, &error),
+            "unsupported Holoduke inventory command parses");
+    const std::int32_t healthBeforeUnsupportedInventory =
+        player.GetState().GetHealth();
+    Require(!unsupportedInventoryCon.RunActor(conActorIndex, 1680, 100.0) &&
+                player.GetState().GetHealth() == healthBeforeUnsupportedInventory,
+            "unsupported Holoduke inventory rejects the entire actor body before side effects");
+    Require(player.GetMutableState().RestoreSaveData(playerBeforeConPickups),
+            "player state is restored after CON pickup tests");
+
     const Duke3DPlayerState::SaveData healthBeforeConHealth =
         player.GetState().CaptureSaveData();
     const std::string godModeHealthSource =
