@@ -577,6 +577,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         tokens.insert(tokens.end(), line.begin(), line.end());
 
     std::size_t instructionCount = 0;
+    std::vector<Duke3DActorDefinition> userActorDefinitions;
     const auto fail = [error](const Token &token, const std::string &reason)
     {
         if (error)
@@ -1154,8 +1155,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             definition.moveSpeed = 0.0;
             definition.contactDamage = 0;
             definition.projectileSpeed = 0.0;
-            if (actors_ && !actors_->RegisterDefinition(definition))
-                return fail(commandToken, "could not register the useractor tile");
+            userActorDefinitions.push_back(definition);
         } else if (command == "state" && cursor + 1 < tokens.size())
         {
             const std::string name = Lowercase(tokens[cursor + 1].value);
@@ -1258,6 +1258,16 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
     }
     if (actors_)
     {
+        // Only register useractor definitions after the entire source has parsed.
+        // A malformed later declaration must not mutate the live actor system.
+        for (const Duke3DActorDefinition &definition : userActorDefinitions)
+        {
+            if (!actors_->RegisterDefinition(definition))
+            {
+                if (error) *error = "could not register a useractor tile";
+                return false;
+            }
+        }
         for (const auto &entry : actorStrengths_)
             actors_->SetActorStrength(entry.first, entry.second);
     }
