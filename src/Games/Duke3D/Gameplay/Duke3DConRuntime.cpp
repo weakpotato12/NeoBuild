@@ -1611,10 +1611,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 Duke3DPlayerState &state = player_->GetMutableState();
                 switch (instruction.value)
                 {
-                case 0: state.AddInventory(Duke3DInventoryItem::Steroids, instruction.value2); break;
+                case 0: state.SetInventoryCount(Duke3DInventoryItem::Steroids, instruction.value2); break;
                 case 1: state.AddArmor(instruction.value2); break;
-                case 2: state.AddInventory(Duke3DInventoryItem::ScubaGear, instruction.value2); break;
-                case 4: state.AddInventory(Duke3DInventoryItem::Jetpack, instruction.value2); break;
+                case 2: state.SetInventoryCount(Duke3DInventoryItem::ScubaGear, instruction.value2); break;
+                case 4: state.SetInventoryCount(Duke3DInventoryItem::Jetpack, instruction.value2); break;
                 case 6:
                     if (actorContext)
                     {
@@ -1626,9 +1626,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                             state.AddKeycard(Duke3DKeycard::Yellow);
                     }
                     break;
-                case 7: state.AddInventory(Duke3DInventoryItem::NightVision, instruction.value2); break;
-                case 9: state.AddInventory(Duke3DInventoryItem::Medkit, instruction.value2); break;
-                case 10: state.AddInventory(Duke3DInventoryItem::ProtectiveBoots, instruction.value2); break;
+                case 7: state.SetInventoryCount(Duke3DInventoryItem::NightVision, instruction.value2); break;
+                case 9: state.SetInventoryCount(Duke3DInventoryItem::Medkit, instruction.value2); break;
+                case 10: state.SetInventoryCount(Duke3DInventoryItem::ProtectiveBoots, instruction.value2); break;
                 default: break;
                 }
             }
