@@ -1770,7 +1770,7 @@ static void TestScriptRuntime()
             "script loader rejects unknown inventory item names");
 
     BuildSprite spawnParent;
-    spawnParent.texture = 500;
+    spawnParent.texture = 32001;
     spawnParent.sector = 0;
     world.sprites.push_back(spawnParent);
     const std::size_t spawnParentIndex = world.sprites.size() - 1;
@@ -2029,8 +2029,8 @@ static void TestScriptRuntime()
         "    ifhitweapon addvar actor_result 2\\n"
         "    ifactor 1680 addvar actor_result 2048\\n"
         "    ifactor 999 addvar actor_result 4096\\n"
-        "    ifspawnedby 500 addvar actor_result 262144\\n"
-        "    ifspawnedby 501 addvar actor_result 524288\\n"
+        "    ifspawnedby 32001 addvar actor_result 262144\\n"
+        "    ifspawnedby 32002 addvar actor_result 524288\\n"
         "    ifonwater addvar actor_result 8192\\n"
         "    ifinwater addvar actor_result 16384\\n"
         "    ifoutside addvar actor_result 32768\\n"
