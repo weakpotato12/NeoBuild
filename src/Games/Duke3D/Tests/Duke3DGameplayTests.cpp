@@ -1777,6 +1777,8 @@ static void TestScriptRuntime()
 
     const std::string conSource =
         "definequote 5 \"State was called\"\n"
+        "gamevar camera_no NO 0\n"
+        "gamevar camera_yes YES 0\n"
         "gamevar ready 0 0\n"
         "gamevar state_count 0 0\n"
         "gamevar kills 0 0\n"
@@ -1814,6 +1816,9 @@ static void TestScriptRuntime()
     con.TriggerMapStart();
     Require(con.GetVariables().at("ready") == 1,
             "gamestartup initializes a CON gamevar");
+    Require(con.GetVariables().at("camera_no") == 0 &&
+            con.GetVariables().at("camera_yes") == 1,
+            "CON runtime provides NO and YES boolean constants");
     Require(con.GetVariables().at("state_count") == 1,
             "EVENT_INIT condition invokes a CON state once");
     Require(player.GetState().GetHealth() == 90,

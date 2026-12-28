@@ -402,6 +402,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         if (error) *error = "CON source exceeds the 4 MiB limit";
         return false;
     }
+    constants_["no"] = 0;
+    constants_["yes"] = 1;
 
     TokenLines lines;
     if (!Lex(source, lines, error)) return false;
@@ -552,7 +554,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 body.push_back(std::move(instruction));
             }
             if (!ended) return fail(tokens.front(), "state block is missing ends");
-            states_.emplace(name, std::move(body));
+            states_[name] = std::move(body);
         } else if ((command == "gamestartup" && tokens.size() == 1) ||
                    (command == "onevent" && tokens.size() == 2))
         {

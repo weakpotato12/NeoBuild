@@ -9,7 +9,7 @@ claim.
 ## Recognized declarations
 
 - `define NAME INTEGER` adds a numeric symbol. Values use the engine's bounded
-  integer parser.
+  integer parser. `NO` and `YES` are built-in boolean constants.
 - `gamevar NAME INTEGER [FLAGS]` creates a zero-based runtime variable. The
   optional flags value is parsed but does not implement original variable
   scoping or persistence rules.
