@@ -1642,8 +1642,6 @@ static void TestTaggedWorldInteraction()
 
     BuildWorld &world = engine.GetWorld();
     BuildTestRoom(world);
-    world.sectors[0].lotag = 1;
-    world.sectors[0].ceilingFlags = 1;
     world.walls[1].lotag = 5;
     world.walls[1].hitag = 2;
     world.camera.position.x = 3500.0;
@@ -1673,6 +1671,8 @@ static void TestScriptRuntime()
 
     BuildWorld &world = engine.GetWorld();
     BuildTestRoom(world);
+    world.sectors[0].lotag = 1;
+    world.sectors[0].ceilingFlags = 1;
     world.walls[1].lotag = 5;
     world.walls[1].hitag = 2;
     BuildGameImports imports = MakeGameImports(engine.GetImports());
