@@ -391,6 +391,7 @@ void Duke3DConRuntime::Shutdown() noexcept
     variables_.clear();
     constants_.clear();
     states_.clear();
+    actions_.clear();
     actorScripts_.clear();
     actorStates_.clear();
     actorVariableDefaults_.clear();
@@ -593,6 +594,44 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     if (ownsActorUpdate)
         *ownsActorUpdate = executed && !usesSymbolicActorState;
     return executed;
+}
+
+bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
+                                          std::int32_t baseTile,
+                                          std::int32_t *tile) const noexcept
+{
+    if (!tile || baseTile < 0 || baseTile > INT16_MAX)
+        return false;
+
+    const auto actor = actorStates_.find(spriteIndex);
+    if (actor == actorStates_.end() || actor->second.action.empty())
+        return false;
+
+    const auto action = actions_.find(actor->second.action);
+    if (action == actions_.end())
+        return false;
+
+    const ActionDefinition &definition = action->second;
+    if (definition.frameCount <= 0 || definition.direction == 0)
+        return false;
+
+    // Atomic CON tempo values are grouped in four-value bands. Values 0..3
+    // advance each actor update; each following band adds one update of delay.
+    const std::int64_t frameDelay = definition.tempo < 4
+        ? 1 : static_cast<std::int64_t>(definition.tempo / 4) + 1;
+    const std::int64_t actionCount = std::max(0, actor->second.actionCount);
+    const std::int64_t frame = (actionCount / frameDelay) %
+        static_cast<std::int64_t>(definition.frameCount);
+    const std::int64_t relativeFrame =
+        static_cast<std::int64_t>(definition.startFrame) +
+        frame * definition.frameIncrement * definition.direction;
+    const std::int64_t resolvedTile = static_cast<std::int64_t>(baseTile) +
+        relativeFrame;
+    if (resolvedTile < 0 || resolvedTile > INT16_MAX)
+        return false;
+
+    *tile = static_cast<std::int32_t>(resolvedTile);
+    return true;
 }
 
 std::int32_t Duke3DConRuntime::GetActorVariable(
@@ -1336,7 +1375,41 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                     return fail(commandToken, "too many event handlers");
                 handlers_.push_back({ event, std::move(body) });
             }
-        } else if (command == "action" || command == "ai" || command == "move" ||
+        } else if (command == "action")
+        {
+            if (cursor + 1 >= tokens.size() ||
+                tokens[cursor + 1].line != commandToken.line ||
+                !IsName(tokens[cursor + 1].value))
+                return fail(commandToken, "action declaration is missing a valid name");
+
+            const std::string name = Lowercase(tokens[cursor + 1].value);
+            ActionDefinition definition;
+            std::int32_t parameters[5] = { 0, 1, 1, 1, 0 };
+            std::size_t parameterCount = 0;
+            cursor += 2;
+            while (cursor < tokens.size() && tokens[cursor].line == commandToken.line)
+            {
+                if (parameterCount >= 5 ||
+                    !parseValue(tokens[cursor], parameters[parameterCount]))
+                    return fail(commandToken, "invalid action declaration operands");
+                ++parameterCount;
+                ++cursor;
+            }
+
+            definition.startFrame = parameters[0];
+            definition.frameCount = parameters[1];
+            definition.frameIncrement = parameters[2];
+            definition.direction = parameters[3];
+            definition.tempo = parameters[4];
+            if (definition.frameCount < 1 ||
+                (definition.direction != 1 && definition.direction != -1) ||
+                definition.tempo < 0)
+                return fail(commandToken, "action declaration has invalid frame or timing values");
+            if (actions_.find(name) == actions_.end() &&
+                actions_.size() >= MaximumDefinitions)
+                return fail(commandToken, "action definition limit exceeded");
+            actions_[name] = definition;
+        } else if (command == "ai" || command == "move" ||
                    command == "include" || command == "definelevelname" ||
                    command == "definevolumename" || command == "defineskillname" ||
                    command == "definesound" || command == "music" ||
@@ -1669,7 +1742,8 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 actorContext->state->actionCount = 0;
             break;
         case Operation::SetActorAction:
-            if (actorContext && actorContext->state)
+            if (actorContext && actorContext->state &&
+                actorContext->state->action != instruction.name)
             {
                 actorContext->state->action = instruction.name;
                 actorContext->state->actionCount = 0;

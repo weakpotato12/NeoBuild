@@ -2081,6 +2081,34 @@ static void TestScriptRuntime()
             "actor-local variables persist across calls for the same sprite");
     Require(nativeActorCon.GetVariables().at("actor_result") == 743419,
             "false visibility and hit predicates skip only their own branches");
+
+    const std::string actorActionSource =
+        "action test_walk 0 3 1 1 0\n"
+        "actor 1680 42\n"
+        "    action test_walk\n"
+        "enda\n";
+    Duke3DConRuntime actorActionCon;
+    Require(actorActionCon.LoadFromText(imports, player, interactions, actors,
+                                        actorActionSource, &error),
+            "CON action definitions compile with bounded frame parameters");
+    actors.SetConRuntime(&actorActionCon);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(world.sprites[conActorIndex].texture == 1680,
+            "a newly selected CON action starts on its relative first frame");
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(world.sprites[conActorIndex].texture == 1681,
+            "CON actor action advances frames while retaining its source tile");
+    Require(actors.ApplyDamage(conActorIndex, 1) &&
+                actors.GetHealth(conActorIndex) == 34,
+            "animated actor sprites still resolve their original actor definition for damage");
+    const std::vector<Duke3DActorSaveState> animatedActorSaveState =
+        actors.CaptureSaveState();
+    world.sprites[conActorIndex].texture = 1682;
+    Require(actors.RestoreSaveState(animatedActorSaveState) &&
+                world.sprites[conActorIndex].texture == 1680,
+            "actor restore returns an animated sprite to its stable source tile");
+    actors.SetConRuntime(nullptr);
+
     Require(nativeActorCon.RunActor(secondConActorIndex, 1680, 100.0,
                                     true, false, 42),
             "the same tile program can run for another actor sprite");

@@ -33,8 +33,14 @@ it is not a compatibility claim.
   register the corresponding NeoBuild map-start, fixed-update, actor-kill and
   pickup handlers. These event names/dispatch points are a bounded subset,
   not full native event sequencing.
-- Top-level `action`, `ai` and `move` declaration rows are recognized and
-  ignored. Their original action/AI/movement definitions are not compiled.
+- Top-level `action NAME START FRAMES INCREMENT DIRECTION TEMPO` definitions
+  compile into bounded sequential-frame descriptors. Actor `action NAME`
+  commands select the descriptor; relative frame offsets are applied to the
+  actor's stable source tile and loop by the declared frame count. Tempo values
+  0–3 advance on each actor-script update; larger values use four-value timing
+  bands. Directional view layouts are not selected yet.
+- Top-level `ai` and `move` declarations are recognized and ignored. Their
+  original AI and movement definitions are not compiled.
 
 At the current game integration boundary, map setup completes before
 `gamestartup` and `EVENT_INIT` are invoked. Each fixed gameplay update runs
@@ -67,8 +73,9 @@ Actor-body native conditions currently include:
   generic radius damage do not set this flag. The signal is consumed for the
   actor's next script update.
 - `ifai`, `ifaction`, `ifmove`: compare a symbolic name previously assigned
-  by the corresponding actor command. This is state storage only; it does not
-  execute original AI, animation or movement definitions.
+  by the corresponding actor command. `action` names now select bounded
+  sequential frame playback; `ai` and `move` remain state storage only and
+  do not execute original AI or movement definitions.
 - `ifcount` / `ifactioncount`: compare the per-sprite script counters.
   Counters advance once per actor-script update and can be set/reset by the
   commands below. This timing is an approximation, not the original actor tic
@@ -99,10 +106,15 @@ Actor-body native commands currently include:
   `resetcount` clears it. The count slot advances once per script update in
   this approximation; the original movement/action update order is not
   reproduced.
-- `action NAME`, `ai NAME`, and `move NAME` to store symbolic state names.
-  Since the original action, AI and move systems are not connected, a script
-  containing these commands does not take ownership of the actor update; the
-  built-in simplified AI still runs as fallback.
+- `action NAME` selects a compiled action descriptor and resets the action
+  counter only when the selected action changes. The actor system displays
+  the resulting relative tile frame while keeping the source tile stable for
+  script dispatch, health definitions and save/restore. This is sequential,
+  single-view playback only; directional view selection, interpolation and
+  exact original tic scheduling remain open.
+- `ai NAME` and `move NAME` store symbolic state names only. They do not
+  execute original AI or movement definitions, so the built-in simplified AI
+  remains the fallback.
 - `addammo WEAPON AMOUNT` adds ammunition to the weapon's mapped ammo pool;
   `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition,
   selecting it when the current weapon is kick. Weapon indices follow the Duke
@@ -134,8 +146,9 @@ except for the symbolic `action`/`ai`/`move` subset described above.
 
 The parser has a bounded keyword/operand catalog and is not a complete Atomic
 CON grammar or preprocessor. It does not provide general expressions, full
-variable flags/scopes, original per-player state, actor action frames, original
-AI/move execution, native actor-local physics, projectile and weapon scripting,
+variable flags/scopes, original per-player state, directional actor action
+views, original AI/move execution, native actor-local physics, projectile and
+weapon scripting,
 spawning, sounds, inventory commands, sector/wall mutation, rendering, file or
 native calls, multiplayer synchronization, or complete event sequencing.
 Commands such as `shoot`, `spawn`, `sizeto`, Holoduke inventory and most
@@ -168,8 +181,9 @@ be loaded; it does not prove original runtime behavior.
 startup and event handlers, variable operations and comparisons, nested and
 same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
-visibility inputs, weapon-only `ifhitweapon` signaling, AI/action/move symbolic
-state comparisons, actor counters and health commands, actor-local gamevar
+visibility inputs, weapon-only `ifhitweapon` signaling, AI/action/move state
+comparisons, action-definition parsing and relative frame playback, stable
+source-tile damage/save behavior, actor counters and health commands, actor-local gamevar
 persistence and isolation between sprites, `useractor` registration and state
 execution, unsupported-predicate/command fail-closed behavior, execution-budget
 preflight, `killit` termination, god-mode suppression, Atomic Health's
