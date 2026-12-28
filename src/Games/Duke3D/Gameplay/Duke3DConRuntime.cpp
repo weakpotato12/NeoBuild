@@ -977,13 +977,14 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             if (!parseValue(tokens[cursor + 1], instruction.value))
                 return fail(commandToken, "invalid addphealth operand");
             cursor += 2;
-        } else if ((operation == "strength" || operation == "addstrength") &&
-                   cursor + 1 < tokens.size())
+        } else if ((operation == "count" || operation == "strength" ||
+                    operation == "addstrength") && cursor + 1 < tokens.size())
         {
             if (!parseValue(tokens[cursor + 1], instruction.value))
                 return fail(commandToken, "invalid " + operation + " value");
-            instruction.operation = operation == "strength"
-                ? Operation::SetActorStrength : Operation::AddActorStrength;
+            instruction.operation = operation == "count" ? Operation::SetActorCount
+                : operation == "strength" ? Operation::SetActorStrength
+                                          : Operation::AddActorStrength;
             cursor += 2;
         } else if (operation == "resetcount" || operation == "resetactioncount" ||
                    operation == "killit")
@@ -1488,6 +1489,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::AddPlayerHealth:
             if (player_)
                 player_->GetMutableState().AdjustHealth(instruction.value);
+            break;
+        case Operation::SetActorCount:
+            if (actorContext && actorContext->state)
+                actorContext->state->count = instruction.value;
             break;
         case Operation::ResetActorCount:
             if (actorContext && actorContext->state)
