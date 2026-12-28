@@ -3,6 +3,7 @@
 #include "Duke3DDataFile.h"
 #include "Duke3DSpawnRules.h"
 #include "Duke3DPlayerController.h"
+#include "Duke3DConRuntime.h"
 
 #include <Core/BuildWorld.h>
 #include <Geometry/BuildGeometry.h>
@@ -197,6 +198,7 @@ void Duke3DActorSystem::Shutdown() noexcept
 {
     imports_ = nullptr;
     sounds_ = nullptr;
+    conRuntime_ = nullptr;
     definitions_.clear();
     actors_.clear();
     projectiles_.clear();
@@ -581,16 +583,24 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     if (actor.effectRemaining <= 0.0)
         actor.effect = Duke3DActorEffect::None;
 
+    const BuildCamera &camera = imports_->world->camera;
+    const double dx = camera.position.x - sprite->position.x;
+    const double dy = camera.position.y - sprite->position.y;
+    const double distance = std::sqrt(dx * dx + dy * dy);
+
+    // A fully supported actor CON body owns this actor update. Bodies with
+    // unsupported commands are not partially executed; the built-in AI remains
+    // the fallback until those commands are implemented.
+    if (conRuntime_ &&
+        conRuntime_->RunActor(actor.spriteIndex, sprite->texture, distance))
+        return;
+
     if (actor.effect == Duke3DActorEffect::Frozen)
         return;
 
     if (actor.state == Duke3DActorState::Pain && actor.stateTimer > 0.0)
         return;
 
-    const BuildCamera &camera = imports_->world->camera;
-    const double dx = camera.position.x - sprite->position.x;
-    const double dy = camera.position.y - sprite->position.y;
-    const double distance = std::sqrt(dx * dx + dy * dy);
     const BuildVector3 actorEye{
         sprite->position.x,
         sprite->position.y,
