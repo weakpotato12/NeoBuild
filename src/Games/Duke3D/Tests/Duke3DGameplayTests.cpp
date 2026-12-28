@@ -2157,7 +2157,9 @@ static void TestScriptRuntime()
 
     const std::string killActorSource =
         "gamevar after_killit 0 0\\n"
+        "gamevar kill_state 0 2\\n"
         "actor 1680 42\\n"
+        "    setvar kill_state 77\\n"
         "    killit\\n"
         "    addvar after_killit 1\\n"
         "enda\\n";
@@ -2168,8 +2170,9 @@ static void TestScriptRuntime()
     Require(killActorCon.RunActor(conActorIndex, 1680, 100.0),
             "killit actor program executes");
     Require(actors.GetHealth(conActorIndex) == 0 &&
-                killActorCon.GetVariables().at("after_killit") == 0,
-            "killit removes the actor and terminates the remaining actor body");
+                killActorCon.GetVariables().at("after_killit") == 0 &&
+                killActorCon.GetActorVariable(conActorIndex, "kill_state") == 0,
+            "killit removes the actor, terminates its body and clears per-actor state");
 
     std::int32_t negativeValue = 0;
     std::int32_t hexValue = 0;
