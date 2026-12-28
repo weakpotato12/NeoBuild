@@ -418,11 +418,14 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                                 double playerDistance,
                                 bool canSeePlayer,
                                 bool hitByWeapon,
-                                std::int32_t actorHealth)
+                                std::int32_t actorHealth,
+                                bool *ownsActorUpdate)
 {
+    if (ownsActorUpdate) *ownsActorUpdate = false;
     const auto script = actorScripts_.find(tile);
     if (script == actorScripts_.end()) return false;
 
+    bool usesSymbolicActorState = false;
     std::set<std::string> activeStates;
     std::set<std::string> createdVariables;
     std::function<bool(const std::vector<Instruction> &, std::size_t,
@@ -436,6 +439,10 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         {
             if (instruction.operation == Operation::NoOp)
                 return false;
+            if (instruction.operation == Operation::SetActorAction ||
+                instruction.operation == Operation::SetActorAI ||
+                instruction.operation == Operation::SetActorMove)
+                usesSymbolicActorState = true;
 
             std::size_t instructionCost = 1;
             if (instruction.operation == Operation::SetVariable ||
@@ -443,7 +450,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 instruction.operation == Operation::SetVariableFromVariable ||
                 instruction.operation == Operation::AddVariableFromVariable)
             {
-                if (!actorScopedVariables_.contains(instruction.name) &&
+                if (actorScopedVariables_.find(instruction.name) ==
+                        actorScopedVariables_.end() &&
                     variables_.find(instruction.name) == variables_.end())
                     createdVariables.insert(instruction.name);
             }
@@ -504,7 +512,10 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         &state
     };
     std::size_t executionSteps = 0;
-    return Run(script->second, 0, executionSteps, &context);
+    const bool executed = Run(script->second, 0, executionSteps, &context);
+    if (ownsActorUpdate)
+        *ownsActorUpdate = executed && !usesSymbolicActorState;
+    return executed;
 }
 
 std::int32_t Duke3DConRuntime::GetActorVariable(
