@@ -588,11 +588,12 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     const double dy = camera.position.y - sprite->position.y;
     const double distance = std::sqrt(dx * dx + dy * dy);
 
-    // Original actor CON runs with the actor's sprite and player context.
-    // The bounded runtime currently evaluates only predicates with implemented
-    // state access; the built-in behavior below remains the fallback layer.
-    if (conRuntime_)
-        conRuntime_->RunActor(actor.spriteIndex, sprite->texture, distance);
+    // A fully supported actor CON body owns this actor update. Bodies with
+    // unsupported commands are not partially executed; the built-in AI remains
+    // the fallback until those commands are implemented.
+    if (conRuntime_ &&
+        conRuntime_->RunActor(actor.spriteIndex, sprite->texture, distance))
+        return;
 
     if (actor.effect == Duke3DActorEffect::Frozen)
         return;
