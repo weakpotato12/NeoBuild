@@ -117,6 +117,7 @@ private:
         AddPlayerInventory,
         SetActorTile,
         SpawnConSprite,
+        SpawnConMoney,
         SpawnConDebris,
         SpawnConGuts,
         SpawnConGlass,

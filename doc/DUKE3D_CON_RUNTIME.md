@@ -379,6 +379,15 @@ supplemental NeoBuild event language; it is not a CON translator. Reading a
 real `GAME.CON` successfully means only that the supported declarations could
 be loaded; it does not prove original runtime behavior.
 
+## Actor lifecycle commands
+
+`money COUNT` creates between zero and 64 tile-1233 MONEY visuals through the
+bounded transient effect pool. The visuals use the stock base-tile appearance,
+owner and initial vertical scatter, but they use the runtime's independent
+effect RNG and simplified four-second particle physics. This does not claim
+original shared-`TRAND` ordering, complete MONEY/MONEY+1 animation or score /
+collectible behavior.
+
 ## Regression coverage
 
 `Duke3DGameplayTests.cpp` uses generated fixtures to cover numeric declarations,

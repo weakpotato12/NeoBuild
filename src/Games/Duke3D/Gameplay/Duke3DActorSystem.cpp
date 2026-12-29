@@ -779,6 +779,118 @@ bool Duke3DActorSystem::SpawnConEffect(
 }
 
 
+bool Duke3DActorSystem::CanSpawnConMoney(std::size_t parentSpriteIndex,
+                                         std::int32_t count) const noexcept
+{
+    if (!imports_ || !imports_->world || !imports_->sprites ||
+        count < 0 || static_cast<std::size_t>(count) > MaximumConEffectCount ||
+        imports_->world->sprites.size() > BuildMaxSprites ||
+        parentSpriteIndex > static_cast<std::size_t>(INT16_MAX))
+        return false;
+
+    const Actor *parentActor = FindActor(parentSpriteIndex);
+    const BuildSprite *parent = imports_->sprites->Get(parentSpriteIndex);
+    if (!parentActor || !parentActor->alive || !parent || parent->sector < 0 ||
+        static_cast<std::size_t>(parent->sector) >= imports_->world->sectors.size())
+        return false;
+
+    if (conEffectParticles_.size() + static_cast<std::size_t>(count) >
+        MaximumActiveConEffects)
+        return false;
+
+    const std::size_t reusable = static_cast<std::size_t>(std::count_if(
+        imports_->world->sprites.begin(), imports_->world->sprites.end(),
+        [](const BuildSprite &sprite)
+        {
+            return sprite.status == ConEffectSpriteStatus && sprite.texture < 0 &&
+                (sprite.flags & HiddenSpriteFlag) != 0;
+        }));
+    const std::size_t requiredNew = static_cast<std::size_t>(count) > reusable
+        ? static_cast<std::size_t>(count) - reusable : 0;
+    return requiredNew <= BuildMaxSprites - imports_->world->sprites.size();
+}
+
+bool Duke3DActorSystem::SpawnConMoney(std::size_t parentSpriteIndex,
+                                      std::int32_t count)
+{
+    if (!CanSpawnConMoney(parentSpriteIndex, count))
+        return false;
+    if (count == 0) return true;
+
+    const BuildSprite *parentPointer = imports_->sprites->Get(parentSpriteIndex);
+    if (!parentPointer) return false;
+    const BuildSprite parent = *parentPointer;
+    constexpr std::int32_t MoneyTile = 1233; // MONEY in NAMES.H.
+    const double turnScale = 6.28318530717958647692 / 2048.0;
+    const std::size_t firstNewParticle = conEffectParticles_.size();
+    conEffectParticles_.reserve(firstNewParticle + static_cast<std::size_t>(count));
+
+    for (std::int32_t item = 0; item < count; ++item)
+    {
+        const std::uint32_t heightRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t angleRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t speedRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t spinRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::int32_t angle = static_cast<std::int32_t>(angleRandom & 2047u);
+        const double angleRadians = static_cast<double>(angle) * turnScale;
+        const double horizontalSpeed = static_cast<double>(speedRandom & 7u) +
+            1.0 + static_cast<double>((spinRandom >> 8) & 3u);
+
+        BuildSprite visual = parent;
+        visual.position.z -= static_cast<double>(heightRandom % (47u << 8));
+        visual.status = ConEffectSpriteStatus;
+        visual.texture = static_cast<std::int16_t>(MoneyTile);
+        visual.flags = static_cast<std::uint16_t>(spinRandom & 12u);
+        visual.shade = -32;
+        visual.clipDistance = 0;
+        visual.xRepeat = 8;
+        visual.yRepeat = 8;
+        visual.angle = static_cast<std::int16_t>(angle);
+        visual.owner = static_cast<std::int16_t>(parentSpriteIndex);
+        visual.xVelocity = static_cast<std::int16_t>(
+            std::clamp(std::lround(horizontalSpeed), 0l, 32767l));
+        visual.yVelocity = 0;
+        visual.zVelocity = static_cast<std::int16_t>(
+            -static_cast<std::int32_t>(spinRandom & 511u));
+        visual.extra = TransientSpriteExtra;
+        visual.voxelAsset = -1;
+        visual.voxelScale = 32.0;
+
+        std::int32_t spriteIndex = -1;
+        for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
+        {
+            BuildSprite &candidate = imports_->world->sprites[index];
+            if (candidate.status != ConEffectSpriteStatus || candidate.texture >= 0 ||
+                (candidate.flags & HiddenSpriteFlag) == 0)
+                continue;
+            candidate = visual;
+            spriteIndex = static_cast<std::int32_t>(index);
+            break;
+        }
+        if (spriteIndex < 0)
+            spriteIndex = imports_->sprites->Create(visual);
+        if (spriteIndex < 0)
+        {
+            for (std::size_t index = conEffectParticles_.size();
+                 index > firstNewParticle; --index)
+                HideProjectileSprite(conEffectParticles_[index - 1].spriteIndex);
+            conEffectParticles_.resize(firstNewParticle);
+            return false;
+        }
+
+        ConEffectParticle particle;
+        particle.spriteIndex = spriteIndex;
+        particle.velocity = {
+            std::cos(angleRadians) * horizontalSpeed,
+            std::sin(angleRadians) * horizontalSpeed,
+            static_cast<double>(visual.zVelocity)
+        };
+        particle.remaining = ConEffectLifetime;
+        conEffectParticles_.push_back(particle);
+    }
+    return true;
+}
+
 bool Duke3DActorSystem::CanShootFromCon(std::size_t spriteIndex,
                                         std::int32_t projectileTile) const noexcept
 {

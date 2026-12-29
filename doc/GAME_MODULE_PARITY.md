@@ -52,15 +52,17 @@ transient visual spawn plus registered-definition gameplay-actor creation with
 next-update script dispatch plus persistent save/load restoration, configured
 ranged-projectile shoot, bounded projectile dodge,
 numbered actor sound and
-live sprite size/cstat/palette/clip-distance commands, actor-context
-nearby-sector `operate` through registered world rules, signed episode kill
+live sprite size/cstat/palette/clip-distance commands, transient `money`
+scatter, actor-context nearby-sector `operate` through registered world rules,
+signed episode kill
 credit plus actorstayput clearing via `addkills`, nearest-scope actor-script
 `break`,
 stock `gamestartup` gravity settings (gravity value only) and registered-actor
 `fall` physics, actor counters, health/death/strength checks, bounded `ifrnd`, actor-local gamevars and commands for strength, count and counter resets, `killit`, `addammo`, `addweapon`, supported `addinventory` mappings (including palette keycards) and signed `addphealth`. Actor bodies are preflighted all-or-nothing with an existing simplified-AI fallback. | **Partial implementation, not compatible.** The runtime is independently written and does not implement the Atomic CON preprocessor, full grammar/expressions, full variable flags/scopes, directional action view selection, complete original AI function flags, Holoduke/last-shot seek targets and
 exact movement/tic-counter semantics, original weapon hitscan effects, hitradius wall/prop damage, SHRINKSPARK's special shrink effect, knockback and shared RNG ordering, unrestricted projectile and actor construction,
 original tile-specific spawn initialization and setup for effects, pickups and
-interactions, bounded debris/guts particles and the one-operand `lotsofglass`
+interactions, original money-item physics/collection and shared RNG ordering,
+bounded debris/guts particles and the one-operand `lotsofglass`
 sprite-glass effect; native wall glass/colour helper parity,
 tile-changing `cactor` with save-version-13 persistence, the 2400-tic Holoduke
 inventory timer and a saved single-player transient decoy (original multiplayer

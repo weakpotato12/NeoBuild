@@ -687,6 +687,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     !actors_->CanSpawnConSprite(spriteIndex, instruction.value))
                     return false;
             }
+            if (instruction.operation == Operation::SpawnConMoney &&
+                (!actors_ || !actors_->CanSpawnConMoney(spriteIndex, instruction.value)))
+                return false;
             if (instruction.operation == Operation::SpawnConDebris ||
                 instruction.operation == Operation::SpawnConGuts)
             {
@@ -1297,7 +1300,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "addphealth" || operation == "spawn" ||
             operation == "cstat" || operation == "count" ||
             operation == "endofgame" || operation == "spritepal" ||
-            operation == "cactor" || operation == "money" ||
+            operation == "cactor" ||
             operation == "addkills" || operation == "debug" ||
             operation == "addstrength" || operation == "cstator" ||
             operation == "mail" || operation == "paper" ||
@@ -1778,6 +1781,14 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "strength" ? Operation::SetActorStrength
                 : operation == "addstrength" ? Operation::AddActorStrength
                                               : Operation::AddEpisodeKillCredit;
+            cursor += 2;
+        } else if (operation == "money")
+        {
+            if (cursor + 1 >= tokens.size() ||
+                !parseValue(tokens[cursor + 1], instruction.value) ||
+                instruction.value < 0 || instruction.value > 64)
+                return fail(commandToken, "money requires a count from 0 to 64");
+            instruction.operation = Operation::SpawnConMoney;
             cursor += 2;
         } else if (operation == "hitradius" && cursor + 5 < tokens.size())
         {
@@ -2773,6 +2784,11 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actors_ && actorContext)
                 (void)actors_->SpawnConSprite(actorContext->spriteIndex,
                                                instruction.value);
+            break;
+        case Operation::SpawnConMoney:
+            if (actors_ && actorContext)
+                (void)actors_->SpawnConMoney(actorContext->spriteIndex,
+                                             instruction.value);
             break;
         case Operation::SpawnConDebris:
         case Operation::SpawnConGuts:

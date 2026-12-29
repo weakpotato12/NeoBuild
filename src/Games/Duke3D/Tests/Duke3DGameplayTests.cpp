@@ -1832,6 +1832,37 @@ static void TestConActorSpawn()
                 actors.IsActor(childIndex) && actors.GetHealth(childIndex) == 12,
             "actor save restoration rebuilds spawned actor records from the saved persistent sprites");
 
+
+    const std::string moneySource =
+        "actor 32005 42\\n"
+        "    money 3\\n"
+        "enda\\n";
+    Duke3DConRuntime moneyRuntime;
+    Require(moneyRuntime.LoadFromText(imports, player, interactions, actors,
+                                      moneySource, &error),
+            "CON money scatter script compiles");
+    actors.SetConRuntime(&moneyRuntime);
+    const std::size_t moneyBefore = static_cast<std::size_t>(std::count_if(
+        world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.texture == 1233 && sprite.status == 102; }));
+    Require(moneyRuntime.RunActor(static_cast<std::size_t>(parentIndex), 32005, 512.0),
+            "CON money command executes for a registered actor");
+    const std::size_t moneyAfter = static_cast<std::size_t>(std::count_if(
+        world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.texture == 1233 && sprite.status == 102; }));
+    Require(moneyAfter == moneyBefore + 3,
+            "money creates the requested number of bounded transient money sprites");
+    const auto moneyVisual = std::find_if(world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.texture == 1233 && sprite.status == 102; });
+    Require(moneyVisual != world.sprites.end() && moneyVisual->shade == -32 &&
+                moneyVisual->xRepeat == 8 && moneyVisual->yRepeat == 8 &&
+                moneyVisual->extra == INT16_MIN &&
+                (moneyVisual->flags & ~12u) == 0,
+            "money visuals use the stock MONEY appearance and transient-pool ownership");
+
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
     interactions.Shutdown();
