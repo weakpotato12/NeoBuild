@@ -1744,14 +1744,14 @@ static void TestConNestedConditionParsing()
                                      "nested_seen") == 1,
             "the innermost command executes after all nested player predicates pass");
 
-    std::string excessiveNesting = "state excessive_nesting\\n";
+    std::string excessiveNesting = "state excessive_nesting\n";
     constexpr std::size_t ExcessiveConditions = 257;
     for (std::size_t depth = 0; depth < ExcessiveConditions; ++depth)
-        excessiveNesting += "    ifp palive {\\n";
-    excessiveNesting += "        addhealth 1\\n";
+        excessiveNesting += "    ifp palive {\n";
+    excessiveNesting += "        addhealth 1\n";
     for (std::size_t depth = 0; depth < ExcessiveConditions; ++depth)
-        excessiveNesting += "    }\\n";
-    excessiveNesting += "ends\\n";
+        excessiveNesting += "    }\n";
+    excessiveNesting += "ends\n";
     Duke3DConRuntime excessiveRuntime;
     Require(!excessiveRuntime.LoadFromText(imports, player, interactions, actors,
                                            excessiveNesting, &error),
