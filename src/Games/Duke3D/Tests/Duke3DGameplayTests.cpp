@@ -1722,7 +1722,7 @@ static void TestConNestedConditionParsing()
             "actor system initializes for nested-CON parsing test");
 
     std::string source = "gamevar nested_seen 0 2\nactor 32042 20\n";
-    constexpr std::size_t NestedConditions = 64
+    constexpr std::size_t NestedConditions = 64;
     for (std::size_t depth = 0; depth < NestedConditions; ++depth)
         source += "    ifp palive {\n";
     source += "        setvar nested_seen 1\n";
