@@ -984,6 +984,7 @@ bool Duke3DGame::StartGameplaySystems()
         const Duke3DConStartupSettings &startup = conRuntime_.GetStartupSettings();
         if (startup.configured)
         {
+            worldObjects_.SetGenericImpactDamage(startup.genericImpactDamage);
             Duke3DPlayerState::AmmoArray ammoLimits{};
             std::copy(startup.maximumAmmo.begin(), startup.maximumAmmo.end(),
                       ammoLimits.begin());

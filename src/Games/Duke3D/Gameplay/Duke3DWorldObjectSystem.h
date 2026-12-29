@@ -50,6 +50,7 @@ public:
                         bool oneShot);
     bool RegisterBreakableTile(std::int32_t tile, std::int32_t health,
                                std::int32_t brokenTile = -1);
+    void SetGenericImpactDamage(std::int32_t damage) noexcept;
     bool RegisterExplosiveTile(std::int32_t tile, std::int32_t health,
                                std::int32_t damage, double radius);
 
@@ -90,6 +91,7 @@ private:
         std::int32_t health = 0;
         std::int32_t brokenTile = -1;
         bool destroyed = false;
+        bool usesGenericImpactDamage = false;
     };
 
     struct Explosive
@@ -109,4 +111,5 @@ private:
     std::vector<Switch> switches_;
     std::vector<Breakable> breakables_;
     std::vector<Explosive> explosives_;
+    std::int32_t genericImpactDamage_ = 10;
 };

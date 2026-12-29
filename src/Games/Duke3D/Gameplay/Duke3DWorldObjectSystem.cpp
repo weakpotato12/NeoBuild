@@ -45,6 +45,7 @@ bool Duke3DWorldObjectSystem::Initialize(const BuildGameImports &imports,
     switches_.clear();
     breakables_.clear();
     explosives_.clear();
+    genericImpactDamage_ = 10;
 
     std::string source;
     if (!Duke3DReadTextFile(imports, "DUKE3D.OBJECTS", source)) return true;
@@ -121,6 +122,7 @@ void Duke3DWorldObjectSystem::Shutdown() noexcept
     player_ = nullptr;
     worldSimulation_ = nullptr;
     actors_ = nullptr;
+    genericImpactDamage_ = 10;
     lockedDoors_.clear();
     switches_.clear();
     breakables_.clear();
@@ -156,9 +158,12 @@ bool Duke3DWorldObjectSystem::RegisterBreakableTile(std::int32_t tile,
                                                     std::int32_t brokenTile)
 {
     if (!imports_ || !imports_->world || tile < 0 || tile > INT16_MAX ||
-        health <= 0 || health > 100000 || brokenTile < -1 || brokenTile > INT16_MAX)
+        health < 0 || health > 100000 || brokenTile < -1 || brokenTile > INT16_MAX)
         return false;
 
+    const bool usesGenericImpactDamage = health == 0;
+    const std::int32_t effectiveHealth = usesGenericImpactDamage
+        ? genericImpactDamage_ : health;
     bool found = false;
     for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
     {
@@ -166,10 +171,20 @@ bool Duke3DWorldObjectSystem::RegisterBreakableTile(std::int32_t tile,
         if (sprite.texture != tile || sprite.status < 0 ||
             (sprite.flags & HiddenSpriteFlag) != 0)
             continue;
-        breakables_.push_back({ index, health, brokenTile, false });
+        breakables_.push_back({
+            index, effectiveHealth, brokenTile, false, usesGenericImpactDamage
+        });
         found = true;
     }
     return found;
+}
+
+void Duke3DWorldObjectSystem::SetGenericImpactDamage(std::int32_t damage) noexcept
+{
+    genericImpactDamage_ = std::clamp(damage, 1, 32767);
+    for (Breakable &entry : breakables_)
+        if (entry.usesGenericImpactDamage && !entry.destroyed)
+            entry.health = genericImpactDamage_;
 }
 
 bool Duke3DWorldObjectSystem::RegisterExplosiveTile(std::int32_t tile,

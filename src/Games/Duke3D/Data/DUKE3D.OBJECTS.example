@@ -10,10 +10,12 @@
 # switch <lotag> <hitag> <target_lotag> <target_hitag> <once|toggle>
 # switch 130 0 230 0 once
 #
-# Breakable map sprites are selected by tile ID. Use -1 for no broken tile;
+# Breakable map sprites are selected by tile ID. Use 0 health to inherit
+# GENERICIMPACTDAMAGE from the CON gamestartup record. Use -1 for no broken tile;
 # the sprite is hidden when its health reaches zero.
-# breakable <tile> <health> [broken_tile]
+# breakable <tile> <health|0=GENERICIMPACTDAMAGE> [broken_tile]
 # breakable 900 40 901
+# breakable 902 0 903
 
 # Explosive map sprites take weapon damage. When destroyed they damage nearby
 # actors and the player, then trigger other configured barrels in the blast.

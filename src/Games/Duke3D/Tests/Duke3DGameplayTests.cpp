@@ -5157,21 +5157,27 @@ static void TestConHitRadiusWorldObjects()
     Duke3DWorldObjectSystem objects;
     Require(objects.Initialize(imports, player, simulation, actors),
             "world-object system initializes for CON radius-prop test");
-    Require(objects.RegisterBreakableTile(32081, 10, 32082),
-            "both test props register as breakable world objects");
+    Require(objects.RegisterBreakableTile(32081, 0, 32082),
+            "both test props register with inherited generic impact health");
     Require(objects.RegisterExplosiveTile(32084, 10, 80, 512.0),
             "both test barrels register as explosive world objects");
     actors.SetWorldObjectSystem(&objects);
 
     const std::string sourceText =
+        "gamestartup 512 15 100 0 768 768 53200 "
+        "1780 2500 2048 3880 2500 2500 2048 "
+        "200 50 200 50 50 50 99 10\n"
         "actor 32080 40\n"
-        "    hitradius 1024 10 10 10 10\n"
+        "    hitradius 1024 20 20 20 20\n"
         "enda\n";
     std::string error;
     Duke3DConRuntime runtime;
     Require(runtime.LoadFromText(imports, player, interactions, actors,
                                  sourceText, &error),
             "CON hitradius script compiles for world-object integration");
+    Require(runtime.GetStartupSettings().genericImpactDamage == 15,
+            "CON gamestartup parses the generic impact health default");
+    objects.SetGenericImpactDamage(runtime.GetStartupSettings().genericImpactDamage);
     actors.SetConRuntime(&runtime);
     actors.FixedUpdate(1.0 / 30.0, player);
 
@@ -5187,7 +5193,7 @@ static void TestConHitRadiusWorldObjects()
     const Duke3DWorldObjectSystem::SaveState saved = objects.CaptureSaveState();
     Require(saved.breakables.size() == 2 &&
                 saved.breakables[0].destroyed && saved.breakables[0].health == 0 &&
-                !saved.breakables[1].destroyed && saved.breakables[1].health == 10 &&
+                !saved.breakables[1].destroyed && saved.breakables[1].health == 15 &&
                 saved.explosives.size() == 2 &&
                 saved.explosives[0].exploded && saved.explosives[1].exploded,
             "CON hitradius updates persistent breakable and explosive damage state");

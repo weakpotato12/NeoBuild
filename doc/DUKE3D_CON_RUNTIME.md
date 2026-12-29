@@ -65,9 +65,10 @@ USER/DEFS sound-definition loader.
   blast radius and retains the `gc == 0` player-gravity baseline.
   The multiplayer item-respawn timer now drives an in-place red/yellow/green
   marker for self-owned static map pickups when `respawnItems` is enabled;
-  player-dropped pickups remain non-respawning. Actor-respawn timing, default
-  visibility, generic impact damage, flame fuel and unmodeled blast families
-  remain parsed but are not connected yet. Atomic `numfreezebounces` and
+  player-dropped pickups remain non-respawning. Actor-respawn timing and default
+  visibility, flame fuel and unmodeled blast families remain parsed but are not
+  connected yet. `GENERICIMPACTDAMAGE` supplies health for `DUKE3D.OBJECTS`
+  breakables whose health field is `0`; explicit positive health is preserved. Atomic `numfreezebounces` and
   `freezerhurtowner` configure the moving FREEZEBLAST projectile: ordinary
   wall/floor/ceiling impacts consume a bounce and halve projectile energy,
   mirror walls do not consume a bounce, and the owner is ignored unless
