@@ -31,7 +31,6 @@ constexpr std::int32_t FreezeBlastTile = 1641;
 constexpr std::int32_t MirrorTile = 560;
 constexpr double FreezeRaySpeedPerSecond = 644.0 * 30.0;
 constexpr double FreezeRayMaximumLifetime = 8.0;
-constexpr double FreezeOwnerClearance = 192.0;
 constexpr std::int16_t ProjectileSpriteStatus = 96;
 constexpr std::int16_t ImpactSpriteStatus = 97;
 constexpr std::uint16_t HiddenSpriteFlag = 0x8000u;
@@ -862,9 +861,61 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
             movement.y / distance,
             movement.z / distance
         };
-        const BuildRayHit hit = imports_->geometry->HitScan(
+        // checkhit() ignores the owner sprite when freezerhurtowner is zero.
+        // The first-person player sprite normally has no ART tile, so when the
+        // option is enabled, synthesize its collision from the player's body
+        // bounds rather than relying on a renderable sprite.
+        const std::int32_t ignoredOwner = projectile.freezeRay && !freezeHurtsOwner_
+            ? projectile.ownerSpriteIndex : -1;
+        BuildRayHit hit = imports_->geometry->HitScan(
             projectile.position, projectile.sector, direction, distance, true,
-            ProjectileClipMask);
+            ProjectileClipMask, ignoredOwner);
+        if (projectile.freezeRay && freezeHurtsOwner_ &&
+            projectile.ownerSpriteIndex >= 0 && movement.x * movement.x +
+                movement.y * movement.y > 0.001)
+        {
+            const BuildSprite *owner = imports_->sprites->Get(
+                static_cast<std::size_t>(projectile.ownerSpriteIndex));
+            if (owner && owner->sector >= 0)
+            {
+                const double segmentLengthSquared =
+                    movement.x * movement.x + movement.y * movement.y;
+                const double ownerAlong = (
+                    (owner->position.x - projectile.position.x) * movement.x +
+                    (owner->position.y - projectile.position.y) * movement.y) /
+                    segmentLengthSquared;
+                if (ownerAlong >= 0.0 && ownerAlong <= 1.0)
+                {
+                    const BuildVector3 ownerClosest{
+                        projectile.position.x + movement.x * ownerAlong,
+                        projectile.position.y + movement.y * ownerAlong,
+                        projectile.position.z + movement.z * ownerAlong
+                    };
+                    const double offsetX = ownerClosest.x - owner->position.x;
+                    const double offsetY = ownerClosest.y - owner->position.y;
+                    const double ownerRadius = std::max(
+                        64.0, static_cast<double>(owner->clipDistance) * 4.0);
+                    constexpr double PlayerSpriteHeight = 66.0 * 256.0;
+                    const bool withinBodyHeight =
+                        ownerClosest.z >= owner->position.z - PlayerSpriteHeight &&
+                        ownerClosest.z <= owner->position.z;
+                    const double ownerDistance = ownerAlong * distance;
+                    if (offsetX * offsetX + offsetY * offsetY <=
+                            ownerRadius * ownerRadius &&
+                        withinBodyHeight &&
+                        (!hit.hit || ownerDistance < hit.distance))
+                    {
+                        hit.hit = true;
+                        hit.distance = ownerDistance;
+                        hit.position = ownerClosest;
+                        hit.sector = owner->sector;
+                        hit.wall = -1;
+                        hit.sprite = projectile.ownerSpriteIndex;
+                        hit.type = BuildRayHit::Type::Sprite;
+                    }
+                }
+            }
+        }
         if (hit.hit)
         {
             projectile.position = hit.position;
@@ -890,28 +941,9 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
                     if (static_cast<std::int32_t>(spriteIndex) ==
                         projectile.ownerSpriteIndex)
                     {
-                        if (freezeHurtsOwner_)
-                        {
-                            player_->Damage(projectile.damage);
-                            ShowImpact(projectile, hit.position, hit.sector);
-                            projectile.active = false;
-                        } else
-                        {
-                            // checkhit() ignores the owner's sprite when
-                            // freezerhurtowner is zero; move past its body.
-                            projectile.position.x += direction.x * FreezeOwnerClearance;
-                            projectile.position.y += direction.y * FreezeOwnerClearance;
-                            projectile.position.z += direction.z * FreezeOwnerClearance;
-                            projectile.sector = imports_->geometry->FindSector(
-                                { projectile.position.x, projectile.position.y },
-                                projectile.sector);
-                            if (projectile.sector < 0)
-                            {
-                                HideProjectileSprite(projectile.spriteIndex);
-                                projectile.active = false;
-                            } else
-                                syncProjectileSprite();
-                        }
+                        player_->Damage(projectile.damage);
+                        ShowImpact(projectile, hit.position, hit.sector);
+                        projectile.active = false;
                         continue;
                     }
 

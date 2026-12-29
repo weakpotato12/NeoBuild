@@ -2967,6 +2967,11 @@ static void TestWeaponAndInventoryFramework()
     Require(weapons.GetActiveProjectileCount() == 0,
             "numfreezebounces zero terminates the blast on its first update");
 
+    const std::int32_t playerSpriteIndex = player.GetPlayerSpriteIndex();
+    BuildSprite *playerSprite = imports.sprites->Get(
+        static_cast<std::size_t>(playerSpriteIndex));
+    Require(playerSprite && playerSprite->texture < 0,
+            "first-person player sprite remains intentionally non-rendered");
     const std::int32_t healthBeforeOwnerSafeShot = state.GetHealth();
     weapons.SetStartupFreezeOptions(3, false);
     state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
@@ -2982,7 +2987,7 @@ static void TestWeaponAndInventoryFramework()
     for (int tic = 0; tic < 36 && state.GetHealth() == healthBeforeOwnerSafeShot; ++tic)
         weapons.FixedUpdate(0.02);
     Require(state.GetHealth() < healthBeforeOwnerSafeShot,
-            "freezerhurtowner enables damage when a freeze blast returns to its owner");
+            "freezerhurtowner enables damage when a returning freeze blast intersects the hidden player body");
     weapons.SetStartupFreezeOptions(3, false);
     weapons.ResetTransientState();
     imports.sprites->Get(static_cast<std::size_t>(targetIndex))->flags &= 0x7fffu;
