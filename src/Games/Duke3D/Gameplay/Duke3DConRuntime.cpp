@@ -941,7 +941,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         canSeeTarget,
         canShootTarget,
         hitByWeapon,
-        weaponSourceTile,
+        damageSourceTile,
         actorHealth,
         sectorLotag,
         ceilingFlags,
@@ -2525,8 +2525,8 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 case NativeCondition::HitByWeapon:
                     condition = actorContext->hitByWeapon;
                     break;
-                case NativeCondition::WeaponSourceTileEquals:
-                    condition = actorContext->weaponSourceTile == instruction.compareValue;
+                case NativeCondition::DamageSourceTileEquals:
+                    condition = actorContext->damageSourceTile == instruction.compareValue;
                     break;
                 case NativeCondition::AIEquals:
                     condition = actorContext->state &&
