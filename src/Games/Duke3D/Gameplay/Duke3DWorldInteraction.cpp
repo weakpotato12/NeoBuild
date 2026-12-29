@@ -120,8 +120,11 @@ bool Duke3DWorldInteraction::OperateFromActor(std::size_t spriteIndex)
     BuildVector3 nearTagOrigin = actor->position;
     nearTagOrigin.z -= 32.0 * 256.0;
     const BuildNearTagResult tag = imports_->geometry->FindNearTag(
-        nearTagOrigin, actor->sector, actor->angle, 768.0, 0x01u);
-    if (!tag.found || tag.sector < 0 ||
+        nearTagOrigin, actor->sector, actor->angle, 768.0, 0x02u);
+    // The stock routine uses the reached wall's sector as neartagsector and
+    // checks that sector's lotag, not the wall's own lotag. A wall hit is
+    // therefore required, but the wall itself need not carry a tag.
+    if (tag.wall < 0 || tag.sector < 0 ||
         static_cast<std::size_t>(tag.sector) >= world.sectors.size())
         return false;
 
