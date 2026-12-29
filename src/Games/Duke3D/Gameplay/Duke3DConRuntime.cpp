@@ -1316,8 +1316,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "clipdist" ||
             operation == "sound" || operation == "soundonce" ||
             operation == "stopsound" || operation == "globalsound" ||
-            operation == "lotsofglass" || operation == "lotsofcolour" ||
-            operation == "tip")
+            operation == "lotsofglass" || operation == "lotsofcolour")
             return 1;
         if (operation == "debris" || operation == "guts")
             return 2;
