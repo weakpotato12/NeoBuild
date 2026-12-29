@@ -17,6 +17,7 @@ constexpr std::uint32_t DigitalNumberTile = 2472;
 // The bottom bar is 34 pixels tall in the 320x200 layout.
 constexpr float StatusBarTop = 166.0f;
 constexpr std::uint32_t CrosshairTile = 2523;
+constexpr std::uint32_t TipTile = 2576;
 // Small 3x5 digit font; the two tiles after the digits are the colon after a
 // weapon slot number and the slash before the maximum.
 constexpr std::uint32_t ThreeByFiveTile = 3010;
@@ -196,7 +197,49 @@ void Duke3DHud::Render(const BuildGameImports &imports,
             throw std::runtime_error("Duke3D HUD requires the weapon system");
     }
 
-    if (weapons)
+    const std::int32_t tipIncrements = playerController
+        ? playerController->GetTipIncrements() : 0;
+    const bool showTip = tipIncrements > 0 && player.GetHealth() > 0;
+    if (showTip)
+    {
+        // The original table has 21 entries, although CON initializes the
+        // counter to 26. Clamp the initial lookup instead of reading past it.
+        constexpr std::int16_t TipYOffset[] = {
+            0, -8, -16, -32, -64, -84, -108, -108, -108, -108, -108,
+            -108, -108, -108, -108, -108, -96, -72, -64, -32, -16
+        };
+        const std::int32_t offsetIndex = std::clamp(tipIncrements, 0, 20);
+        const std::int32_t frame = std::clamp((26 - tipIncrements) >> 4, 0, 1);
+        const float cameraLook = static_cast<float>(world.camera.horizon - 100);
+        const float lookingArc = std::abs(cameraLook) / 9.0f -
+            static_cast<float>(playerController->GetHardLandingCounter()) * 8.0f;
+        const float horizonOffset = cameraLook / 16.0f;
+        const float logicalY = 240.0f +
+            static_cast<float>(TipYOffset[offsetIndex]) * 0.5f +
+            lookingArc - horizonOffset;
+
+        std::uint8_t palette = 0;
+        std::int8_t shade = 0;
+        const std::int32_t playerSpriteIndex = playerController->GetPlayerSpriteIndex();
+        const BuildSprite *playerSprite = imports.sprites && playerSpriteIndex >= 0
+            ? imports.sprites->Get(static_cast<std::size_t>(playerSpriteIndex)) : nullptr;
+        if (playerSprite)
+        {
+            shade = static_cast<std::int8_t>(std::min<int>(24, playerSprite->shade));
+            if (playerSprite->palette == 1)
+                palette = 1;
+            else if (world.camera.sector >= 0 &&
+                     static_cast<std::size_t>(world.camera.sector) < world.sectors.size())
+                palette = world.sectors[static_cast<std::size_t>(
+                    world.camera.sector)].floorPalette;
+        }
+
+        DrawTile(view, assets, TipTile + static_cast<std::uint32_t>(frame),
+                 offsetX + 170.0f * scale, offsetY + logicalY * scale,
+                 scale, palette, shade);
+    }
+
+    if (weapons && !showTip)
     {
         const std::int32_t weaponTile = weapons->GetHudTile();
         if (weaponTile >= 0)

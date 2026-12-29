@@ -694,7 +694,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::SetActorSleepTime &&
                 (!actors_ || !actors_->CanSetActorSleepTime(spriteIndex, instruction.value)))
                 return false;
-            if (instruction.operation == Operation::StartPlayerQuickKick && !player_)
+            if ((instruction.operation == Operation::StartPlayerTip ||
+                 instruction.operation == Operation::StartPlayerQuickKick) && !player_)
                 return false;
             if (instruction.operation == Operation::SpawnConDebris ||
                 instruction.operation == Operation::SpawnConGuts)
@@ -1208,7 +1209,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "definelevelname" || operation == "definevolumename" ||
             operation == "defineskillname" || operation == "definesound" ||
             operation == "music" || operation == "money" ||
-            operation == "mail" || operation == "paper" ||
+            operation == "mail" || operation == "paper" || operation == "tip" ||
             operation == "endofgame" || operation == "respawnhitag" ||
             operation == "runningspeed" || operation == "startarmorhealth" ||
             operation == "clipdist" || operation == "pstomp" ||
@@ -1301,7 +1302,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "operate" || operation == "randomangle" ||
             operation == "wackplayer" ||
             operation == "resetplayer" || operation == "headaspl" ||
-            operation == "nullop" || operation == "pstomp")
+            operation == "nullop" || operation == "pstomp" ||
+            operation == "tip")
             return 0;
         if (operation == "strength" || operation == "shoot" ||
             operation == "addphealth" || operation == "spawn" ||
@@ -1789,6 +1791,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "addstrength" ? Operation::AddActorStrength
                                               : Operation::AddEpisodeKillCredit;
             cursor += 2;
+        } else if (operation == "tip")
+        {
+            instruction.operation = Operation::StartPlayerTip;
+            ++cursor;
         } else if (operation == "pkick")
         {
             instruction.operation = Operation::StartPlayerQuickKick;
@@ -2819,6 +2825,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actors_ && actorContext)
                 (void)actors_->SetActorSleepTime(actorContext->spriteIndex,
                                                  instruction.value);
+            break;
+        case Operation::StartPlayerTip:
+            if (player_) player_->StartTip();
             break;
         case Operation::StartPlayerQuickKick:
             if (player_) player_->StartQuickKick();

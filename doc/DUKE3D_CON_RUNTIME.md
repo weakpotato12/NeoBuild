@@ -400,6 +400,15 @@ compatible with versions 7 through 14. This is a bounded single-player
 emulation of the original status-2 / `movefta` lifecycle, not an exact status
 linked-list or multiplayer implementation.
 
+`tip` takes no operands and restarts the player's 26-tic HUD hint counter.
+The counter advances at 26 Hz; while it is active the HUD draws tile 2576 and
+then tile 2577, suppressing the normal weapon view. The original vertical-offset
+table has 21 entries although the command initializes the counter to 26, so
+NeoBuild clamps that lookup to the available range. Camera look and hard-landing
+offsets are approximated from the module's camera/controller state; the
+original player sway, full view placement and exact weapon-view timing remain
+incomplete.
+
 `pkick` starts a 14-tic single-player quick-kick state when one is not already
 active. At eight remaining tics, the weapon system emits a KNEE hitscan hit
 using source tile 2521. `ifp pkicking` observes the active timer. The original
@@ -431,8 +440,10 @@ execution, nearest-scope `break` control flow, stock `gamestartup` gravity
 settings and registered-actor `fall` physics, unsupported-predicate/command
 fail-closed behavior, execution-budget preflight, `killit` termination,
 god-mode suppression, Atomic Health's
-double-health limit and malformed block/string handling. `money`, `mail` and
-`paper` tests verify their requested transient counts and base-tile appearance,
+double-health limit and malformed block/string handling. The `tip` tests verify
+zero-operand parsing, next-statement dispatch, 26 Hz countdown and both HUD
+frames; `money`, `mail` and `paper` tests verify their requested transient
+counts and base-tile appearance,
 including the bounded 64-item rejection; `sleeptime` tests verify
 the 30 Hz countdown, sleep-before-dispatch behavior, proximity/visibility wake
 and actor-save restoration; `pkick`/`ifp pkicking` tests verify timer activation

@@ -1996,6 +1996,24 @@ static void TestConActorSpawn()
     Require(!player.IsQuickKicking(),
             "quick kick finishes after its fourteen-tic sequence");
 
+    const std::string tipSource =
+        "gamevar tip_seen 0 2\n"
+        "actor 32005 42\n"
+        "    tip\n"
+        "    setvar tip_seen 1\n"
+        "enda\n";
+    Duke3DConRuntime tipRuntime;
+    Require(tipRuntime.LoadFromText(imports, player, interactions, actors,
+                                    tipSource, &error) &&
+                tipRuntime.GetUnsupportedCommandCount() == 0,
+            "CON tip compiles as a native zero-operand command");
+    actors.SetConRuntime(&tipRuntime);
+    Require(tipRuntime.RunActor(static_cast<std::size_t>(parentIndex), 32005, 512.0) &&
+                player.GetTipIncrements() == 26 &&
+                tipRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                            "tip_seen") == 1,
+            "CON tip starts the player HUD animation without consuming the following statement");
+
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
     interactions.Shutdown();
@@ -5159,6 +5177,8 @@ static void TestHudPresentation()
     addTile(2462);
     addTile(2467);
     addTile(2523);
+    addTile(2576);
+    addTile(2577);
     for (std::size_t index = 2472; index <= 2481; ++index) addTile(index);
     for (std::size_t index = 3010; index <= 3020; ++index) addTile(index);
 
@@ -5185,6 +5205,40 @@ static void TestHudPresentation()
     Require(std::find(view.drawnText.begin(), view.drawnText.end(), "JETPACK 1 ON 15") !=
                 view.drawnText.end(),
             "the selected inventory HUD reports remaining stock and active timer");
+
+    playerController.StartTip();
+    Require(playerController.GetTipIncrements() == 26,
+            "starting the CON tip resets its 26-tic HUD counter");
+    view.drawnTiles.clear();
+    hud.Render(imports, playerController.GetState(), true, {}, nullptr,
+               &playerController, 0.0f, 14, false);
+    Require(std::find(view.drawnTiles.begin(), view.drawnTiles.end(), 2576) !=
+                view.drawnTiles.end(),
+            "the initial tip frame uses the original TIP tile");
+
+    for (int tic = 0; tic < 16; ++tic)
+        playerController.FixedUpdate(1.0 / 26.0);
+    Require(playerController.GetTipIncrements() == 10,
+            "the tip counter advances at the original 26 Hz player tic rate");
+    view.drawnTiles.clear();
+    hud.Render(imports, playerController.GetState(), true, {}, nullptr,
+               &playerController, 0.0f, 14, false);
+    Require(std::find(view.drawnTiles.begin(), view.drawnTiles.end(), 2577) !=
+                view.drawnTiles.end(),
+            "the latter tip animation frame uses TIP+1");
+
+    for (int tic = 0; tic < 10; ++tic)
+        playerController.FixedUpdate(1.0 / 26.0);
+    Require(playerController.GetTipIncrements() == 0,
+            "the HUD tip ends after its 26 player tics");
+    view.drawnTiles.clear();
+    hud.Render(imports, playerController.GetState(), true, {}, nullptr,
+               &playerController, 0.0f, 14, false);
+    Require(std::find(view.drawnTiles.begin(), view.drawnTiles.end(), 2576) ==
+                view.drawnTiles.end() &&
+                std::find(view.drawnTiles.begin(), view.drawnTiles.end(), 2577) ==
+                view.drawnTiles.end(),
+            "the HUD hides both TIP tiles after the timer expires");
 
     playerController.Shutdown();
     engine.Shutdown();

@@ -31,6 +31,7 @@ constexpr std::int32_t PlayerJumpCounterStep = 180;
 constexpr std::uint32_t PlayerClipMask = 0x00010001u;
 constexpr std::int16_t PlayerSpriteStatus = 10;
 constexpr double PlayerPhysicsTicSeconds = 1.0 / 30.0;
+constexpr double PlayerTipTicsPerSecond = 26.0;
 constexpr std::int32_t PlayerWalkingInput = 40;
 constexpr std::int32_t PlayerRunningInput = 80;
 constexpr std::int32_t PlayerMaximumMovementInput = 90;
@@ -69,6 +70,8 @@ bool Duke3DPlayerController::Initialize(const BuildGameImports &imports)
     horizontalVelocityX_ = 0;
     horizontalVelocityY_ = 0;
     movementTicAccumulator_ = 0.0;
+    tipIncrements_ = 0;
+    tipTicAccumulator_ = 0.0;
     jumpingToggle_ = false;
     jumpingCounter_ = 0;
     fallingCounter_ = 0;
@@ -139,6 +142,8 @@ void Duke3DPlayerController::Shutdown() noexcept
     horizontalVelocityY_ = 0;
     movementTicAccumulator_ = 0.0;
     CancelQuickKick();
+    tipIncrements_ = 0;
+    tipTicAccumulator_ = 0.0;
     jumpingToggle_ = false;
     jumpingCounter_ = 0;
     fallingCounter_ = 0;
@@ -207,6 +212,8 @@ bool Duke3DPlayerController::Respawn() noexcept
     horizontalVelocityY_ = 0;
     movementTicAccumulator_ = 0.0;
     CancelQuickKick();
+    tipIncrements_ = 0;
+    tipTicAccumulator_ = 0.0;
     jumpingToggle_ = false;
     jumpingCounter_ = 0;
     fallingCounter_ = 0;
@@ -262,6 +269,7 @@ void Duke3DPlayerController::FixedUpdate(double deltaSeconds)
 
     const double step = std::clamp(deltaSeconds, 0.0, 0.1);
     if (step <= 0.0) return;
+    UpdateTip(step);
 
     if (state_.GetHealth() <= 0)
     {
@@ -354,6 +362,7 @@ void Duke3DPlayerController::ApplyDmoInput(const BuildDmoInput &input,
         return;
     if (state_.GetHealth() <= 0)
     {
+        UpdateTip(deltaSeconds);
         ClearInputState();
         CancelQuickKick();
         return;
@@ -361,6 +370,7 @@ void Duke3DPlayerController::ApplyDmoInput(const BuildDmoInput &input,
 
     const double step = std::clamp(deltaSeconds, 0.0, 0.1);
     if (step <= 0.0) return;
+    UpdateTip(step);
     UpdateQuickKick(step);
     constexpr double DmoTicsPerSecond = 26.0;
     const double ticScale = step * DmoTicsPerSecond;
@@ -423,11 +433,13 @@ void Duke3DPlayerController::ApplyLegacyDmoTic(const BuildDmoInput &input)
         return;
     if (state_.GetHealth() <= 0)
     {
+        UpdateTip(1.0 / PlayerTipTicsPerSecond);
         ClearInputState();
         CancelQuickKick();
         return;
     }
 
+    UpdateTip(1.0 / PlayerTipTicsPerSecond);
     UpdateQuickKick(PlayerPhysicsTicSeconds);
     ApplyDmoActionKeys(input.bits);
 
@@ -452,6 +464,33 @@ void Duke3DPlayerController::ApplyLegacyDmoTic(const BuildDmoInput &input)
         ApplyCameraRelativeThrust(input.forward, input.sideways);
     UpdatePlayerSprite();
     imports_->view->SetCamera(camera);
+}
+
+void Duke3DPlayerController::StartTip() noexcept
+{
+    tipIncrements_ = 26;
+    tipTicAccumulator_ = 0.0;
+}
+
+std::int32_t Duke3DPlayerController::GetTipIncrements() const noexcept
+{
+    return tipIncrements_;
+}
+
+void Duke3DPlayerController::UpdateTip(double deltaSeconds) noexcept
+{
+    if (!std::isfinite(deltaSeconds) || deltaSeconds <= 0.0 ||
+        tipIncrements_ <= 0)
+        return;
+
+    tipTicAccumulator_ += std::min(deltaSeconds, 0.1) * PlayerTipTicsPerSecond;
+    while (tipTicAccumulator_ + 1.0e-9 >= 1.0 && tipIncrements_ > 0)
+    {
+        --tipIncrements_;
+        tipTicAccumulator_ -= 1.0;
+    }
+    if (tipIncrements_ == 0)
+        tipTicAccumulator_ = 0.0;
 }
 
 void Duke3DPlayerController::StartQuickKick() noexcept

@@ -119,6 +119,7 @@ private:
         SpawnConSprite,
         SpawnConScatter,
         SetActorSleepTime,
+        StartPlayerTip,
         StartPlayerQuickKick,
         SpawnConDebris,
         SpawnConGuts,

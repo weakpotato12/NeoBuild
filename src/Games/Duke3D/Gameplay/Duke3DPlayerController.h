@@ -76,6 +76,8 @@ public:
     bool CycleInventoryItem(bool reverse = false) noexcept;
     bool UseSelectedInventoryItem() noexcept;
     Duke3DInventoryItem GetSelectedInventoryItem() const noexcept;
+    void StartTip() noexcept;
+    std::int32_t GetTipIncrements() const noexcept;
     void StartQuickKick() noexcept;
     bool IsQuickKicking() const noexcept;
     bool ConsumeQuickKickAttack() noexcept;
@@ -90,6 +92,7 @@ private:
     bool IsHorizontalMovementSuppressed();
     void ApplyHorizontalThrust(std::int64_t inputX, std::int64_t inputY);
     void UpdateVerticalMovement(double deltaSeconds);
+    void UpdateTip(double deltaSeconds) noexcept;
     void UpdateQuickKick(double deltaSeconds) noexcept;
     bool IsOnSpriteBridge(const BuildVerticalRange &range) const noexcept;
     bool IsShallowWaterSurface(const BuildVerticalRange &range,
@@ -111,6 +114,8 @@ private:
     std::int64_t horizontalVelocityX_ = 0;
     std::int64_t horizontalVelocityY_ = 0;
     double movementTicAccumulator_ = 0.0;
+    std::int32_t tipIncrements_ = 0;
+    double tipTicAccumulator_ = 0.0;
     std::int32_t quickKickTicks_ = 0;
     double quickKickTicAccumulator_ = 0.0;
     bool quickKickAttackPending_ = false;
