@@ -536,13 +536,38 @@ std::int32_t Duke3DActorSystem::SpawnConSprite(std::size_t parentSpriteIndex,
         if (spawned.yRepeat == 0) spawned.yRepeat = 32;
         if (spawned.clipDistance == 0) spawned.clipDistance = 32;
 
-        const std::int32_t created = imports_->sprites->Create(spawned);
-        if (created < 0) return -1;
+        // Persistent sprites must remain before the runtime-only transient
+        // tail so save files retain stable sprite indexes. Insert the actor
+        // immediately before the first transient sprite, if one exists.
+        auto &worldSprites = imports_->world->sprites;
+        const auto firstTransient = std::find_if(
+            worldSprites.begin(), worldSprites.end(),
+            [](const BuildSprite &sprite)
+            { return sprite.extra == TransientSpriteExtra; });
+        const std::size_t createdIndex = static_cast<std::size_t>(
+            std::distance(worldSprites.begin(), firstTransient));
+        worldSprites.insert(firstTransient, spawned);
 
+        // Existing transient visuals move one slot; keep their owning systems'
+        // handles synchronized with the shifted world sprite indexes.
+        const auto shiftTransientIndex = [createdIndex](std::int32_t &index)
+        {
+            if (index >= 0 && static_cast<std::size_t>(index) >= createdIndex)
+                ++index;
+        };
+        for (Projectile &projectile : projectiles_)
+            shiftTransientIndex(projectile.spriteIndex);
+        for (ImpactEffect &impact : impacts_)
+            shiftTransientIndex(impact.spriteIndex);
+        for (std::int32_t &index : conSpawnedSprites_)
+            shiftTransientIndex(index);
+        shiftTransientIndex(holodukeSpriteIndex_);
+
+        const std::int32_t created = static_cast<std::int32_t>(createdIndex);
         static constexpr double HealthScale[] = { 0.75, 1.0, 1.25, 1.5 };
         const double scale = HealthScale[std::min<std::uint8_t>(difficulty_, 3)];
         Actor actor;
-        actor.spriteIndex = static_cast<std::size_t>(created);
+        actor.spriteIndex = createdIndex;
         actor.baseTile = tile;
         actor.health = std::max(1, static_cast<std::int32_t>(
             std::lround(static_cast<double>(definition->health) * scale)));

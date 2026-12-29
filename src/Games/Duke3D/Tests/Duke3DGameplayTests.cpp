@@ -1516,11 +1516,16 @@ static void TestConActorSpawn()
             "CON actor-spawn definitions compile and register both actor tiles");
     actors.SetConRuntime(&runtime);
 
+    const std::int32_t transientVisualIndex =
+        actors.SpawnConSprite(static_cast<std::size_t>(parentIndex), 32007);
+    Require(transientVisualIndex >= 0 &&
+                world.sprites[static_cast<std::size_t>(transientVisualIndex)].extra == INT16_MIN,
+            "a transient decorative spawn exists before the persistent actor spawn");
     const std::size_t spriteCountBeforeSpawn = world.sprites.size();
     actors.FixedUpdate(1.0 / 30.0, player);
     Require(world.sprites.size() == spriteCountBeforeSpawn + 1,
             "CON spawn creates a gameplay actor during the parent update");
-    const std::size_t childIndex = world.sprites.size() - 1;
+    const std::size_t childIndex = static_cast<std::size_t>(transientVisualIndex);
     const BuildSprite &child = world.sprites[childIndex];
     Require(child.texture == 32006 &&
                 child.owner == static_cast<std::int16_t>(parentIndex) &&
@@ -1529,6 +1534,11 @@ static void TestConActorSpawn()
             "spawned gameplay actor retains owner metadata and normal actor registration flags");
     Require(actors.IsActor(childIndex) && actors.GetHealth(childIndex) == 30,
             "spawned actor receives its registered health and joins the actor system after the update");
+    const std::size_t shiftedVisualIndex =
+        static_cast<std::size_t>(transientVisualIndex) + 1;
+    Require(world.sprites[shiftedVisualIndex].texture == 32007 &&
+                world.sprites[shiftedVisualIndex].extra == INT16_MIN,
+            "inserting the persistent actor preserves the transient visual and its shifted index");
 
     const std::vector<Duke3DActorSaveState> beforeChildUpdate = actors.CaptureSaveState();
     const auto savedChild = std::find_if(beforeChildUpdate.begin(), beforeChildUpdate.end(),

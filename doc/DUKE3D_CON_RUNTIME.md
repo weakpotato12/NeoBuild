@@ -212,8 +212,10 @@ Actor-body native commands currently include:
   registered built-in, data-file or CON actor definition, the child becomes a
   normal gameplay actor with definition health, stay-put metadata and actor
   collision flags. Creation during an actor update is queued until the current
-  actor pass ends; the child's CON body first runs on the next update. These
-  actors are included in the normal world and actor save state. Tiles without
+  actor pass ends; the child is inserted before runtime-only transient sprites
+  to preserve the save system's persistent-sprite ordering, and its CON body
+  first runs on the next update. These actors are included in the normal world
+  and actor save state. Tiles without
   actor definitions still use the bounded pool of up to 128 transient visual
   sprites, which are not saved. Original tile-specific initializers, complete
   status/action setup, specialized pickup or interaction registration and
