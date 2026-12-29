@@ -103,30 +103,65 @@ bool ParseInteger(const std::string &text, std::int32_t &value)
     return Duke3DParseInteger(text, value);
 }
 
+std::string NormalizeActorMoveFlag(const std::string &name)
+{
+    std::string normalized = Lowercase(name);
+    normalized.erase(std::remove(normalized.begin(), normalized.end(), '_'),
+                     normalized.end());
+    return normalized;
+}
+
 bool IsActorMoveFlagName(const std::string &name)
 {
-    return name == "geth" || name == "getv" || name == "faceplayer" ||
-        name == "faceplayerslow" || name == "faceplayersmart" ||
-        name == "jumptoplayer" || name == "spin" || name == "randomangle" ||
-        name == "seekplayer" || name == "fleeenemy" ||
-        name == "dodgebullet" || name == "furthestdir";
+    const std::string flag = NormalizeActorMoveFlag(name);
+    return flag == "geth" || flag == "getv" || flag == "faceplayer" ||
+        flag == "faceplayerslow" || flag == "faceplayersmart" ||
+        flag == "jumptoplayer" || flag == "spin" || flag == "randomangle" ||
+        flag == "seekplayer" || flag == "fleeenemy" ||
+        flag == "dodgebullet" || flag == "furthestdir";
 }
 
 bool AddActorMoveFlag(const std::string &name, Duke3DActorMotion &motion)
 {
-    if (!IsActorMoveFlagName(name)) return false;
-    if (name == "geth") motion.accelerateHorizontal = true;
-    else if (name == "getv") motion.accelerateVertical = true;
-    else if (name == "faceplayer") motion.facePlayer = true;
-    else if (name == "faceplayerslow") motion.facePlayerSlow = true;
-    else if (name == "faceplayersmart") motion.facePlayerSmart = true;
-    else if (name == "jumptoplayer") motion.jumpToPlayer = true;
-    else if (name == "spin") motion.spin = true;
-    else if (name == "randomangle") motion.randomAngle = true;
-    else if (name == "seekplayer") motion.seekPlayer = true;
-    else if (name == "fleeenemy") motion.fleeEnemy = true;
-    else if (name == "furthestdir") motion.furthestDirection = true;
-    else if (name == "dodgebullet") motion.dodgeBullet = true;
+    const std::string flag = NormalizeActorMoveFlag(name);
+    if (!IsActorMoveFlagName(flag)) return false;
+    if (flag == "geth") motion.accelerateHorizontal = true;
+    else if (flag == "getv") motion.accelerateVertical = true;
+    else if (flag == "faceplayer") motion.facePlayer = true;
+    else if (flag == "faceplayerslow") motion.facePlayerSlow = true;
+    else if (flag == "faceplayersmart") motion.facePlayerSmart = true;
+    else if (flag == "jumptoplayer") motion.jumpToPlayer = true;
+    else if (flag == "spin") motion.spin = true;
+    else if (flag == "randomangle") motion.randomAngle = true;
+    else if (flag == "seekplayer") motion.seekPlayer = true;
+    else if (flag == "fleeenemy") motion.fleeEnemy = true;
+    else if (flag == "furthestdir") motion.furthestDirection = true;
+    else if (flag == "dodgebullet") motion.dodgeBullet = true;
+    return true;
+}
+
+bool AddActorMoveFlagsFromMask(std::uint32_t flags,
+                               Duke3DActorMotion &motion)
+{
+    constexpr std::uint32_t KnownFlags =
+        1u | 2u | 4u | 8u | 16u | 32u | 64u | 128u |
+        256u | 512u | 1024u | 4096u;
+    if ((flags & ~KnownFlags) != 0u ||
+        ((flags & 256u) != 0u && (flags & 1u) == 0u))
+        return false;
+
+    if ((flags & 257u) == 257u) motion.jumpToPlayer = true;
+    else if ((flags & 1u) != 0u) motion.facePlayer = true;
+    if ((flags & 2u) != 0u) motion.accelerateHorizontal = true;
+    if ((flags & 4u) != 0u) motion.accelerateVertical = true;
+    if ((flags & 8u) != 0u) motion.randomAngle = true;
+    if ((flags & 16u) != 0u) motion.facePlayerSlow = true;
+    if ((flags & 32u) != 0u) motion.spin = true;
+    if ((flags & 64u) != 0u) motion.facePlayerSmart = true;
+    if ((flags & 128u) != 0u) motion.fleeEnemy = true;
+    if ((flags & 512u) != 0u) motion.seekPlayer = true;
+    if ((flags & 1024u) != 0u) motion.furthestDirection = true;
+    if ((flags & 4096u) != 0u) motion.dodgeBullet = true;
     return true;
 }
 
@@ -522,6 +557,7 @@ void Duke3DConRuntime::Shutdown() noexcept
     moves_.clear();
     aiDefinitions_.clear();
     actorScripts_.clear();
+    actorDefaults_.clear();
     actorStates_.clear();
     actorVariableDefaults_.clear();
     actorScopedVariables_.clear();
@@ -741,7 +777,26 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         variables_.size() + createdVariables.size() > MaximumVariables)
         return false;
 
-    ActorLocalState &state = actorStates_[spriteIndex];
+    auto [actorState, inserted] = actorStates_.try_emplace(spriteIndex);
+    ActorLocalState &state = actorState->second;
+    if (inserted || state.scriptTile != tile)
+    {
+        state.scriptTile = tile;
+        state.action = "0";
+        state.ai = "0";
+        state.move = "0";
+        state.motion = {};
+        const auto defaults = actorDefaults_.find(tile);
+        if (defaults != actorDefaults_.end())
+        {
+            state.action = defaults->second.action;
+            state.move = defaults->second.move;
+            state.motion = defaults->second.motion;
+        }
+        state.actionCount = -1;
+        state.moveCount = -1;
+        state.randomAnglePending = false;
+    }
     for (const auto &entry : actorVariableDefaults_)
         state.variables.try_emplace(entry.first, entry.second);
     state.count = state.count == INT32_MAX ? state.count : state.count + 1;
@@ -936,7 +991,8 @@ bool Duke3DConRuntime::GetActorMotion(std::size_t spriteIndex,
         motion->accelerateHorizontal || motion->accelerateVertical ||
         motion->facePlayer || motion->facePlayerSlow || motion->facePlayerSmart ||
         motion->jumpToPlayer || motion->spin || motion->seekPlayer ||
-        motion->fleeEnemy || motion->furthestDirection || motion->randomAngle;
+        motion->fleeEnemy || motion->furthestDirection || motion->randomAngle ||
+        motion->dodgeBullet;
 }
 
 std::uint32_t Duke3DConRuntime::ConsumeActorRandomValue(
@@ -1107,6 +1163,81 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             return true;
         if (conditionArgumentCount(operation).has_value()) return true;
         return IsRecognizedConControl(operation);
+    };
+    const auto parseActorHeader = [&](std::size_t &position,
+                                      const Token &commandToken,
+                                      std::int32_t &strength,
+                                      ActorDefaults &defaults)
+    {
+        const auto hasHeaderToken = [&]()
+        {
+            return position < tokens.size() &&
+                tokens[position].line == commandToken.line;
+        };
+        const auto canReadHeaderField = [&]()
+        {
+            if (!hasHeaderToken()) return false;
+            const std::string name = Lowercase(tokens[position].value);
+            return !isKeyword(name) && !IsActorMoveFlagName(name);
+        };
+        if (canReadHeaderField())
+        {
+            std::int32_t value = 0;
+            if (!parseValue(tokens[position], value) || value < 0)
+                return fail(commandToken, "actor header strength must be a non-negative integer");
+            if (value > 0) strength = value;
+            ++position;
+        }
+        if (canReadHeaderField())
+        {
+            std::int32_t value = 0;
+            const std::string name = Lowercase(tokens[position].value);
+            if (ParseInteger(name, value) && value == 0)
+                defaults.action = "0";
+            else if (IsName(name))
+                defaults.action = name;
+            else
+                return fail(commandToken, "actor header action name is invalid");
+            ++position;
+        }
+        if (canReadHeaderField())
+        {
+            std::int32_t value = 0;
+            const std::string name = Lowercase(tokens[position].value);
+            if (ParseInteger(name, value) && value == 0)
+                defaults.move = "0";
+            else if (IsName(name))
+                defaults.move = name;
+            else
+                return fail(commandToken, "actor header move name is invalid");
+            ++position;
+        }
+
+        std::uint32_t numericFlags = 0;
+        while (hasHeaderToken())
+        {
+            const std::string name = Lowercase(tokens[position].value);
+            if (IsActorMoveFlagName(name))
+            {
+                if (!AddActorMoveFlag(name, defaults.motion))
+                    return fail(commandToken, "actor header contains an unsupported movement flag");
+                ++position;
+                continue;
+            }
+            if (isKeyword(name))
+                break;
+
+            std::int32_t flags = 0;
+            if (!parseValue(tokens[position], flags))
+                break;
+            if (flags < 0)
+                return fail(commandToken, "actor header movement flags cannot be negative");
+            numericFlags |= static_cast<std::uint32_t>(flags);
+            ++position;
+        }
+        if (!AddActorMoveFlagsFromMask(numericFlags, defaults.motion))
+            return fail(commandToken, "actor header contains unsupported movement flag bits");
+        return true;
     };
     const auto commandArgumentCount = [&](const std::string &operation)
         -> std::optional<std::size_t>
@@ -1736,25 +1867,16 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             if (!parseValue(tokens[cursor + 1], tile) || tile < 0 || tile > INT16_MAX)
                 return fail(commandToken, "actor tile is invalid");
 
-            const std::size_t headerLine = commandToken.line;
             cursor += 2;
-            bool headerStrengthRead = false;
-            while (cursor < tokens.size() && tokens[cursor].line == headerLine &&
-                   !isKeyword(Lowercase(tokens[cursor].value)))
-            {
-                std::int32_t headerValue = 0;
-                if (!headerStrengthRead && parseValue(tokens[cursor], headerValue))
-                {
-                    strength = headerValue;
-                    headerStrengthRead = true;
-                }
-                ++cursor;
-            }
+            ActorDefaults defaults;
+            if (!parseActorHeader(cursor, commandToken, strength, defaults))
+                return false;
 
             std::vector<Instruction> body;
             if (!parseBody(cursor, body, "enda", 0))
                 return fail(commandToken, "actor block is malformed");
             actorScripts_[tile] = std::move(body);
+            actorDefaults_[tile] = std::move(defaults);
             if (strength > 0) actorStrengths_[tile] = strength;
         } else if (command == "useractor" && cursor + 1 < tokens.size())
         {
@@ -1773,22 +1895,17 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 actorType < 0 || actorType > 2)
                 return fail(commandToken, "useractor tile is invalid");
 
-            const std::size_t headerLine = commandToken.line;
             cursor += 3;
             std::int32_t strength = 1;
-            if (cursor < tokens.size() && tokens[cursor].line == headerLine)
-            {
-                std::int32_t candidate = 0;
-                if (parseValue(tokens[cursor], candidate) && candidate > 0)
-                    strength = candidate;
-            }
-            while (cursor < tokens.size() && tokens[cursor].line == headerLine)
-                ++cursor;
+            ActorDefaults defaults;
+            if (!parseActorHeader(cursor, commandToken, strength, defaults))
+                return false;
 
             std::vector<Instruction> body;
             if (!parseBody(cursor, body, "enda", 0))
                 return fail(commandToken, "useractor block is malformed");
             actorScripts_[tile] = std::move(body);
+            actorDefaults_[tile] = std::move(defaults);
             actorStrengths_[tile] = strength;
             Duke3DActorDefinition definition;
             definition.tile = tile;
@@ -1996,6 +2113,19 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         }
     }
 
+    for (const auto &entry : actorDefaults_)
+    {
+        const ActorDefaults &defaults = entry.second;
+        if ((defaults.action != "0" &&
+             actions_.find(defaults.action) == actions_.end()) ||
+            (defaults.move != "0" &&
+             moves_.find(defaults.move) == moves_.end()))
+        {
+            if (error) *error = "actor header references an unknown action or move";
+            return false;
+        }
+    }
+
     for (const auto &entry : aiDefinitions_)
     {
         const AIDefinition &definition = entry.second;
@@ -2012,6 +2142,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
     if (variables_.size() > MaximumVariables ||
         actorVariableDefaults_.size() > MaximumVariables ||
         actorStrengths_.size() > MaximumDefinitions ||
+        actorDefaults_.size() > MaximumDefinitions ||
         moves_.size() > MaximumDefinitions ||
         aiDefinitions_.size() > MaximumDefinitions)
     {

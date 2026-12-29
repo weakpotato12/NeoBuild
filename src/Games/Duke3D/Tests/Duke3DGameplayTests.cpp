@@ -3121,22 +3121,98 @@ static void TestScriptRuntime()
     Require(con.LoadFromText(imports, player, interactions, actors,
                              atomicControl, &error),
             "CON runtime recognizes globalsound and state declarations with modifiers");
+    const std::string actorHeaderSource =
+        "action actor_header_pose 2 3 1 1 0\n"
+        "move actor_header_move -12 18\n"
+        "action actor_replacement_pose 4 2 1 1 0\n"
+        "move actor_replacement_move 0 -24\n"
+        "gamevar actor_header_action_seen 0 2\n"
+        "gamevar actor_header_move_seen 0 2\n"
+        "gamevar actor_replacement_default_seen 0 2\n"
+        "actor 1680 42 actor_header_pose actor_header_move 257 face_player geth random_angle\n"
+        "    ifaction actor_header_pose setvar actor_header_action_seen 1\n"
+        "    ifmove actor_header_move setvar actor_header_move_seen 1\n"
+        "enda\n"
+        "actor 1681 42 actor_replacement_pose actor_replacement_move getv\n"
+        "    setvar actor_replacement_default_seen 1\n"
+        "enda\n";
+    Duke3DConRuntime actorHeaderCon;
+    Require(actorHeaderCon.LoadFromText(imports, player, interactions, actors,
+                                        actorHeaderSource, &error),
+            "actor header action, move and movement flags parse");
+    Require(actorHeaderCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor header defaults are applied before the actor body executes");
+    std::int32_t actorHeaderFrame = 0;
+    Duke3DActorMotion actorHeaderMotion;
+    Require(actorHeaderCon.GetActorActionTile(conActorIndex, 1680, &actorHeaderFrame) &&
+                actorHeaderFrame == 1682,
+            "actor header action selects its initial relative frame");
+    Require(actorHeaderCon.GetActorMotion(conActorIndex, &actorHeaderMotion) &&
+                actorHeaderMotion.horizontalSpeed == -12 &&
+                actorHeaderMotion.verticalSpeed == 18 &&
+                actorHeaderMotion.facePlayer &&
+                actorHeaderMotion.accelerateHorizontal &&
+                actorHeaderMotion.randomAngle &&
+                actorHeaderMotion.jumpToPlayer,
+            "actor header move, named flags and numeric jump flag are retained");
+    Require(actorHeaderCon.GetActorVariable(conActorIndex, "actor_header_action_seen") == 1 &&
+                actorHeaderCon.GetActorVariable(conActorIndex, "actor_header_move_seen") == 1,
+            "ifaction and ifmove observe actor header defaults on first update");
+    Require(actorHeaderCon.RunActor(conActorIndex, 1680, 100.0) &&
+                actorHeaderCon.GetActorActionTile(conActorIndex, 1680, &actorHeaderFrame) &&
+                actorHeaderFrame == 1683,
+            "actor header defaults are not reapplied on every actor update");
+    Require(actors.SetActorTile(conActorIndex, 1681) &&
+                actorHeaderCon.RunActor(conActorIndex, 1681, 100.0),
+            "changing the live cactor tile selects the replacement header defaults");
+    Duke3DActorMotion replacementMotion;
+    std::int32_t replacementFrame = 0;
+    Require(actorHeaderCon.GetActorActionTile(conActorIndex, 1681, &replacementFrame) &&
+                replacementFrame == 1685 &&
+                actorHeaderCon.GetActorMotion(conActorIndex, &replacementMotion) &&
+                replacementMotion.verticalSpeed == -24 &&
+                replacementMotion.accelerateVertical &&
+                actorHeaderCon.GetActorVariable(conActorIndex,
+                    "actor_replacement_default_seen") == 1,
+            "cactor tile changes reinitialize action, move and flags from the new header");
+    Require(actors.SetActorTile(conActorIndex, 1680),
+            "actor header regression restores the original live tile");
+
     const std::string userActorState =
-        "state inner_state\\n"
-        "    addhealth 1\\n"
-        "ends\\n"
-        "useractor enemy 32000 20\\n"
-        "    state inner_state\\n"
-        "enda\\n";
+        "action useractor_pose 1 2 1 1 0\n"
+        "move useractor_move 0 -12\n"
+        "gamevar useractor_header_action_seen 0 2\n"
+        "gamevar useractor_header_move_seen 0 2\n"
+        "state inner_state\n"
+        "    addhealth 1\n"
+        "ends\n"
+        "useractor enemy 32000 20 useractor_pose useractor_move getv face_player_slow\n"
+        "    ifaction useractor_pose setvar useractor_header_action_seen 1\n"
+        "    ifmove useractor_move setvar useractor_header_move_seen 1\n"
+        "    state inner_state\n"
+        "enda\n";
     Duke3DConRuntime userActorCon;
     Require(userActorCon.LoadFromText(imports, player, interactions, actors,
                                       userActorState, &error),
-            "CON parser compiles useractor declarations into actor scripts");
+            "CON parser compiles useractor declarations with initial movement state");
     const std::int32_t userActorHealth = player.GetState().GetHealth();
     Require(actors.IsActor(userActorIndex) && actors.GetHealth(userActorIndex) == 20,
             "useractor declaration registers its matching live map sprite");
     Require(userActorCon.RunActor(userActorIndex, 32000, 100.0),
             "useractor tile invokes its declared state program");
+    std::int32_t userActorFrame = 0;
+    Duke3DActorMotion userActorMotion;
+    Require(userActorCon.GetActorActionTile(userActorIndex, 32000, &userActorFrame) &&
+                userActorFrame == 32001,
+            "useractor header action selects its initial relative frame");
+    Require(userActorCon.GetActorMotion(userActorIndex, &userActorMotion) &&
+                userActorMotion.verticalSpeed == -12 &&
+                userActorMotion.accelerateVertical &&
+                userActorMotion.facePlayerSlow,
+            "useractor header move and underscore movement flags are retained");
+    Require(userActorCon.GetActorVariable(userActorIndex, "useractor_header_action_seen") == 1 &&
+                userActorCon.GetActorVariable(userActorIndex, "useractor_header_move_seen") == 1,
+            "ifaction and ifmove observe useractor header defaults on first dispatch");
     Require(player.GetState().GetHealth() == std::min(100, userActorHealth + 1),
             "useractor scripts execute their supported state commands");
     Duke3DConRuntime invalidUserActorCon;
@@ -3146,6 +3222,15 @@ static void TestScriptRuntime()
             "malformed useractor declarations reject the CON file");
     Require(!actors.IsActor(rejectedUserActorIndex),
             "a rejected CON file cannot leave a partially registered useractor tile");
+    Duke3DConRuntime invalidActorHeaderCon;
+    Require(!invalidActorHeaderCon.LoadFromText(imports, player, interactions, actors,
+                                                "actor 1680 42 missing_action 0\n"
+                                                "enda\n", &error),
+            "actor headers reject unresolved default action references");
+    Require(!invalidActorHeaderCon.LoadFromText(imports, player, interactions, actors,
+                                                "actor 1680 42 0 0 32768\n"
+                                                "enda\n", &error),
+            "actor headers reject unsupported numeric movement flags");
 
     const std::string killActorSource =
         "gamevar after_killit 0 0\\n"

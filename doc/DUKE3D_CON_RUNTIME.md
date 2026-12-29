@@ -16,17 +16,27 @@ it is not a compatibility claim.
   persistence semantics are not implemented. Global variables remain shared
   by the CON runtime.
 - `definequote INTEGER "text"` registers a HUD message up to 160 bytes.
-- `actor TILE [STRENGTH] ... enda` compiles a body for an existing actor tile.
-  The optional numeric actor-header strength is applied as that tile's initial
-  health override. Body `strength` and `addstrength` commands can set or
-  adjust the live actor's health.
-- `useractor TYPE TILE ... enda` compiles a body and registers a generic
-  passive actor definition for the tile. The bounded parser accepts numeric
-  types 0–2 and the names `notbadguy`/`item`, `enemy`/`badguy`, and
-  `badguyjunk`. The first optional numeric header value is treated as initial
-  health; type 0 registers as passive and types 1–2 as hostile actor
-  definitions. The complete original useractor header/flag grammar and
-  original type-specific behavior are not implemented.
+- `actor TILE [STRENGTH] [ACTION] [MOVE] [FLAGS...] ... enda` compiles a
+  body for an existing actor tile. The optional numeric strength is applied as
+  that tile's initial health override. Optional action and move names establish
+  the sprite's initial action and movement state; use a `0` placeholder when
+  omitting an earlier positional field. Supported named flags include
+  `geth`, `getv`, `face_player`, `face_player_slow`,
+  `face_player_smart`, `jumptoplayer`, `spin`, `random_angle`,
+  `seekplayer`, `fleeenemy`, `furthestdir` and `dodgebullet`.
+  Numeric movement masks accept the corresponding bounded original flag bits,
+  including the compound `257` jump-to-player flag. Initial defaults are
+  applied on first actor dispatch and when `cactor` changes the source tile.
+  Unknown flag bits and unresolved action/move names reject the load. Body
+  `strength` and `addstrength` commands can set or adjust live actor health.
+- `useractor TYPE TILE [STRENGTH] [ACTION] [MOVE] [FLAGS...] ... enda`
+  compiles a body and registers a generic passive or hostile actor definition.
+  The bounded parser accepts numeric types 0–2 and the names
+  `notbadguy`/`item`, `enemy`/`badguy`, and `badguyjunk`. Its supported
+  header fields and movement flags follow the `actor` rules above. Type 0
+  registers as passive and types 1–2 as hostile definitions; their original
+  type-specific behavior and the complete original header grammar are not
+  implemented.
 - `state NAME ... ends` defines a callable state. Nested state calls preserve
   the current actor context.
 - The original `gamestartup` 30-number settings record is parsed at load;
@@ -309,7 +319,7 @@ AI/move definition parsing and collision-clipped actor movement, bounded
 parent-owned visual spawn, configured ranged-projectile shoot, numbered actor
 sound commands and live sprite size/cstat/palette controls, stable source-tile
 damage/save behavior, actor counters and health commands, actor-local gamevar
-persistence and isolation between sprites, `useractor` registration and state
+persistence and isolation between sprites, `actor`/`useractor` header action/move defaults and named/numeric movement flags, `useractor` registration and state
 execution, nearest-scope `break` control flow, stock `gamestartup` gravity
 settings and registered-actor `fall` physics, unsupported-predicate/command
 fail-closed behavior, execution-budget preflight, `killit` termination,

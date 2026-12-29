@@ -195,6 +195,7 @@ private:
         std::int32_t count = 0;
         std::int32_t actionCount = 0;
         std::int32_t moveCount = 0;
+        std::int32_t scriptTile = -1;
         std::uint32_t randomSeed = 1;
         bool randomAnglePending = false;
         bool terminated = false;
@@ -259,6 +260,13 @@ private:
         std::int32_t verticalSpeed = 0;
     };
 
+    struct ActorDefaults
+    {
+        std::string action = "0";
+        std::string move = "0";
+        Duke3DActorMotion motion;
+    };
+
     struct AIDefinition
     {
         std::string action;
@@ -295,6 +303,7 @@ private:
     std::map<std::string, MoveDefinition> moves_;
     std::map<std::string, AIDefinition> aiDefinitions_;
     std::map<std::int32_t, std::vector<Instruction>> actorScripts_;
+    std::map<std::int32_t, ActorDefaults> actorDefaults_;
     std::map<std::size_t, ActorLocalState> actorStates_;
     std::map<std::string, std::int32_t> actorVariableDefaults_;
     std::set<std::string> actorScopedVariables_;

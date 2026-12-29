@@ -37,7 +37,7 @@ Keep edition data separate. Never claim that shareware testing validates registe
 
 | Original area | Current implementation | Game-level assessment |
 |---|---|---|
-| Original CON runtime (GAMEDEF.C) | A bounded independent `GAME.CON` lexer/parser/runtime for includes, definitions, quotes, states, startup and selected events; nested and same-line conditional control flow; per-tile `actor` and limited `useractor` dispatch; actor-context `ifpdistl`/`ifpdistg`, floor/ceiling-distance,
+| Original CON runtime (GAMEDEF.C) | A bounded independent `GAME.CON` lexer/parser/runtime for includes, definitions, quotes, states, startup and selected events; nested and same-line conditional control flow; per-tile `actor` and limited `useractor` dispatch with initial action/move defaults and supported named/numeric movement flags; actor-context `ifpdistl`/`ifpdistg`, floor/ceiling-distance,
 `ifawayfromwall` and previous-wall-hit `ifnotmoving` predicates,
 geometry-backed `ifcansee`, bounded randomized-height `ifcanseetarget` and
 three-ray `ifcanshoottarget`, player-weapon-only `ifhitweapon`, read-only
