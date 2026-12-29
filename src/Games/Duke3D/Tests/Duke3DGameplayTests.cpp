@@ -2395,13 +2395,13 @@ static void TestScriptRuntime()
             "inline nested branches, else and following commands retain token boundaries");
 
     const std::string actorConSource =
-        "state actor_distance_reaction\\n"
-        "    ifpdistl 128 addphealth -2\\n"
-        "    else ifpdistg 128 addphealth 1\\n"
-        "ends\\n"
-        "actor 1680 42\\n"
-        "    state actor_distance_reaction\\n"
-        "enda\\n";
+        "state actor_distance_reaction\n"
+        "    ifpdistl 128 addphealth -2\n"
+        "    else ifpdistg 128 addphealth 1\n"
+        "ends\n"
+        "actor 1680 42\n"
+        "    state actor_distance_reaction\n"
+        "enda\n";
     Duke3DConRuntime actorCon;
     Require(actorCon.LoadFromText(imports, player, interactions, actors,
                                   actorConSource, &error),
@@ -2426,35 +2426,35 @@ static void TestScriptRuntime()
     player.GetMutableState().SetArmor(actorArmorBefore);
 
     const std::string actorBreakSource =
-        "gamevar block_break_once 0 2\\n"
-        "gamevar block_break_prefix 0 2\\n"
-        "gamevar block_break_suffix 0 2\\n"
-        "gamevar after_block 0 2\\n"
-        "gamevar state_break_prefix 0 2\\n"
-        "gamevar state_break_suffix 0 2\\n"
-        "gamevar after_state 0 2\\n"
-        "gamevar root_break_count 0 2\\n"
-        "gamevar root_break_suffix 0 2\\n"
-        "state break_state\\n"
-        "    setvar state_break_prefix 1\\n"
-        "    break\\n"
-        "    setvar state_break_suffix 100\\n"
-        "ends\\n"
-        "actor 1680 42\\n"
-        "    ifvare block_break_once 0\\n"
-        "    {\\n"
-        "        setvar block_break_prefix 1\\n"
-        "        setvar block_break_once 1\\n"
-        "        break\\n"
-        "        setvar block_break_suffix 100\\n"
-        "    }\\n"
-        "    addvar after_block 1\\n"
-        "    state break_state\\n"
-        "    addvar after_state 1\\n"
-        "    addvar root_break_count 1\\n"
-        "    break\\n"
-        "    setvar root_break_suffix 100\\n"
-        "enda\\n";
+        "gamevar block_break_once 0 2\n"
+        "gamevar block_break_prefix 0 2\n"
+        "gamevar block_break_suffix 0 2\n"
+        "gamevar after_block 0 2\n"
+        "gamevar state_break_prefix 0 2\n"
+        "gamevar state_break_suffix 0 2\n"
+        "gamevar after_state 0 2\n"
+        "gamevar root_break_count 0 2\n"
+        "gamevar root_break_suffix 0 2\n"
+        "state break_state\n"
+        "    setvar state_break_prefix 1\n"
+        "    break\n"
+        "    setvar state_break_suffix 100\n"
+        "ends\n"
+        "actor 1680 42\n"
+        "    ifvare block_break_once 0\n"
+        "    {\n"
+        "        setvar block_break_prefix 1\n"
+        "        setvar block_break_once 1\n"
+        "        break\n"
+        "        setvar block_break_suffix 100\n"
+        "    }\n"
+        "    addvar after_block 1\n"
+        "    state break_state\n"
+        "    addvar after_state 1\n"
+        "    addvar root_break_count 1\n"
+        "    break\n"
+        "    setvar root_break_suffix 100\n"
+        "enda\n";
     Duke3DConRuntime actorBreakRuntime;
     Require(actorBreakRuntime.LoadFromText(imports, player, interactions, actors,
                                             actorBreakSource, &error),
@@ -2609,16 +2609,16 @@ static void TestScriptRuntime()
     world.sprites[conActorIndex].position.z = 0.0;
 
     const std::string actorVerticalDistanceSource =
-        "gamevar floor_at_limit 0 2\\n"
-        "gamevar floor_below_limit 0 2\\n"
-        "gamevar ceiling_at_limit 0 2\\n"
-        "gamevar ceiling_below_limit 0 2\\n"
-        "actor 1680 42\\n"
-        "    iffloordistl 32 setvar floor_at_limit 1\\n"
-        "    iffloordistl 31 setvar floor_below_limit 1\\n"
-        "    ifceilingdistl 32 setvar ceiling_at_limit 1\\n"
-        "    ifceilingdistl 31 setvar ceiling_below_limit 1\\n"
-        "enda\\n";
+        "gamevar floor_at_limit 0 2\n"
+        "gamevar floor_below_limit 0 2\n"
+        "gamevar ceiling_at_limit 0 2\n"
+        "gamevar ceiling_below_limit 0 2\n"
+        "actor 1680 42\n"
+        "    iffloordistl 32 setvar floor_at_limit 1\n"
+        "    iffloordistl 31 setvar floor_below_limit 1\n"
+        "    ifceilingdistl 32 setvar ceiling_at_limit 1\n"
+        "    ifceilingdistl 31 setvar ceiling_below_limit 1\n"
+        "enda\n";
     Duke3DConRuntime actorVerticalDistanceRuntime;
     Require(actorVerticalDistanceRuntime.LoadFromText(imports, player, interactions,
                                                         actors, actorVerticalDistanceSource,
@@ -2643,10 +2643,10 @@ static void TestScriptRuntime()
         actors.CaptureSaveState();
 
     const std::string awayFromWallSource =
-        "gamevar away_from_wall 0 2\\n"
-        "actor 1680 42\\n"
-        "    ifawayfromwall setvar away_from_wall 1\\n"
-        "enda\\n";
+        "gamevar away_from_wall 0 2\n"
+        "actor 1680 42\n"
+        "    ifawayfromwall setvar away_from_wall 1\n"
+        "enda\n";
     Duke3DConRuntime awayFromWallRuntime;
     Require(awayFromWallRuntime.LoadFromText(imports, player, interactions, actors,
                                               awayFromWallSource, &error),
@@ -2658,10 +2658,10 @@ static void TestScriptRuntime()
             "ifawayfromwall is true when all four diagonal probes remain in the sector");
 
     const std::string edgeAwayFromWallSource =
-        "gamevar edge_away 0 2\\n"
-        "actor 1680 42\\n"
-        "    ifawayfromwall setvar edge_away 1\\n"
-        "enda\\n";
+        "gamevar edge_away 0 2\n"
+        "actor 1680 42\n"
+        "    ifawayfromwall setvar edge_away 1\n"
+        "enda\n";
     Duke3DConRuntime edgeAwayFromWallRuntime;
     world.sprites[conActorIndex].position.x = 4000.0;
     Require(edgeAwayFromWallRuntime.LoadFromText(imports, player, interactions, actors,
@@ -2685,10 +2685,10 @@ static void TestScriptRuntime()
     const BuildWall shootingWallBefore = world.walls[1];
     const BuildWall shootingWallNextBefore = world.walls[2];
     const std::string canShootTargetSource =
-        "gamevar target_shootable 0 2\\n"
-        "actor 1680 42\\n"
-        "    ifcanshoottarget setvar target_shootable 1\\n"
-        "enda\\n";
+        "gamevar target_shootable 0 2\n"
+        "actor 1680 42\n"
+        "    ifcanshoottarget setvar target_shootable 1\n"
+        "enda\n";
     const auto canShootAt = [&](double playerDistance)
     {
         Duke3DConRuntime runtime;
@@ -2883,21 +2883,21 @@ static void TestScriptRuntime()
             "cactor regression restores the actor source tile after verification");
 
     const std::string wallMovementSource =
-        "gamevar wall_move_initialized 0 2\\n"
-        "gamevar wall_hit 0 2\\n"
-        "gamevar no_wall_hit 0 2\\n"
-        "action wall_move_idle 0\\n"
-        "move wall_move_fast 1000 0\\n"
-        "ai wall_move_ai wall_move_idle wall_move_fast geth\\n"
-        "actor 1680 42\\n"
-        "    ifvare wall_move_initialized 0\\n"
-        "    {\\n"
-        "        ai wall_move_ai\\n"
-        "        setvar wall_move_initialized 1\\n"
-        "    }\\n"
-        "    ifnotmoving setvar wall_hit 1\\n"
-        "    ifvare wall_hit 0 setvar no_wall_hit 1\\n"
-        "enda\\n";
+        "gamevar wall_move_initialized 0 2\n"
+        "gamevar wall_hit 0 2\n"
+        "gamevar no_wall_hit 0 2\n"
+        "action wall_move_idle 0\n"
+        "move wall_move_fast 1000 0\n"
+        "ai wall_move_ai wall_move_idle wall_move_fast geth\n"
+        "actor 1680 42\n"
+        "    ifvare wall_move_initialized 0\n"
+        "    {\n"
+        "        ai wall_move_ai\n"
+        "        setvar wall_move_initialized 1\n"
+        "    }\n"
+        "    ifnotmoving setvar wall_hit 1\n"
+        "    ifvare wall_hit 0 setvar no_wall_hit 1\n"
+        "enda\n";
     Duke3DConRuntime wallMovementRuntime;
     Require(wallMovementRuntime.LoadFromText(imports, player, interactions, actors,
                                               wallMovementSource, &error),
@@ -2927,18 +2927,18 @@ static void TestScriptRuntime()
 
     const BuildSprite visualActorBefore = world.sprites[conActorIndex];
     const std::string actorVisualCommandSource =
-        "gamevar visual_commands_run 0 2\\n"
-        "actor 1680 42\\n"
-        "    ifvare visual_commands_run 0\\n"
-        "    {\\n"
-        "        sizeat 48 48\\n"
-        "        sizeto 49 47\\n"
-        "        cstat 257\\n"
-        "        cstator 32768\\n"
-        "        spritepal 21\\n"
-        "        setvar visual_commands_run 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar visual_commands_run 0 2\n"
+        "actor 1680 42\n"
+        "    ifvare visual_commands_run 0\n"
+        "    {\n"
+        "        sizeat 48 48\n"
+        "        sizeto 49 47\n"
+        "        cstat 257\n"
+        "        cstator 32768\n"
+        "        spritepal 21\n"
+        "        setvar visual_commands_run 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime actorVisualCommandCon;
     Require(actorVisualCommandCon.LoadFromText(imports, player, interactions, actors,
                                                 actorVisualCommandSource, &error),
@@ -2957,13 +2957,13 @@ static void TestScriptRuntime()
     world.sprites[conActorIndex].palette = visualActorBefore.palette;
 
     const std::string invalidVisualSource =
-        "actor 1680 42\\n"
-        "    sizeat 300 48\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    sizeat 300 48\n"
+        "enda\n";
     const std::string invalidCstatSource =
-        "actor 1680 42\\n"
-        "    cstat 65536\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    cstat 65536\n"
+        "enda\n";
     Duke3DConRuntime invalidVisualRuntime;
     Require(!invalidVisualRuntime.LoadFromText(imports, player, interactions,
                                                 actors, invalidVisualSource, &error),
@@ -2974,17 +2974,17 @@ static void TestScriptRuntime()
             "cstat rejects values that do not fit its 16-bit bitfield");
 
     const std::string actorSoundCommandSource =
-        "gamevar sound_commands_run 0 2\\n"
-        "actor 1680 42\\n"
-        "    ifvare sound_commands_run 0\\n"
-        "    {\\n"
-        "        sound 2\\n"
-        "        soundonce 2\\n"
-        "        globalsound 2\\n"
-        "        stopsound 2\\n"
-        "        setvar sound_commands_run 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar sound_commands_run 0 2\n"
+        "actor 1680 42\n"
+        "    ifvare sound_commands_run 0\n"
+        "    {\n"
+        "        sound 2\n"
+        "        soundonce 2\n"
+        "        globalsound 2\n"
+        "        stopsound 2\n"
+        "        setvar sound_commands_run 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime actorSoundCommandCon;
     Require(actorSoundCommandCon.LoadFromText(imports, player, interactions, actors,
                                                actorSoundCommandSource, &error),
@@ -2996,45 +2996,45 @@ static void TestScriptRuntime()
             "missing optional audio assets do not force the actor script onto fallback AI");
 
     const std::string nativeActorSource =
-        "gamevar actor_result 0 0\\n"
-        "gamevar actor_ticks 7 2\\n"
-        "gamevar actor_initialized 0 2\\n"
-        "action act_idle 0\\n"
-        "move move_forward 48 0\\n"
-        "ai ai_chase act_idle move_forward geth randomangle\\n"
-        "actor 1680 42\\n"
-        "    strength 30\\n"
-        "    addstrength 5\\n"
-        "    ifvare actor_initialized 0\\n"
-        "    {\\n"
-        "        ai ai_chase\\n"
-        "        move move_forward geth randomangle setvar actor_initialized 1\\n"
-        "    }\\n"
-        "    count 5\\n"
-        "    addvar actor_ticks 1\\n"
-        "    ifcansee addvar actor_result 1\\n"
-        "    ifhitweapon addvar actor_result 2\\n"
-        "    ifactor 1680 addvar actor_result 2048\\n"
-        "    ifactor 999 addvar actor_result 4096\\n"
-        "    ifspawnedby 32001 addvar actor_result 262144\\n"
-        "    ifspawnedby 32002 addvar actor_result 524288\\n"
-        "    ifonwater addvar actor_result 8192\\n"
-        "    ifinwater addvar actor_result 16384\\n"
-        "    ifoutside addvar actor_result 32768\\n"
-        "    ifgapzl 65 addvar actor_result 65536\\n"
-        "    ifgapzl 64 addvar actor_result 131072\\n"
-        "    ifai ai_chase addvar actor_result 4\\n"
-        "    ifaction act_idle addvar actor_result 8\\n"
-        "    ifmove move_forward addvar actor_result 16\\n"
-        "    ifcount 5 addvar actor_result 32\\n"
-        "    resetcount\\n"
-        "    ifcount 1 addvar actor_result 64\\n"
-        "    ifactioncount 0 addvar actor_result 64\\n"
-        "    ifstrength 35 addvar actor_result 128\\n"
-        "    ifphealthl 100 addvar actor_result 256\\n"
-        "    ifrnd 255 addvar actor_result 512\\n"
-        "    ifdead addvar actor_result 1024\\n"
-        "enda\\n";
+        "gamevar actor_result 0 0\n"
+        "gamevar actor_ticks 7 2\n"
+        "gamevar actor_initialized 0 2\n"
+        "action act_idle 0\n"
+        "move move_forward 48 0\n"
+        "ai ai_chase act_idle move_forward geth randomangle\n"
+        "actor 1680 42\n"
+        "    strength 30\n"
+        "    addstrength 5\n"
+        "    ifvare actor_initialized 0\n"
+        "    {\n"
+        "        ai ai_chase\n"
+        "        move move_forward geth randomangle setvar actor_initialized 1\n"
+        "    }\n"
+        "    count 5\n"
+        "    addvar actor_ticks 1\n"
+        "    ifcansee addvar actor_result 1\n"
+        "    ifhitweapon addvar actor_result 2\n"
+        "    ifactor 1680 addvar actor_result 2048\n"
+        "    ifactor 999 addvar actor_result 4096\n"
+        "    ifspawnedby 32001 addvar actor_result 262144\n"
+        "    ifspawnedby 32002 addvar actor_result 524288\n"
+        "    ifonwater addvar actor_result 8192\n"
+        "    ifinwater addvar actor_result 16384\n"
+        "    ifoutside addvar actor_result 32768\n"
+        "    ifgapzl 65 addvar actor_result 65536\n"
+        "    ifgapzl 64 addvar actor_result 131072\n"
+        "    ifai ai_chase addvar actor_result 4\n"
+        "    ifaction act_idle addvar actor_result 8\n"
+        "    ifmove move_forward addvar actor_result 16\n"
+        "    ifcount 5 addvar actor_result 32\n"
+        "    resetcount\n"
+        "    ifcount 1 addvar actor_result 64\n"
+        "    ifactioncount 0 addvar actor_result 64\n"
+        "    ifstrength 35 addvar actor_result 128\n"
+        "    ifphealthl 100 addvar actor_result 256\n"
+        "    ifrnd 255 addvar actor_result 512\n"
+        "    ifdead addvar actor_result 1024\n"
+        "enda\n";
     Duke3DConRuntime nativeActorCon;
     Require(nativeActorCon.LoadFromText(imports, player, interactions, actors,
                                         nativeActorSource, &error),
@@ -3126,13 +3126,13 @@ static void TestScriptRuntime()
     actors.SetConRuntime(nullptr);
 
     const std::string conSpawnSource =
-        "gamevar spawn_once 0 2\\n"
-        "actor 1680 42\\n"
-        "    ifvare spawn_once 0\\n"
-        "    {\\n"
-        "        spawn 32003 setvar spawn_once 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar spawn_once 0 2\n"
+        "actor 1680 42\n"
+        "    ifvare spawn_once 0\n"
+        "    {\n"
+        "        spawn 32003 setvar spawn_once 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime conSpawnRuntime;
     Require(conSpawnRuntime.LoadFromText(imports, player, interactions, actors,
                                           conSpawnSource, &error),
@@ -3154,13 +3154,13 @@ static void TestScriptRuntime()
             "actor-local gamevars can guard a one-time spawn");
 
     const std::string conShootSource =
-        "gamevar shoot_once 0 2\\n"
-        "actor 1820 100\\n"
-        "    ifvare shoot_once 0\\n"
-        "    {\\n"
-        "        shoot 32004 setvar shoot_once 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar shoot_once 0 2\n"
+        "actor 1820 100\n"
+        "    ifvare shoot_once 0\n"
+        "    {\n"
+        "        shoot 32004 setvar shoot_once 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime conShootRuntime;
     Require(conShootRuntime.LoadFromText(imports, player, interactions, actors,
                                           conShootSource, &error),
@@ -3179,9 +3179,9 @@ static void TestScriptRuntime()
             "CON shoot uses its tile operand for the projectile visual");
 
     const std::string rejectedShootSource =
-        "actor 1680 42\\n"
-        "    shoot 32004\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    shoot 32004\n"
+        "enda\n";
     Duke3DConRuntime rejectedShootRuntime;
     Require(rejectedShootRuntime.LoadFromText(imports, player, interactions, actors,
                                                rejectedShootSource, &error),
@@ -3192,17 +3192,17 @@ static void TestScriptRuntime()
             "unsupported hitscan/non-ranged shoot requests fail preflight");
 
     const std::string baselineMoveSource =
-        "gamevar baseline_initialized 0 2\\n"
-        "action baseline_idle 0\\n"
-        "move baseline_forward 48 0\\n"
-        "ai baseline_seek baseline_idle baseline_forward seekplayer\\n"
-        "actor 1680 42\\n"
-        "    ifvare baseline_initialized 0\\n"
-        "    {\\n"
-        "        ai baseline_seek\\n"
-        "        setvar baseline_initialized 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar baseline_initialized 0 2\n"
+        "action baseline_idle 0\n"
+        "move baseline_forward 48 0\n"
+        "ai baseline_seek baseline_idle baseline_forward seekplayer\n"
+        "actor 1680 42\n"
+        "    ifvare baseline_initialized 0\n"
+        "    {\n"
+        "        ai baseline_seek\n"
+        "        setvar baseline_initialized 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime baselineMoveCon;
     Require(baselineMoveCon.LoadFromText(imports, player, interactions, actors,
                                           baselineMoveSource, &error),
@@ -3234,19 +3234,19 @@ static void TestScriptRuntime()
     actors.SetConRuntime(nullptr);
 
     const std::string unsupportedMoveSource =
-        "action act_idle 0\\n"
-        "move unsafe_move 32 0\\n"
-        "ai unsafe_ai act_idle unsafe_move dodgebullet\\n"
-        "actor 1680 42\\n"
-        "    ai unsafe_ai\\n"
-        "enda\\n";
+        "action act_idle 0\n"
+        "move unsafe_move 32 0\n"
+        "ai unsafe_ai act_idle unsafe_move dodgebullet\n"
+        "actor 1680 42\n"
+        "    ai unsafe_ai\n"
+        "enda\n";
     const std::string furthestMoveSource =
-        "action act_idle 0\\n"
-        "move escape_move 32 0\\n"
-        "ai escape_ai act_idle escape_move furthestdir\\n"
-        "actor 1680 42\\n"
-        "    ai escape_ai\\n"
-        "enda\\n";
+        "action act_idle 0\n"
+        "move escape_move 32 0\n"
+        "ai escape_ai act_idle escape_move furthestdir\n"
+        "actor 1680 42\n"
+        "    ai escape_ai\n"
+        "enda\n";
     Duke3DConRuntime furthestMoveCon;
     Require(furthestMoveCon.LoadFromText(imports, player, interactions, actors,
                                           furthestMoveSource, &error),
@@ -3265,23 +3265,23 @@ static void TestScriptRuntime()
 
     Duke3DConRuntime invalidMoveCon;
     Require(!invalidMoveCon.LoadFromText(imports, player, interactions, actors,
-                                          "move out_of_range 40000 0\\n", &error),
+                                          "move out_of_range 40000 0\n", &error),
             "move declarations reject velocities outside the signed 16-bit range");
 
     world.sprites[conActorIndex].palette = 21;
     const Duke3DPlayerState::SaveData playerBeforeConPickups =
         player.GetState().CaptureSaveData();
     const std::string pickupCommandSource =
-        "actor 1680 42\\n"
-        "    addammo 1 10\\n"
-        "    addweapon 2 5\\n"
-        "    addinventory 0 2\\n"
-        "    addinventory 1 20\\n"
-        "    addinventory 6 1\\n"
-        "    addinventory 7 1\\n"
-        "    addinventory 9 1\\n"
-        "    addinventory 10 1\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    addammo 1 10\n"
+        "    addweapon 2 5\n"
+        "    addinventory 0 2\n"
+        "    addinventory 1 20\n"
+        "    addinventory 6 1\n"
+        "    addinventory 7 1\n"
+        "    addinventory 9 1\n"
+        "    addinventory 10 1\n"
+        "enda\n";
     Duke3DConRuntime pickupCommandCon;
     Require(pickupCommandCon.LoadFromText(imports, player, interactions, actors,
                                           pickupCommandSource, &error),
@@ -3314,10 +3314,10 @@ static void TestScriptRuntime()
                 player.GetState().GetInventoryCount(Duke3DInventoryItem::ProtectiveBoots) == 1,
             "addinventory overwrites item quantities while armor continues to accumulate");
     const std::string unsupportedInventorySource =
-        "actor 1680 42\\n"
-        "    addhealth 5\\n"
-        "    addinventory 3 1\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    addhealth 5\n"
+        "    addinventory 3 1\n"
+        "enda\n";
     Duke3DConRuntime unsupportedInventoryCon;
     Require(unsupportedInventoryCon.LoadFromText(imports, player, interactions, actors,
                                                   unsupportedInventorySource, &error),
@@ -3370,9 +3370,9 @@ static void TestScriptRuntime()
     const Duke3DPlayerState::SaveData healthBeforeConHealth =
         player.GetState().CaptureSaveData();
     const std::string godModeHealthSource =
-        "actor 1680 42\\n"
-        "    addphealth -10\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    addphealth -10\n"
+        "enda\n";
     Duke3DConRuntime godModeHealthCon;
     Require(godModeHealthCon.LoadFromText(imports, player, interactions, actors,
                                           godModeHealthSource, &error),
@@ -3386,10 +3386,10 @@ static void TestScriptRuntime()
     player.GetMutableState().SetGodMode(false);
 
     const std::string atomicHealthSource =
-        "define ATOMICHEALTH 1680\\n"
-        "actor 1680 42\\n"
-        "    addphealth 80\\n"
-        "enda\\n";
+        "define ATOMICHEALTH 1680\n"
+        "actor 1680 42\n"
+        "    addphealth 80\n"
+        "enda\n";
     Duke3DConRuntime atomicHealthCon;
     Require(atomicHealthCon.LoadFromText(imports, player, interactions, actors,
                                          atomicHealthSource, &error),
@@ -3426,9 +3426,9 @@ static void TestScriptRuntime()
             "tiles without an actor declaration have no CON actor body");
 
     const std::string unsupportedActorSource =
-        "actor 1680 42\\n"
-        "    ifunknownnative 0 addphealth -50\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    ifunknownnative 0 addphealth -50\n"
+        "enda\n";
     Duke3DConRuntime unsupportedActorCon;
     Require(unsupportedActorCon.LoadFromText(imports, player, interactions, actors,
                                              unsupportedActorSource, &error),
@@ -3440,10 +3440,10 @@ static void TestScriptRuntime()
             "skipped partial actor scripts do not duplicate fallback AI effects");
 
     const std::string unknownActorCommandSource =
-        "actor 1680 42\\n"
-        "    addphealth -50\\n"
-        "    unknownnativecommand 0\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    addphealth -50\n"
+        "    unknownnativecommand 0\n"
+        "enda\n";
     Duke3DConRuntime unknownActorCommandCon;
     Require(unknownActorCommandCon.LoadFromText(imports, player, interactions, actors,
                                                 unknownActorCommandSource, &error),
@@ -3453,10 +3453,10 @@ static void TestScriptRuntime()
     Require(player.GetState().GetHealth() == healthBeforeUnsupportedActor,
             "supported commands are not partially executed before an unknown actor command");
 
-    std::string oversizedActorSource = "actor 1680 42\\n";
+    std::string oversizedActorSource = "actor 1680 42\n";
     for (std::size_t index = 0; index < 2049; ++index)
-        oversizedActorSource += "    addphealth -1\\n";
-    oversizedActorSource += "enda\\n";
+        oversizedActorSource += "    addphealth -1\n";
+    oversizedActorSource += "enda\n";
     Duke3DConRuntime oversizedActorCon;
     Require(oversizedActorCon.LoadFromText(imports, player, interactions, actors,
                                            oversizedActorSource, &error),
@@ -3598,8 +3598,8 @@ static void TestScriptRuntime()
             "ifactornotstayput is false for a type-2 useractor");
     Duke3DConRuntime invalidUserActorCon;
     Require(!invalidUserActorCon.LoadFromText(imports, player, interactions, actors,
-                                              "useractor enemy 32001 20\\n"
-                                              "    addhealth 1\\n", &error),
+                                              "useractor enemy 32001 20\n"
+                                              "    addhealth 1\n", &error),
             "malformed useractor declarations reject the CON file");
     Require(!actors.IsActor(rejectedUserActorIndex),
             "a rejected CON file cannot leave a partially registered useractor tile");
@@ -3614,13 +3614,13 @@ static void TestScriptRuntime()
             "actor headers reject unsupported numeric movement flags");
 
     const std::string killActorSource =
-        "gamevar after_killit 0 0\\n"
-        "gamevar kill_state 0 2\\n"
-        "actor 1680 42\\n"
-        "    setvar kill_state 77\\n"
-        "    killit\\n"
-        "    addvar after_killit 1\\n"
-        "enda\\n";
+        "gamevar after_killit 0 0\n"
+        "gamevar kill_state 0 2\n"
+        "actor 1680 42\n"
+        "    setvar kill_state 77\n"
+        "    killit\n"
+        "    addvar after_killit 1\n"
+        "enda\n";
     Duke3DConRuntime killActorCon;
     Require(killActorCon.LoadFromText(imports, player, interactions, actors,
                                      killActorSource, &error),
@@ -4041,7 +4041,7 @@ static void TestGameFlowAndMenu()
             "all original Options and Sounds controls and parental password load into runtime settings");
     const std::string savedSettings = settings.ToText();
     Require(savedSettings.find("parental_password hunter2\n") != std::string::npos &&
-                savedSettings.find("parental_password hunter2\\n") == std::string::npos,
+                savedSettings.find("parental_password hunter2\n") == std::string::npos,
             "parental password serialization writes a single newline terminator");
     Duke3DSettings loadedSettings;
     Require(loadedSettings.LoadFromText(savedSettings, &error),
