@@ -285,7 +285,8 @@ void Duke3DPickupSystem::SetRespawnOptions(
     bool respawnItems, std::int32_t respawnItemTimeTicks) noexcept
 {
     respawnItems_ = respawnItems;
-    respawnItemTimeTicks_ = std::clamp(respawnItemTimeTicks, 0, INT16_MAX);
+    respawnItemTimeTicks_ = std::clamp<std::int32_t>(
+        respawnItemTimeTicks, 0, static_cast<std::int32_t>(INT16_MAX));
     respawnTicAccumulator_ = 0.0;
 }
 
