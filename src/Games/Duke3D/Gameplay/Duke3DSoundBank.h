@@ -482,7 +482,9 @@ public:
 
     void SetLegacyTitleMusicTrack(const std::string &track)
     {
-        if (musicManifestRequired_ || track.empty() || !IsSafeAssetPath(track))
+        // DUKE3D.MUSIC only overrides per-map tracks. MUSIC 0 is the
+        // independent title/end pair and remains valid with that manifest.
+        if (track.empty() || !IsSafeAssetPath(track))
             return;
         std::vector<std::uint8_t> midi;
         if (!ReadAsset(track, midi) ||
@@ -493,7 +495,7 @@ public:
 
     void SetLegacyEndMusicTrack(const std::string &track)
     {
-        if (musicManifestRequired_ || track.empty() || !IsSafeAssetPath(track))
+        if (track.empty() || !IsSafeAssetPath(track))
             return;
         std::vector<std::uint8_t> midi;
         if (!ReadAsset(track, midi) ||

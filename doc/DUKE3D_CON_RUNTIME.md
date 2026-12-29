@@ -21,8 +21,9 @@ and level declarations supply menu labels, map titles, par times, designer times
 and volume/level indexes. Explicit DUKE3D.EPISODE titles, par times and exit routes
 remain authoritative; CON fills missing values and adds only maps present in mounted
 loose/group data. MUSIC 0 supplies title/end tracks; MUSIC 1–4 supply per-volume level
-slots, including indented continuation lines. Legacy CON music is a fallback only
-when DUKE3D.MUSIC is absent. definesound remains handled by the sound bank's existing
+slots, including indented continuation lines. MUSIC 0 remains the title/end pair
+even when DUKE3D.MUSIC exists; that manifest overrides only per-map MUSIC 1–4
+fallback slots. definesound remains handled by the sound bank's existing
 USER/DEFS sound-definition loader.
 
 - `actor TILE [STRENGTH] [ACTION] [MOVE] [FLAGS...] ... enda` compiles a

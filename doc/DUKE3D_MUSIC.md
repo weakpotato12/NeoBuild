@@ -33,12 +33,13 @@ These map-to-track assignments are documented by the [Duke3D InfoSuite sound ref
 
 ## Legacy CON music fallback
 
-When DUKE3D.MUSIC is absent, the module reads MUSIC 0 and MUSIC 1 through MUSIC 4
-rows from the CON include tree. MUSIC 0 provides title/end tracks. Rows 1–4 map to
-the definelevelname volume indexes, and each MIDI occupies its declared level slot.
-Indented continuation rows are included. A legacy track is installed only when the
-file exists and contains a valid Standard MIDI stream. An explicit DUKE3D.MUSIC
-manifest remains authoritative and is never overwritten by CON.
+The module reads MUSIC 0 through MUSIC 4 from the CON include tree. MUSIC 0 is
+the global title/end pair and remains active whether or not DUKE3D.MUSIC exists.
+Rows 1–4 provide per-volume level slots matched through definelevelname, including
+indented continuation rows. These per-map legacy entries are used only when
+DUKE3D.MUSIC is absent; an explicit map manifest overrides those slots but does
+not replace the title/end pair. A legacy track is installed only when the file
+exists and contains a valid Standard MIDI stream.
 
 ## Notes
 
