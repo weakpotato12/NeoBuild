@@ -42,6 +42,7 @@ constexpr std::int32_t RespawnMapMarkerTile = 9;
 constexpr std::int16_t RespawnMarkerInitialCount = 53;
 constexpr std::int16_t RespawnMarkerStartCount = 54;
 constexpr std::int16_t RespawnMarkerSpawnCount = 66;
+constexpr std::int16_t RespawnMarkerConsumedCount = 67;
 constexpr double ConEffectLifetime = 4.0;
 constexpr double ConEffectGravity = 176.0;
 
@@ -1810,7 +1811,8 @@ void Duke3DActorSystem::UpdateRespawnMarkers()
     {
         BuildSprite &marker = sprites[index];
         if (marker.texture != RespawnMapMarkerTile ||
-            marker.extra < RespawnMarkerStartCount)
+            marker.extra < RespawnMarkerStartCount ||
+            marker.extra >= RespawnMarkerConsumedCount)
             continue;
 
         if (marker.extra < RespawnMarkerSpawnCount)
@@ -1880,10 +1882,9 @@ bool Duke3DActorSystem::SpawnRespawnedSprite(std::size_t markerIndex)
 
     BuildSprite *storedMarker = imports_->sprites->Get(markerIndex);
     if (!storedMarker) return false;
-    storedMarker->texture = -1;
     storedMarker->flags = static_cast<std::uint16_t>(
         storedMarker->flags | HiddenSpriteFlag);
-    storedMarker->extra = RespawnMarkerSpawnCount;
+    storedMarker->extra = RespawnMarkerConsumedCount;
 
     worldSprites.insert(firstTransient, spawned);
 

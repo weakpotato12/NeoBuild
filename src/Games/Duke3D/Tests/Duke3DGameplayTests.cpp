@@ -1746,9 +1746,13 @@ static void TestConRespawnHitag()
                 actors.IsActor(respawnedActorIndex) &&
                 actors.GetHealth(respawnedActorIndex) == 12,
             "tagged respawn restores a registered actor with its configured health");
-    Require(world.sprites[static_cast<std::size_t>(actorMarkerIndex)].texture == -1 &&
-                world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].texture == -1,
-            "consumed RESPAWN markers become hidden persistent tombstones");
+    Require(world.sprites[static_cast<std::size_t>(actorMarkerIndex)].texture == 9 &&
+                world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].texture == 9 &&
+                world.sprites[static_cast<std::size_t>(actorMarkerIndex)].extra == 67 &&
+                world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].extra == 67 &&
+                (world.sprites[static_cast<std::size_t>(actorMarkerIndex)].flags & 0x8000u) != 0 &&
+                (world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].flags & 0x8000u) != 0,
+            "consumed RESPAWN markers retain their owner tile as hidden persistent tombstones");
     Require(std::any_of(world.sprites.begin(), world.sprites.end(),
                 [pickupMarkerIndex](const BuildSprite &sprite)
                 {
