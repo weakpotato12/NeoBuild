@@ -6937,6 +6937,14 @@ static std::vector<std::uint8_t> MakeSoundTestWav()
     return wav;
 }
 
+static std::vector<std::uint8_t> MakeSoundTestMidi()
+{
+    return {
+        'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xE0,
+        'M', 'T', 'r', 'k', 0, 0, 0, 4, 0, 0xFF, 0x2F, 0
+    };
+}
+
 static void TestDuke3DSoundBankPlayback()
 {
     auto engine = std::make_unique<BuildEngine>();
@@ -6954,11 +6962,13 @@ static void TestDuke3DSoundBankPlayback()
         std::vector<std::uint8_t> data;
         bool existed = false;
     };
-    std::array<FileBackup, 4> backups = {{
+    std::array<FileBackup, 6> backups = {{
         { "DUKE3D.SOUNDS", {}, false },
+        { "DUKE3D.MUSIC", {}, false },
         { "DEFS.CON", {}, false },
         { "USER.CON", {}, false },
-        { "TEST.WAV", {}, false }
+        { "TEST.WAV", {}, false },
+        { "TEST.MID", {}, false }
     }};
     for (FileBackup &backup : backups)
         backup.existed = fileSystem->ReadFile(backup.path, backup.data);
@@ -7004,11 +7014,14 @@ static void TestDuke3DSoundBankPlayback()
     {
         return std::vector<std::uint8_t>(value.begin(), value.end());
     };
+    const std::string musicManifest = "E1L1.MAP TEST.MID\n";
     Require(fileSystem->WriteFile("DUKE3D.SOUNDS", bytes(manifest.str())) &&
+            fileSystem->WriteFile("DUKE3D.MUSIC", bytes(musicManifest)) &&
             fileSystem->WriteFile("DEFS.CON", bytes(definitions.str())) &&
             fileSystem->WriteFile("USER.CON", bytes(userSounds.str())) &&
-            fileSystem->WriteFile("TEST.WAV", MakeSoundTestWav()),
-            "sound bank test writes temporary sound, alias and definition assets");
+            fileSystem->WriteFile("TEST.WAV", MakeSoundTestWav()) &&
+            fileSystem->WriteFile("TEST.MID", MakeSoundTestMidi()),
+            "sound bank test writes effect assets plus an explicit map-MIDI manifest");
 
     const std::uint32_t originalMaximumVoices = imports.audio->GetMaximumVoices();
     Duke3DSoundBank sounds;
@@ -7018,6 +7031,14 @@ static void TestDuke3DSoundBankPlayback()
         "sound bank initializes from temporary assets" : error.c_str());
     Require(imports.audio->GetMaximumVoices() == Duke3DSoundBank::DefaultMaximumVoices,
             "Duke3D applies its original eight-voice effects limit");
+
+    sounds.SetLegacyTitleMusicTrack("TEST.MID");
+    Require(sounds.PlayTitleMusic(&error) && imports.audio->Music().IsPlaying(),
+            "CON MUSIC 0 title track plays even when DUKE3D.MUSIC supplies map tracks");
+    sounds.SetLegacyEndMusicTrack("TEST.MID");
+    Require(sounds.PlayEndMusic(&error) && imports.audio->Music().IsPlaying(),
+            "CON MUSIC 0 end track plays even when DUKE3D.MUSIC supplies map tracks");
+    imports.audio->Music().Stop();
 
     const Duke3DSoundBank::NumberedSound *pistol = sounds.FindNumberedSound(2);
     const Duke3DSoundBank::NumberedSound *pistolAlias =
