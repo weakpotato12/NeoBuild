@@ -110,17 +110,18 @@ Actor-body native conditions currently include:
 
 - `ifp FLAG`: evaluates `palive`, `pdead`, `pfacing`, `phigher`,
   `pwalking`, `pwalkingback`, `prunning`, `prunningback`, `pjumping`,
-  `pducking`, `ponsteroids`, `pstanding`, `pjetpack`, `ponground` and
-  `pfalling`. Health and timed-inventory flags read the live player state;
-  `phigher` compares player camera Z with actor Z (smaller BUILD Z is higher),
-  and `pfacing` is a 45-degree camera-facing test. Walking/running flags use
-  current directional input and the configured run modifier; ducking uses the
-  crouch input. Jumping/grounded/falling and standing use the controller's
-  current physics state. These are bounded live-state mappings, not exact
-  original animation or tic-state reproduction. `pshrunk` and `pkicking`
-  remain unsupported because the player controller has no player-shrink or
-  kick-animation state; actor bodies containing either flag fail preflight
-  rather than guessing from the sprite repeat or selected weapon.
+  `pducking`, `ponsteroids`, `pstanding`, `pjetpack`, `ponground`,
+  `pfalling` and `pkicking`. Health and timed-inventory flags read the live
+  player state; `phigher` compares player camera Z with actor Z (smaller BUILD
+  Z is higher), and `pfacing` is a 45-degree camera-facing test.
+  Walking/running flags use current directional input and the configured run
+  modifier; ducking uses the crouch input. Jumping/grounded/falling and
+  standing use the controller's current physics state. `pkicking` reads the
+  active single-player quick-kick timer started by `pkick`; it is not an exact
+  original animation or tic-state mapping. `pshrunk` remains unsupported
+  because the player model has no shrink state; actor bodies containing that
+  flag fail preflight rather than guessing from the sprite repeat or selected
+  weapon.
 - `ifpdistl` / `ifpdistg`: strict less-than / greater-than comparisons using
   the actor-to-player horizontal Euclidean distance. This is not bit-exact
   BUILD `ldist`.
@@ -428,7 +429,12 @@ execution, nearest-scope `break` control flow, stock `gamestartup` gravity
 settings and registered-actor `fall` physics, unsupported-predicate/command
 fail-closed behavior, execution-budget preflight, `killit` termination,
 god-mode suppression, Atomic Health's
-double-health limit and malformed block/string handling. Tests do not copy retail CON
+double-health limit and malformed block/string handling. `money` tests verify
+requested transient visuals and their base appearance; `sleeptime` tests verify
+the 30 Hz countdown, sleep-before-dispatch behavior, proximity/visibility wake
+and actor-save restoration; `pkick`/`ifp pkicking` tests verify timer activation
+and the scheduled KNEE hit event. The weapon-system regression also verifies
+that the timed impact damages a nearby target. Tests do not copy retail CON
 scripts or compare against original-executable output.
 
 The supplied shareware Duke3D GRP has also passed the existing
