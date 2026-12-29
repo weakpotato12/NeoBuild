@@ -4,6 +4,7 @@
 
 #include <Assets/BuildAssetManager.h>
 #include <Core/BuildWorld.h>
+#include <Geometry/BuildSpriteSystem.h>
 
 #include <algorithm>
 #include <cmath>
