@@ -24,8 +24,9 @@ it is not a compatibility claim.
   passive actor definition for the tile. The bounded parser accepts numeric
   types 0–2 and the names `notbadguy`/`item`, `enemy`/`badguy`, and
   `badguyjunk`. The first optional numeric header value is treated as initial
-  health; the complete original useractor header/flag grammar and original
-  type-specific behavior are not implemented.
+  health; type 0 registers as passive and types 1–2 as hostile actor
+  definitions. The complete original useractor header/flag grammar and
+  original type-specific behavior are not implemented.
 - `state NAME ... ends` defines a callable state. Nested state calls preserve
   the current actor context.
 - The original `gamestartup` 30-number settings record is parsed at load;
@@ -60,8 +61,8 @@ it is not a compatibility claim.
   `fleeenemy` and `furthestdir` choose the more open of two opposite
   geometry hitscan directions every 32 actor move tics. The original
   `furthestdir` player-owner assignment is not reproduced.
-  `dodgebullet` remains fail-closed until projectile-aware dodge behavior is
-  implemented.
+  `dodgebullet` is accepted and invokes a bounded projectile-proximity query
+  plus a deterministic turn, but not the original shared-random dodge routine.
 - Actor-body `fall` applies the configured gravity to vertical velocity,
   capped at 6144, then uses the actor system's geometry-clipped vertical range.
   Parallax sky floors disable gravity; parallax sky ceilings and underwater
@@ -152,6 +153,10 @@ Actor-body native conditions currently include:
   collisions do not set it. The result is sampled on the next actor update and
   is transient; it is not persisted in save files. Sector-stay restrictions
   and the full original BUILD movement-result bitfield are not represented.
+- `ifactornotstayput` checks the actor's stay-put sector marker. The current
+  actor model initializes that marker to -1 and does not yet populate it from
+  original actor/map initialization, so it currently returns true for every
+  living registered actor; non-default stay-put behavior remains unsupported.
 - `ifstrength VALUE`: true when live actor health is less than or equal to
   `VALUE`. `ifdead` checks the engine actor's zero-health/dead state; the
   original bytecode tests a negative sprite extra, which this actor model does
@@ -262,8 +267,9 @@ documented subset, sector/wall mutation, rendering, file or native calls,
 multiplayer synchronization, or complete event sequencing. The additional
 predicates listed below are executable within their stated approximations;
 co-op `ifgotweaponce` currently evaluates false because the module has no
-co-op session, while `ifdeployed` is a NeoBuild extension rather than an
-Atomic 1.5 keyword. `shoot` and `spawn` execute only within the bounded
+co-op session. `ifdeployed` is a partial implementation of the native
+Holoduke-deployment condition using the player's saved deployment flag; the
+remote actor and its complete lifecycle are not implemented. `shoot` and `spawn` execute only within the bounded
 cases documented above. `addammo`, `addweapon` and the documented
 `addinventory` subset are executable. If an unsupported actor command occurs inside an actor body, that
 complete body is skipped and built-in simplified AI remains the fallback.
@@ -293,8 +299,10 @@ startup and event handlers, variable operations and comparisons, nested and
 same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
 visibility inputs, weapon-only `ifhitweapon` signaling, floor/ceiling-distance,
-wall-proximity, previous-wall-hit and three-ray `ifcanshoottarget` predicates,
-including source-sprite exclusion, `fall` gravity settings and
+wall-proximity, previous-wall-hit, three-ray `ifcanshoottarget` and the
+additional predicate group (visibility, projectile, sound, respawn, palette,
+angle, input and space checks), `cactor`, Holoduke inventory and `fall`
+gravity settings and
 actor vertical motion, AI/action/move state
 comparisons, action-definition parsing and relative frame playback, bounded
 AI/move definition parsing and collision-clipped actor movement, bounded
@@ -343,5 +351,7 @@ definition copy when necessary, and is persisted by save version 12. The save
 reader remains compatible with versions 7 through 11. `DUKE3D.CFG` now reads
 and writes `respawn_monsters`, `respawn_items` and `respawn_inventory`.
 Useractor type 0 remains passive; types 1 and 2 are registered as hostile
-actor definitions. These additions are regression-tested but have not yet
-been compared exhaustively against the original executable.
+actor definitions. The added predicate group and `cactor` path have synthetic
+regression fixtures but have not been compared exhaustively against the
+original executable. The current actor stay-put marker is not populated from
+map-specific original state.

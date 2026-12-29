@@ -44,7 +44,8 @@ three-ray `ifcanshoottarget`, player-weapon-only `ifhitweapon`, read-only
 projectile-near and actor-owned-no-sound checks, respawn/inventory/palette/
 angle/space predicates, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifinwater`/`ifoutside` and
 `ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, sequential single-view action definitions and relative frame playback, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned transient
-visual spawn, configured ranged-projectile shoot, numbered actor sound and
+visual spawn, configured ranged-projectile shoot, bounded projectile dodge,
+numbered actor sound and
 live sprite size/cstat/palette commands, nearest-scope actor-script `break`,
 stock `gamestartup` gravity settings (gravity value only) and registered-actor
 `fall` physics, actor counters, health/death/strength checks, bounded `ifrnd`, actor-local gamevars and commands for strength, count and counter resets, `killit`, `addammo`, `addweapon`, supported `addinventory` mappings (including palette keycards) and signed `addphealth`. Actor bodies are preflighted all-or-nothing with an existing simplified-AI fallback. | **Partial implementation, not compatible.** The runtime is independently written and does not implement the Atomic CON preprocessor, full grammar/expressions, full variable flags/scopes, directional action view selection, complete original AI function flags, Holoduke/last-shot seek targets and
@@ -59,7 +60,12 @@ velocity convergence, additional `geth`/`getv` acceleration, distinct
 player-facing modes, periodic seek, hitscan-based escape direction and
 slope-aware vertical limits; projectile dodge now uses a bounded proximity/turn approximation; exact
 original `dodge()` behavior, integer timing/physics and several original
-target-selection side effects remain open. Useractor registration is generic and passive, not original type-specific behavior. `addphealth` now bypasses armor, respects player god mode and supports the
+target-selection side effects remain open. `ifgotweaponce` remains false
+without co-op weapon-record state; `ifdeployed` only reads a saved deployment
+flag and does not manage a complete remote Holoduke actor. The stay-put marker
+used by `ifactornotstayput` is not populated from original map/actor state.
+Useractor type 0 is passive and types 1–2 are registered as hostile, but
+type-specific original AI and initialization are not reproduced. `addphealth` now bypasses armor, respects player god mode and supports the
 `ATOMICHEALTH` double-health cap when that tile is defined. `gamevar`
 actor-local storage and `onevent` remain bounded NeoBuild extensions. Generated tests cover the implemented slice but do not compare output against the original executable. The supplied shareware GRP startup check proves only that its CON data can be expanded/loaded within the bounded subset; unsupported stock instructions remain skipped. | 
 | Player (PLAYER.C) | Physics Parts 1A–1E are merged: horizontal momentum; normal jump/fall; movement/collision/traversal; underwater, scuba, oxygen/drowning, jetpack and crouch; fall reactions, knockback, death movement lock and respawn cleanup | **Partial.** Uses floating-point collision, not bit-exact BUILD fixed-point. Wall-aligned sprite collision and full moving-sector carry/pushers remain open. Fall damage uses a player-local random seed, not original shared RNG call order. Toilet-specific transporter behavior, full landing/death sound/palette/animation, matched camera/eye-height traces and DMO timing remain incomplete. Ladder traversal is a NeoBuild extension, not confirmed Atomic v1.5 behavior. |

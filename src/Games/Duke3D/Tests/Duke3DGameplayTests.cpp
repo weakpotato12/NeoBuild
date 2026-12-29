@@ -2376,6 +2376,135 @@ static void TestScriptRuntime()
     world.walls[2] = shootingWallNextBefore;
     world.tiles = shootingTilesBefore;
 
+    // Exercise the additional native predicates through the actual token parser,
+    // actor context and host gameplay services.
+    const BuildSprite advancedActorBefore = world.sprites[conActorIndex];
+    const BuildCamera advancedCameraBefore = world.camera;
+    const BuildSector advancedSectorBefore = world.sectors[0];
+    world.sprites[conActorIndex].position = { 512.0, 512.0, 0.0 };
+    world.sprites[conActorIndex].angle = 0;
+    world.sprites[conActorIndex].palette = 21;
+    world.camera.position = { 1024.0, 512.0, 0.0 };
+    world.camera.sector = 0;
+    world.camera.angle = 0;
+    world.sectors[0].ceilingZ = -32768;
+    world.sectors[0].floorZ = 8192;
+    world.sectors[0].lotag = 0;
+    world.sectors[0].ceilingFlags = 1;
+    world.sectors[0].floorFlags = 1;
+
+    BuildSprite approachingBullet;
+    approachingBullet.texture = 1;
+    approachingBullet.status = 96;
+    approachingBullet.sector = 0;
+    approachingBullet.position = { 1024.0, 512.0, 0.0 };
+    approachingBullet.angle = 1024;
+    approachingBullet.owner = static_cast<std::int16_t>(spawnParentIndex);
+    world.sprites.push_back(approachingBullet);
+
+    BuildInputEvent spaceDown;
+    spaceDown.type = BuildInputEventType::KeyDown;
+    spaceDown.key = BuildKey::Space;
+    player.HandleInput(spaceDown);
+
+    Duke3DPickupSystem conPickups;
+    Require(conPickups.Initialize(imports),
+            "pickup system initializes for native CON condition tests");
+    Duke3DConRuntime advancedPredicateRuntime;
+    const std::string advancedPredicateSource =
+        "gamevar can_see_target 0 2\n"
+        "gamevar bullet_near 0 2\n"
+        "gamevar no_sounds 0 2\n"
+        "gamevar respawn_enabled 0 2\n"
+        "gamevar palette_matches 0 2\n"
+        "gamevar angle_matches 0 2\n"
+        "gamevar hit_space 0 2\n"
+        "gamevar multiplayer 1 2\n"
+        "gamevar in_space 0 2\n"
+        "gamevar outer_space 0 2\n"
+        "actor 1680 42\n"
+        "    ifcanseetarget setvar can_see_target 1\n"
+        "    ifbulletnear setvar bullet_near 1\n"
+        "    ifnosounds setvar no_sounds 1\n"
+        "    ifrespawn setvar respawn_enabled 1\n"
+        "    ifspritepal 21 setvar palette_matches 1\n"
+        "    ifangdiffl 0 setvar angle_matches 1\n"
+        "    ifhitspace setvar hit_space 1\n"
+        "    ifmultiplayer setvar multiplayer 2\n"
+        "    ifinspace setvar in_space 1\n"
+        "    ifinouterspace setvar outer_space 1\n"
+        "enda\n";
+    Require(advancedPredicateRuntime.LoadFromText(
+                imports, player, interactions, actors, advancedPredicateSource, &error),
+            "additional native CON predicates compile through the normal loader");
+    advancedPredicateRuntime.SetPickupSystem(&conPickups);
+    advancedPredicateRuntime.SetRespawnOptions(true, true, true);
+    Require(advancedPredicateRuntime.RunActor(conActorIndex, 1680, 100.0),
+            "additional native CON predicates execute in actor context");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "can_see_target") == 1,
+            "ifcanseetarget evaluates geometry visibility from the actor eye point");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "bullet_near") == 1,
+            "ifbulletnear detects an approaching player projectile without rotating the actor");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "no_sounds") == 1,
+            "ifnosounds sees no active actor-owned sound voices");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "respawn_enabled") == 1,
+            "ifrespawn reads the configured respawn policy");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "palette_matches") == 1,
+            "ifspritepal compares the live sprite palette");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "angle_matches") == 1,
+            "ifangdiffl compares wrapped Build angles");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "hit_space") == 1,
+            "ifhitspace reads the live player input state");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "multiplayer") == 1,
+            "ifmultiplayer remains false in the single-player module");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "in_space") == 1 &&
+                advancedPredicateRuntime.GetActorVariable(conActorIndex, "outer_space") == 1,
+            "ifinspace and ifinouterspace read ceiling and floor parallax flags");
+
+    BuildInputEvent spaceUp;
+    spaceUp.type = BuildInputEventType::KeyUp;
+    spaceUp.key = BuildKey::Space;
+    player.HandleInput(spaceUp);
+    world.sprites.pop_back();
+    world.sprites[conActorIndex] = advancedActorBefore;
+    world.camera = advancedCameraBefore;
+    world.sectors[0] = advancedSectorBefore;
+
+    const BuildSprite squishActorBefore = world.sprites[conActorIndex];
+    const BuildSector squishSectorBefore = world.sectors[0];
+    world.sprites[conActorIndex].position = { 512.0, 512.0, 6000.0 };
+    world.sprites[conActorIndex].palette = 0;
+    world.sectors[0].ceilingZ = world.sectors[0].floorZ - 11 * 256;
+    world.sectors[0].lotag = 0;
+    Duke3DConRuntime squishedRuntime;
+    const std::string squishedSource =
+        "gamevar squished 0 2\n"
+        "actor 1680 42\n"
+        "    ifsquished setvar squished 1\n"
+        "enda\n";
+    Require(squishedRuntime.LoadFromText(imports, player, interactions, actors,
+                                          squishedSource, &error) &&
+                squishedRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                squishedRuntime.GetActorVariable(conActorIndex, "squished") == 1,
+            "ifsquished detects a bounded sector clearance below twelve Build units");
+    world.sprites[conActorIndex] = squishActorBefore;
+    world.sectors[0] = squishSectorBefore;
+
+    const std::string cactorSource =
+        "actor 1680 42\n"
+        "    cactor 1681\n"
+        "enda\n";
+    Duke3DConRuntime cactorRuntime;
+    Require(cactorRuntime.LoadFromText(imports, player, interactions, actors,
+                                        cactorSource, &error),
+            "cactor declarations compile through the native actor parser");
+    Require(cactorRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                world.sprites[conActorIndex].texture == 1681 &&
+                actors.CanSetActorTile(conActorIndex, 1680),
+            "cactor changes both live sprite texture and actor source tile");
+    Require(actors.SetActorTile(conActorIndex, 1680),
+            "cactor regression restores the actor source tile after verification");
+
     const std::string wallMovementSource =
         "gamevar wall_move_initialized 0 2\\n"
         "gamevar wall_hit 0 2\\n"
@@ -2828,13 +2957,31 @@ static void TestScriptRuntime()
     Duke3DConRuntime unsupportedInventoryCon;
     Require(unsupportedInventoryCon.LoadFromText(imports, player, interactions, actors,
                                                   unsupportedInventorySource, &error),
-            "unsupported Holoduke inventory command parses");
+            "Holoduke inventory command parses");
     const std::int32_t healthBeforeUnsupportedInventory =
         player.GetState().GetHealth();
     Require(unsupportedInventoryCon.RunActor(conActorIndex, 1680, 100.0) &&
                 player.GetState().GetHealth() == healthBeforeUnsupportedInventory + 5 &&
                 player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke) == 1,
             "Holoduke addinventory executes after preceding actor commands");
+
+    Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Holoduke) &&
+                player.GetState().IsHolodukeDeployed(),
+            "using Holoduke inventory activates its deployment state");
+    const std::string deployedPredicateSource =
+        "gamevar holoduke_deployed 0 2\n"
+        "actor 1680 42\n"
+        "    ifdeployed setvar holoduke_deployed 1\n"
+        "enda\n";
+    Duke3DConRuntime deployedPredicateCon;
+    Require(deployedPredicateCon.LoadFromText(imports, player, interactions, actors,
+                                               deployedPredicateSource, &error) &&
+                deployedPredicateCon.RunActor(conActorIndex, 1680, 100.0) &&
+                deployedPredicateCon.GetActorVariable(conActorIndex, "holoduke_deployed") == 1,
+            "ifdeployed observes the saved player deployment state");
+    Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Holoduke) &&
+                !player.GetState().IsHolodukeDeployed(),
+            "using an active Holoduke retracts it without consuming another inventory charge");
 
     player.GetMutableState().SetInventoryCount(Duke3DInventoryItem::Steroids, 2);
     const std::string inventoryPredicateSource =
