@@ -1722,7 +1722,7 @@ static void TestConNestedConditionParsing()
             "actor system initializes for nested-CON parsing test");
 
     std::string source = "gamevar nested_seen 0 2\nactor 32042 20\n";
-    constexpr std::size_t NestedConditions = 20;
+    constexpr std::size_t NestedConditions = 64
     for (std::size_t depth = 0; depth < NestedConditions; ++depth)
         source += "    ifp palive {\n";
     source += "        setvar nested_seen 1\n";
@@ -1734,15 +1734,30 @@ static void TestConNestedConditionParsing()
     Duke3DConRuntime runtime;
     Require(runtime.LoadFromText(imports, player, interactions, actors,
                                  source, &error),
-            "twenty nested CON conditional branches compile without false depth overflow");
+            "sixty-four nested CON conditional branches compile without false depth overflow");
     Require(runtime.GetUnsupportedCommandCount() == 0,
-            "twenty-level CON nesting remains in the supported native subset");
+            "sixty-four-level CON nesting remains in the supported native subset");
     actors.SetConRuntime(&runtime);
     Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32042, 100.0),
-            "twenty-level CON conditional branches execute through actor preflight");
+            "sixty-four-level CON conditional branches execute through actor preflight");
     Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
                                      "nested_seen") == 1,
             "the innermost command executes after all nested player predicates pass");
+
+    std::string excessiveNesting = "state excessive_nesting\\n";
+    constexpr std::size_t ExcessiveConditions = 257;
+    for (std::size_t depth = 0; depth < ExcessiveConditions; ++depth)
+        excessiveNesting += "    ifp palive {\\n";
+    excessiveNesting += "        addhealth 1\\n";
+    for (std::size_t depth = 0; depth < ExcessiveConditions; ++depth)
+        excessiveNesting += "    }\\n";
+    excessiveNesting += "ends\\n";
+    Duke3DConRuntime excessiveRuntime;
+    Require(!excessiveRuntime.LoadFromText(imports, player, interactions, actors,
+                                           excessiveNesting, &error),
+            "excessive CON conditional nesting is rejected");
+    Require(error.find("conditional nesting limit exceeded") != std::string::npos,
+            "excessive CON nesting reports its bounded parser limit");
 
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
