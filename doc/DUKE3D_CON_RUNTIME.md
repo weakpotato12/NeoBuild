@@ -326,8 +326,9 @@ Actor-body native commands currently include:
   save-state validation accepts the supported 0–200 health range.
 
 Conditions and branches support a following single statement or a
-brace-delimited block, nested conditions, nearest-`else` binding, and
-multiple statements on one physical line. Actor scripts and reachable states
+brace-delimited block, nested conditions (up to 16 levels), nearest-`else`
+binding, and multiple statements on one physical line. Brace-delimited branches
+count as one nesting level. Actor scripts and reachable states
 are preflighted before execution. Both branches are validated, but the
 execution budget uses the worst branch because only one branch runs. An
 unsupported instruction/predicate or movement flag, cyclic or over-deep state

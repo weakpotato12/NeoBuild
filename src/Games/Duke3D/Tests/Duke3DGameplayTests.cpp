@@ -1592,6 +1592,70 @@ static void TestConDebrisAndGuts()
     engine.Shutdown();
 }
 
+static void TestConNestedConditionParsing()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless nested-CON test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for nested-CON parsing test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite actor;
+    actor.position = { 512.0, 0.0, 8192.0 };
+    actor.sector = 0;
+    actor.status = 1;
+    actor.texture = 32042;
+    actor.flags = 1;
+    actor.xRepeat = 16;
+    actor.yRepeat = 32;
+    actor.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(actor);
+    Require(actorIndex >= 0, "nested-CON actor sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for nested-CON parsing test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for nested-CON parsing test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for nested-CON parsing test");
+
+    std::string source = "gamevar nested_seen 0 2\nactor 32042 20\n";
+    constexpr std::size_t NestedConditions = 10;
+    for (std::size_t depth = 0; depth < NestedConditions; ++depth)
+        source += "    ifp palive {\n";
+    source += "        setvar nested_seen 1\n";
+    for (std::size_t depth = 0; depth < NestedConditions; ++depth)
+        source += "    }\n";
+    source += "enda\n";
+
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 source, &error),
+            "ten nested CON conditional branches compile without false depth overflow");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "nested CON branches remain in the supported native subset");
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32042, 100.0),
+            "nested CON conditional branches execute through actor preflight");
+    Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                     "nested_seen") == 1,
+            "the innermost command executes after all nested player predicates pass");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestConOperate()
 {
     BuildEngine engine;
@@ -6528,6 +6592,7 @@ int RunDuke3DGameplayTests()
     TestActorStateMachine();
     TestConDebrisAndGuts();
     TestConAddKills();
+    TestConNestedConditionParsing();
     TestConOperate();
     TestConActorSpawn();
     TestHolodukeLifecycle();

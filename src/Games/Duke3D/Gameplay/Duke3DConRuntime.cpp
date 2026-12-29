@@ -32,7 +32,7 @@ constexpr std::size_t MaximumHandlers = 64;
 constexpr std::size_t MaximumInstructions = 65536;
 constexpr std::size_t MaximumVariables = 256;
 constexpr std::size_t MaximumDefinitions = 2048;
-constexpr std::size_t MaximumNesting = 8;
+constexpr std::size_t MaximumNesting = 16;
 constexpr std::size_t MaximumExecutionSteps = 2048;
 constexpr std::uint32_t Duke3DHitscanClipMask = 0x01000040u;
 constexpr std::size_t MaximumMessageLength = 160;
@@ -1402,14 +1402,14 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             if (depth >= MaximumNesting)
                 return fail(tokens[cursor], "conditional nesting limit exceeded");
             ++cursor;
-            return parseBody(cursor, destination, "}", depth + 1);
+            return parseBody(cursor, destination, "}", depth);
         }
         if (tokens[cursor].value == "else" ||
             tokens[cursor].value == "}" ||
             tokens[cursor].value == "ends" ||
             tokens[cursor].value == "enda")
             return fail(tokens[cursor], "conditional has no following statement");
-        return parseStatement(cursor, destination, depth + 1);
+        return parseStatement(cursor, destination, depth);
     };
 
     parseStatement = [&](std::size_t &cursor,
