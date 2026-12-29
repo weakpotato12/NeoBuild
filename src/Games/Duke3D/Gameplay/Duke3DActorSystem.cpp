@@ -33,6 +33,7 @@ constexpr std::int16_t ProjectileSpriteStatus = 98;
 constexpr std::int16_t ImpactSpriteStatus = 99;
 constexpr std::int16_t ConSpawnSpriteStatus = 100;
 constexpr std::size_t MaximumConSpawnSprites = 128;
+constexpr std::size_t MaximumConSpawnActors = 4096;
 constexpr double PlayerProjectileRadius = 160.0;
 
 bool ParseAttackType(const std::string &name, Duke3DActorAttackType &type)
@@ -494,7 +495,8 @@ bool Duke3DActorSystem::CanSpawnConSprite(std::size_t parentSpriteIndex,
     // Registered actor tiles create persistent gameplay actors. Decorative
     // tiles continue to use the bounded transient visual pool.
     if (FindDefinition(tile))
-        return imports_->world->sprites.size() < BuildMaxSprites;
+        return actors_.size() + pendingActors_.size() < MaximumConSpawnActors &&
+            imports_->world->sprites.size() < BuildMaxSprites;
 
     for (const std::int32_t index : conSpawnedSprites_)
     {

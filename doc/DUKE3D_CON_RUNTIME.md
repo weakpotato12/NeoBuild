@@ -210,7 +210,7 @@ Actor-body native commands currently include:
 - `spawn TILE` creates a child at the executing actor's position and
   preserves the parent sprite index for `ifspawnedby`. When the tile has a
   registered built-in, data-file or CON actor definition, the child becomes a
-  normal gameplay actor with definition health, stay-put metadata and actor
+  normal gameplay actor (bounded by the save format's 4,096-actor limit) with definition health, stay-put metadata and actor
   collision flags. Creation during an actor update is queued until the current
   actor pass ends; the child is inserted before runtime-only transient sprites
   to preserve the save system's persistent-sprite ordering, and its CON body
