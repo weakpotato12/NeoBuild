@@ -67,9 +67,13 @@ USER/DEFS sound-definition loader.
   marker for self-owned static map pickups when `respawnItems` is enabled;
   player-dropped pickups remain non-respawning. Actor-respawn timing, default
   visibility, generic impact damage, flame fuel and unmodeled blast families
-  remain parsed but are not connected yet. The Atomic-only camera hitability,
-  freeze-bounce/owner-damage, sprite-queue and laser-mode fields are retained
-  in the startup settings object but are not applied to gameplay subsystems. The marker reuses the original sprite
+  remain parsed but are not connected yet. Atomic `numfreezebounces` and
+  `freezerhurtowner` configure the moving FREEZEBLAST projectile: ordinary
+  wall/floor/ceiling impacts consume a bounce and halve projectile energy,
+  mirror walls do not consume a bounce, and the owner is ignored unless
+  owner damage is enabled. Atomic camera hitability, sprite-queue capacity and
+  laser mode remain retained in the startup settings object but are not yet
+  applied to gameplay subsystems. The marker reuses the original sprite
   slot and persists through the existing sprite save data; its visual lifecycle
   is a bounded single-sprite approximation of the original separate marker. The old
   `gamestartup ... enda` script block remains a NeoBuild map-start extension.

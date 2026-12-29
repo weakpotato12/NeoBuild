@@ -2947,8 +2947,45 @@ static void TestWeaponAndInventoryFramework()
     state.UnlockWeapon(Duke3DWeapon::FreezeRay);
     state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
     fire(BuildKey::Digit0);
+    Require(weapons.GetActiveProjectileCount() == 1,
+            "freeze ray launches a moving FREEZEBLAST projectile");
+    for (int tic = 0; tic < 10 && actors.GetEffect(
+            static_cast<std::size_t>(targetIndex)) != Duke3DActorEffect::Frozen; ++tic)
+        weapons.FixedUpdate(0.01);
     Require(actors.GetEffect(static_cast<std::size_t>(targetIndex)) == Duke3DActorEffect::Frozen,
-            "freeze ray applies its actor effect");
+            "freeze ray projectile applies its frozen actor effect on impact");
+    Require(weapons.GetActiveProjectileCount() == 0,
+            "freeze ray projectile is consumed after striking a living target");
+
+    imports.sprites->Get(static_cast<std::size_t>(targetIndex))->flags |= 0x8000u;
+    weapons.SetStartupFreezeOptions(0, false);
+    state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
+    fire(BuildKey::Digit0);
+    Require(weapons.GetActiveProjectileCount() == 1,
+            "zero-bounce freeze blast is spawned before its first native update");
+    weapons.FixedUpdate(0.01);
+    Require(weapons.GetActiveProjectileCount() == 0,
+            "numfreezebounces zero terminates the blast on its first update");
+
+    const std::int32_t healthBeforeOwnerSafeShot = state.GetHealth();
+    weapons.SetStartupFreezeOptions(3, false);
+    state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
+    fire(BuildKey::Digit0);
+    for (int tic = 0; tic < 36; ++tic)
+        weapons.FixedUpdate(0.02);
+    Require(state.GetHealth() == healthBeforeOwnerSafeShot,
+            "freezerhurtowner zero prevents a returning freeze blast from damaging its owner");
+
+    weapons.SetStartupFreezeOptions(3, true);
+    state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
+    fire(BuildKey::Digit0);
+    for (int tic = 0; tic < 36 && state.GetHealth() == healthBeforeOwnerSafeShot; ++tic)
+        weapons.FixedUpdate(0.02);
+    Require(state.GetHealth() < healthBeforeOwnerSafeShot,
+            "freezerhurtowner enables damage when a freeze blast returns to its owner");
+    weapons.SetStartupFreezeOptions(3, false);
+    weapons.ResetTransientState();
+    imports.sprites->Get(static_cast<std::size_t>(targetIndex))->flags &= 0x7fffu;
 
     state.UnlockWeapon(Duke3DWeapon::Expander);
     state.AddAmmo(Duke3DAmmo::ExpanderCells, 1);

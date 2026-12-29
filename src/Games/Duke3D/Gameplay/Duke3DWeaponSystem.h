@@ -42,6 +42,8 @@ public:
     bool IsHolstered() const noexcept;
     void QuickKick();
     void SetStartupBlastRadii(const std::array<std::int32_t, 7> &radii) noexcept;
+    void SetStartupFreezeOptions(std::int32_t bounceCount,
+                                 bool hurtsOwner) noexcept;
 
     bool IsFiring() const noexcept;
     Duke3DWeaponState GetState() const noexcept;
@@ -98,6 +100,10 @@ private:
         std::int32_t spriteIndex = -1;
         std::int32_t impactTile = -1;
         std::int32_t weaponSourceTile = -1;
+        std::int32_t ownerSpriteIndex = -1;
+        std::int32_t freezeBouncesRemaining = 0;
+        std::int32_t freezeEnergy = 0;
+        bool freezeRay = false;
         bool proximityMine = false;
         bool active = true;
     };
@@ -138,6 +144,8 @@ private:
     std::vector<WeaponVisual> visuals_;
     std::array<bool, static_cast<std::size_t>(Duke3DWeapon::Count)> visualOverrides_{};
     std::array<double, static_cast<std::size_t>(Duke3DWeapon::Count)> blastRadiusOverrides_{};
+    std::int32_t freezeBounceCount_ = 3;
+    bool freezeHurtsOwner_ = false;
     double fireCooldown_ = 0.0;
     double fireAnimationRemaining_ = 0.0;
     double fireAnimationDuration_ = 0.14;

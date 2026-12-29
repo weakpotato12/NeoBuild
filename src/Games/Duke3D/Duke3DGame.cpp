@@ -994,6 +994,8 @@ bool Duke3DGame::StartGameplaySystems()
                 player_.SetStartupGravity(startup.gravity);
             weapons_.SetStartupBlastRadii(startup.blastRadii);
         }
+        weapons_.SetStartupFreezeOptions(startup.numFreezeBounces,
+                                         startup.freezerHurtsOwner);
         pickups_.SetRespawnOptions(settings_.respawnItems, startup.respawnItemTime);
         conRuntime_.SetRespawnOptions(settings_.respawnMonsters,
                                       settings_.respawnItems,

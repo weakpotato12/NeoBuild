@@ -27,6 +27,11 @@ constexpr double ProjectileStepLimit = 0.1;
 constexpr double MineArmingTime = 0.6;
 constexpr std::uint8_t PrimaryMouseButton = 1;
 constexpr std::uint32_t ProjectileClipMask = 0xffffffffu;
+constexpr std::int32_t FreezeBlastTile = 1641;
+constexpr std::int32_t MirrorTile = 560;
+constexpr double FreezeRaySpeedPerSecond = 644.0 * 30.0;
+constexpr double FreezeRayMaximumLifetime = 8.0;
+constexpr double FreezeOwnerClearance = 192.0;
 constexpr std::int16_t ProjectileSpriteStatus = 96;
 constexpr std::int16_t ImpactSpriteStatus = 97;
 constexpr std::uint16_t HiddenSpriteFlag = 0x8000u;
@@ -51,6 +56,8 @@ bool Duke3DWeaponSystem::Initialize(const BuildGameImports &imports,
     projectiles_.clear();
     impacts_.clear();
     blastRadiusOverrides_.fill(-1.0);
+    freezeBounceCount_ = 3;
+    freezeHurtsOwner_ = false;
     visuals_.assign(WeaponCount, WeaponVisual{});
     visualOverrides_.fill(false);
 
@@ -66,6 +73,9 @@ bool Duke3DWeaponSystem::Initialize(const BuildGameImports &imports,
         visuals_[index].idleTile = IdleTiles[index];
         visuals_[index].fireTile = FireTiles[index];
     }
+    visuals_[static_cast<std::size_t>(Duke3DWeapon::FreezeRay)].projectileTile =
+        FreezeBlastTile;
+    visuals_[static_cast<std::size_t>(Duke3DWeapon::FreezeRay)].impactTile = 1630;
 
     if (!LoadVisualDefinitions())
         return false;
@@ -165,9 +175,18 @@ void Duke3DWeaponSystem::SetStartupBlastRadii(
     blastRadiusOverrides_[static_cast<std::size_t>(Duke3DWeapon::Devastator)] = radii[6];
 }
 
+void Duke3DWeaponSystem::SetStartupFreezeOptions(
+    std::int32_t bounceCount, bool hurtsOwner) noexcept
+{
+    freezeBounceCount_ = std::clamp(bounceCount, 0, 32);
+    freezeHurtsOwner_ = hurtsOwner;
+}
+
 void Duke3DWeaponSystem::Shutdown() noexcept
 {
     ResetTransientState();
+    freezeBounceCount_ = 3;
+    freezeHurtsOwner_ = false;
     imports_ = nullptr;
     player_ = nullptr;
     actors_ = nullptr;
@@ -572,14 +591,15 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
         profile.supported = true;
         break;
     case Duke3DWeapon::FreezeRay:
-        profile.weaponSourceTile = 1641;
+        profile.weaponSourceTile = FreezeBlastTile;
         profile.ammo = Duke3DAmmo::FreezerCells;
         profile.ammoCost = 1;
         profile.damage = 5;
         profile.fireInterval = 0.15;
-        profile.range = 6144.0;
+        profile.projectileSpeed = FreezeRaySpeedPerSecond;
         profile.effect = Duke3DActorEffect::Frozen;
         profile.effectDuration = 3.0;
+        profile.projectile = true;
         profile.supported = true;
         break;
     case Duke3DWeapon::Expander:
@@ -759,6 +779,18 @@ void Duke3DWeaponSystem::LaunchProjectile(const WeaponProfile &profile,
     projectile.proximityMine = profile.proximityMine;
     projectile.impactTile = impactTile;
     projectile.weaponSourceTile = profile.weaponSourceTile;
+    projectile.freezeRay = profile.weaponSourceTile == FreezeBlastTile;
+    if (projectile.freezeRay)
+    {
+        projectile.ownerSpriteIndex = player_->GetPlayerSpriteIndex();
+        projectile.freezeBouncesRemaining = freezeBounceCount_;
+        projectile.freezeEnergy = 16;
+        // PLAYER.C spawns FREEZEBLAST a little in front of Duke and one
+        // BUILD unit (256 Z units) above the weapon origin.
+        projectile.position.x += direction.x * 36.0;
+        projectile.position.y += direction.y * 36.0;
+        projectile.position.z -= 256.0;
+    }
 
     if (projectile.proximityMine)
     {
@@ -782,6 +814,15 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
         if (!projectile.active) continue;
 
         projectile.age += deltaSeconds;
+        if (projectile.freezeRay &&
+            (projectile.freezeBouncesRemaining < 1 ||
+             projectile.freezeEnergy < 2 ||
+             projectile.age >= FreezeRayMaximumLifetime))
+        {
+            ShowImpact(projectile, projectile.position, projectile.sector);
+            projectile.active = false;
+            continue;
+        }
         if (projectile.proximityMine)
         {
             const bool expired = projectile.fuse > 0.0 && projectile.age >= projectile.fuse;
@@ -828,6 +869,184 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
         {
             projectile.position = hit.position;
             projectile.sector = hit.sector;
+            if (projectile.freezeRay)
+            {
+                const auto syncProjectileSprite = [this, &projectile]()
+                {
+                    if (projectile.spriteIndex < 0 || !imports_ || !imports_->sprites)
+                        return;
+                    BuildSprite *sprite = imports_->sprites->Get(
+                        static_cast<std::size_t>(projectile.spriteIndex));
+                    if (sprite)
+                    {
+                        sprite->position = projectile.position;
+                        sprite->sector = static_cast<std::int16_t>(projectile.sector);
+                    }
+                };
+
+                if (hit.type == BuildRayHit::Type::Sprite && hit.sprite >= 0)
+                {
+                    const std::size_t spriteIndex = static_cast<std::size_t>(hit.sprite);
+                    if (static_cast<std::int32_t>(spriteIndex) ==
+                        projectile.ownerSpriteIndex)
+                    {
+                        if (freezeHurtsOwner_)
+                        {
+                            player_->Damage(projectile.damage);
+                            ShowImpact(projectile, hit.position, hit.sector);
+                            projectile.active = false;
+                        } else
+                        {
+                            // checkhit() ignores the owner's sprite when
+                            // freezerhurtowner is zero; move past its body.
+                            projectile.position.x += direction.x * FreezeOwnerClearance;
+                            projectile.position.y += direction.y * FreezeOwnerClearance;
+                            projectile.position.z += direction.z * FreezeOwnerClearance;
+                            projectile.sector = imports_->geometry->FindSector(
+                                { projectile.position.x, projectile.position.y },
+                                projectile.sector);
+                            if (projectile.sector < 0)
+                            {
+                                HideProjectileSprite(projectile.spriteIndex);
+                                projectile.active = false;
+                            } else
+                                syncProjectileSprite();
+                        }
+                        continue;
+                    }
+
+                    const BuildSprite *target = imports_->sprites->Get(spriteIndex);
+                    if (target && target->palette == 1 &&
+                        actors_->IsBadGuy(spriteIndex))
+                    {
+                        ShowImpact(projectile, hit.position, hit.sector);
+                        projectile.active = false;
+                        continue;
+                    }
+
+                    if (actors_->IsActor(spriteIndex))
+                    {
+                        actors_->ApplyEffect(spriteIndex, Duke3DActorEffect::Frozen, 3.0);
+                        (void)actors_->ApplyDamage(spriteIndex, projectile.damage, true,
+                                                   projectile.weaponSourceTile);
+                    } else if (worldObjects_)
+                        worldObjects_->ApplyDamage(spriteIndex, projectile.damage);
+
+                    ShowImpact(projectile, hit.position, hit.sector);
+                    projectile.active = false;
+                    continue;
+                }
+
+                if (hit.type == BuildRayHit::Type::Wall &&
+                    hit.wall >= 0 &&
+                    static_cast<std::size_t>(hit.wall) < imports_->world->walls.size())
+                {
+                    const BuildWall &wall =
+                        imports_->world->walls[static_cast<std::size_t>(hit.wall)];
+                    if (wall.point2 >= imports_->world->walls.size())
+                    {
+                        ShowImpact(projectile, hit.position, hit.sector);
+                        projectile.active = false;
+                        continue;
+                    }
+                    const BuildWall &end =
+                        imports_->world->walls[static_cast<std::size_t>(wall.point2)];
+                    const double tangentX = static_cast<double>(end.x - wall.x);
+                    const double tangentY = static_cast<double>(end.y - wall.y);
+                    const double tangentLength =
+                        std::sqrt(tangentX * tangentX + tangentY * tangentY);
+                    if (tangentLength <= 0.001)
+                    {
+                        ShowImpact(projectile, hit.position, hit.sector);
+                        projectile.active = false;
+                        continue;
+                    }
+
+                    const double unitX = tangentX / tangentLength;
+                    const double unitY = tangentY / tangentLength;
+                    const double alongWall =
+                        projectile.velocity.x * unitX + projectile.velocity.y * unitY;
+                    projectile.velocity.x = 2.0 * alongWall * unitX -
+                        projectile.velocity.x;
+                    projectile.velocity.y = 2.0 * alongWall * unitY -
+                        projectile.velocity.y;
+
+                    const bool mirror = wall.texture == MirrorTile ||
+                        wall.overTexture == MirrorTile;
+                    if (!mirror)
+                    {
+                        --projectile.freezeBouncesRemaining;
+                        projectile.freezeEnergy >>= 1;
+                        projectile.damage = std::max(1, projectile.damage >> 1);
+                    }
+
+                    const double reflectedLength = std::sqrt(
+                        projectile.velocity.x * projectile.velocity.x +
+                        projectile.velocity.y * projectile.velocity.y +
+                        projectile.velocity.z * projectile.velocity.z);
+                    if (reflectedLength <= 0.001)
+                    {
+                        ShowImpact(projectile, hit.position, hit.sector);
+                        projectile.active = false;
+                        continue;
+                    }
+                    projectile.position.x = hit.position.x +
+                        (projectile.velocity.x / reflectedLength) * 2.0;
+                    projectile.position.y = hit.position.y +
+                        (projectile.velocity.y / reflectedLength) * 2.0;
+                    projectile.position.z = hit.position.z +
+                        (projectile.velocity.z / reflectedLength) * 2.0;
+                    syncProjectileSprite();
+                    continue;
+                }
+
+                if (hit.type == BuildRayHit::Type::Ceiling ||
+                    hit.type == BuildRayHit::Type::Floor)
+                {
+                    if (hit.type == BuildRayHit::Type::Ceiling &&
+                        hit.sector >= 0 &&
+                        static_cast<std::size_t>(hit.sector) <
+                            imports_->world->sectors.size())
+                    {
+                        const BuildSector &sector = imports_->world->sectors[
+                            static_cast<std::size_t>(hit.sector)];
+                        if ((sector.ceilingFlags & 1u) != 0 &&
+                            sector.ceilingPalette == 0)
+                        {
+                            ShowImpact(projectile, hit.position, hit.sector);
+                            projectile.active = false;
+                            continue;
+                        }
+                    }
+
+                    projectile.velocity.z = -projectile.velocity.z;
+                    --projectile.freezeBouncesRemaining;
+                    projectile.freezeEnergy >>= 1;
+                    projectile.damage = std::max(1, projectile.damage >> 1);
+                    if (projectile.spriteIndex >= 0)
+                    {
+                        BuildSprite *sprite = imports_->sprites->Get(
+                            static_cast<std::size_t>(projectile.spriteIndex));
+                        if (sprite)
+                        {
+                            sprite->xRepeat = static_cast<std::uint8_t>(
+                                std::max(8, static_cast<int>(sprite->xRepeat) - 2));
+                            sprite->yRepeat = static_cast<std::uint8_t>(
+                                std::max(8, static_cast<int>(sprite->yRepeat) - 2));
+                        }
+                    }
+                    projectile.position = hit.position;
+                    projectile.position.z += hit.type == BuildRayHit::Type::Floor
+                        ? -2.0 : 2.0;
+                    syncProjectileSprite();
+                    continue;
+                }
+
+                ShowImpact(projectile, hit.position, hit.sector);
+                projectile.active = false;
+                continue;
+            }
+
             if (projectile.explosionRadius > 0.0)
                 Explode(projectile);
             else if (hit.type == BuildRayHit::Type::Sprite && hit.sprite >= 0)
@@ -850,7 +1069,10 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
         if (nextSector < 0)
         {
             if (projectile.explosionRadius > 0.0) Explode(projectile);
-            HideProjectileSprite(projectile.spriteIndex);
+            if (projectile.freezeRay)
+                ShowImpact(projectile, projectile.position, projectile.sector);
+            else
+                HideProjectileSprite(projectile.spriteIndex);
             projectile.active = false;
         } else
         {
