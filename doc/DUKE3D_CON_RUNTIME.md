@@ -358,7 +358,7 @@ Actor-body native commands currently include:
   save-state validation accepts the supported 0–200 health range.
 
 Conditions and branches support a following single statement or a
-brace-delimited block, nested conditions (up to 16 levels), nearest-`else`
+brace-delimited block, nested conditions (up to 256 levels), nearest-`else`
 binding, and multiple statements on one physical line. Brace-delimited branches
 count as one nesting level. Actor scripts and reachable states
 are preflighted before execution. Both branches are validated, but the
@@ -402,13 +402,14 @@ This deliberately avoids partial execution masquerading as compatibility.
 The token-stream parser preserves source line numbers and consumes statements
 independently of physical newlines. Unknown ordinary commands are conservatively
 skipped to the next recognized keyword or structural brace. The loader limits
-expanded source to 4 MiB, include files to 32, include depth to 8, tokens to
+expanded source to 4 MiB, include files to 32, include depth to 32, tokens to
 131,072, lines to 16,384, token length to 4,096 bytes, definitions to 2,048,
 quotes to 512, gamevars to 256, event handlers to 64 and compiled instructions
 to 65,536. Execution is bounded to 2,048 instructions per invocation and
-combined control-flow/state/include nesting of 32. The nesting limit is shared
-by parsing, actor preflight, state execution and include expansion; this allows
-the deep stock `if`/`else if` chains while keeping recursive work bounded. Include cycles, unsafe include paths,
+script control-flow/state nesting to 256. Parsing, actor preflight and runtime
+execution share that script limit; include expansion keeps its separate
+32-level bound. This allows deep stock `if`/`else if` chains without allowing
+unbounded recursive work. Include cycles, unsafe include paths,
 missing includes, unterminated strings/comments, malformed recognized
 declarations, unmatched braces and unclosed actor/state/event blocks reject
 the CON load.
