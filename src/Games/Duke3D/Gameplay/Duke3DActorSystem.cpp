@@ -83,6 +83,8 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
     holodukeSpriteIndex_ = -1;
     holodukeAnimationTicAccumulator_ = 0.0;
     actors_.clear();
+    pendingActors_.clear();
+    updatingActors_ = false;
     projectiles_.clear();
     impacts_.clear();
     definitions_.clear();
@@ -241,6 +243,8 @@ void Duke3DActorSystem::Shutdown() noexcept
     conRuntime_ = nullptr;
     definitions_.clear();
     actors_.clear();
+    pendingActors_.clear();
+    updatingActors_ = false;
     projectiles_.clear();
     impacts_.clear();
     conSpawnedSprites_.clear();
@@ -337,6 +341,8 @@ std::size_t Duke3DActorSystem::BuildActorsFromMap()
     if (!imports_ || !imports_->world) return 0;
 
     actors_.clear();
+    pendingActors_.clear();
+    updatingActors_ = false;
     BuildWorld &world = *imports_->world;
     for (std::size_t index = 0; index < world.sprites.size(); ++index)
     {
@@ -482,9 +488,13 @@ bool Duke3DActorSystem::CanSpawnConSprite(std::size_t parentSpriteIndex,
 
     const BuildSprite *parent = imports_->sprites->Get(parentSpriteIndex);
     if (!parent || parent->sector < 0 ||
-        static_cast<std::size_t>(parent->sector) >= imports_->world->sectors.size() ||
-        FindDefinition(tile) != nullptr)
+        static_cast<std::size_t>(parent->sector) >= imports_->world->sectors.size())
         return false;
+
+    // Registered actor tiles create persistent gameplay actors. Decorative
+    // tiles continue to use the bounded transient visual pool.
+    if (FindDefinition(tile))
+        return imports_->world->sprites.size() < BuildMaxSprites;
 
     for (const std::int32_t index : conSpawnedSprites_)
     {
@@ -510,15 +520,46 @@ std::int32_t Duke3DActorSystem::SpawnConSprite(std::size_t parentSpriteIndex,
 
     BuildSprite spawned = *parent;
     spawned.texture = static_cast<std::int16_t>(tile);
-    spawned.status = ConSpawnSpriteStatus;
-    spawned.flags = 0;
     spawned.owner = static_cast<std::int16_t>(parentSpriteIndex);
-    spawned.extra = TransientSpriteExtra;
     spawned.xVelocity = 0;
     spawned.yVelocity = 0;
     spawned.zVelocity = 0;
     spawned.voxelAsset = -1;
     spawned.voxelScale = 32.0;
+
+    if (const Duke3DActorDefinition *definition = FindDefinition(tile))
+    {
+        spawned.status = 1;
+        spawned.flags = static_cast<std::uint16_t>(spawned.flags | 1u);
+        spawned.extra = 0;
+        if (spawned.xRepeat == 0) spawned.xRepeat = 16;
+        if (spawned.yRepeat == 0) spawned.yRepeat = 32;
+        if (spawned.clipDistance == 0) spawned.clipDistance = 32;
+
+        const std::int32_t created = imports_->sprites->Create(spawned);
+        if (created < 0) return -1;
+
+        static constexpr double HealthScale[] = { 0.75, 1.0, 1.25, 1.5 };
+        const double scale = HealthScale[std::min<std::uint8_t>(difficulty_, 3)];
+        Actor actor;
+        actor.spriteIndex = static_cast<std::size_t>(created);
+        actor.baseTile = tile;
+        actor.health = std::max(1, static_cast<std::int32_t>(
+            std::lround(static_cast<double>(definition->health) * scale)));
+        actor.maximumHealth = actor.health;
+        actor.homePosition = spawned.position;
+        actor.stayPutSector = definition->stayPut ? spawned.sector : -1;
+        actor.patrolOutbound = true;
+        if (updatingActors_)
+            pendingActors_.push_back(actor);
+        else
+            actors_.push_back(actor);
+        return created;
+    }
+
+    spawned.status = ConSpawnSpriteStatus;
+    spawned.flags = 0;
+    spawned.extra = TransientSpriteExtra;
     if (spawned.xRepeat == 0) spawned.xRepeat = 8;
     if (spawned.yRepeat == 0) spawned.yRepeat = 8;
 
@@ -1025,8 +1066,15 @@ void Duke3DActorSystem::FixedUpdate(double deltaSeconds,
 
     const double step = std::clamp(deltaSeconds, 0.0, 0.1);
     UpdateHoloduke(player, step);
+    updatingActors_ = true;
     for (Actor &actor : actors_)
         if (actor.alive) UpdateActor(actor, step, player);
+    updatingActors_ = false;
+    if (!pendingActors_.empty())
+    {
+        actors_.insert(actors_.end(), pendingActors_.begin(), pendingActors_.end());
+        pendingActors_.clear();
+    }
     UpdateProjectiles(step, player);
 }
 
@@ -1251,6 +1299,8 @@ void Duke3DActorSystem::ResetTransientState() noexcept
     projectiles_.clear();
     impacts_.clear();
     conSpawnedSprites_.clear();
+    pendingActors_.clear();
+    updatingActors_ = false;
     HideHolodukeSprite();
 }
 
@@ -1669,15 +1719,17 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     const Duke3DActorDefinition *definition = FindDefinition(actor.baseTile);
     if (!definition) return;
 
-    const auto applyMoveResult = [&actor, sprite](const BuildMoveResult &moved)
+    const auto applyMoveResult = [this, &actor](const BuildMoveResult &moved)
     {
+        BuildSprite *currentSprite = imports_->sprites->Get(actor.spriteIndex);
+        if (!currentSprite) return;
         if (actor.stayPutSector >= 0 && moved.sector != actor.stayPutSector)
         {
             actor.lastMoveHitWall = true;
             return;
         }
-        sprite->position = moved.position;
-        sprite->sector = static_cast<std::int16_t>(moved.sector);
+        currentSprite->position = moved.position;
+        currentSprite->sector = static_cast<std::int16_t>(moved.sector);
         actor.lastMoveHitWall = moved.hitWall >= 0;
     };
 
@@ -1732,6 +1784,10 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     const bool actorScriptExecuted = conRuntime_ && conRuntime_->RunActor(
         actor.spriteIndex, actor.baseTile, distance, canSeePlayer,
         hitByWeapon, actor.health, &conOwnsActorUpdate);
+    // CON spawn can append to the world's sprite vector and invalidate the
+    // pointer acquired at the start of this update.
+    sprite = imports_->sprites->Get(actor.spriteIndex);
+    if (!sprite) return;
     if (conRuntime_)
     {
         std::int32_t actionTile = actor.baseTile;

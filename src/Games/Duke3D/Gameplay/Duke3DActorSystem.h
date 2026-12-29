@@ -228,6 +228,8 @@ private:
     Duke3DConRuntime *conRuntime_ = nullptr;
     std::unordered_map<std::int32_t, Duke3DActorDefinition> definitions_;
     std::vector<Actor> actors_;
+    std::vector<Actor> pendingActors_;
+    bool updatingActors_ = false;
     std::vector<Projectile> projectiles_;
     std::vector<ImpactEffect> impacts_;
     std::vector<std::int32_t> conSpawnedSprites_;

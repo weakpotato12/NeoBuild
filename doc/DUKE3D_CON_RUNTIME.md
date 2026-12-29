@@ -207,12 +207,17 @@ Actor-body native commands currently include:
   projectile dodging now uses a bounded proximity query and deterministic
   turn (not the original `dodge()` geometry), sprite-specific collision and
   actor sleep behavior remain open.
-- `spawn TILE` creates a parent-owned transient visual at the actor's current
-  position. It is limited to non-actor tiles that have no CON actor script;
-  the child retains the parent sprite index for `ifspawnedby`. Spawned visuals
-  are capped at 128 and are not saved. Actor construction, tile-specific
-  initializers, physics, animation and pickup/interaction registration are not
-  implemented.
+- `spawn TILE` creates a child at the executing actor's position and
+  preserves the parent sprite index for `ifspawnedby`. When the tile has a
+  registered built-in, data-file or CON actor definition, the child becomes a
+  normal gameplay actor with definition health, stay-put metadata and actor
+  collision flags. Creation during an actor update is queued until the current
+  actor pass ends; the child's CON body first runs on the next update. These
+  actors are included in the normal world and actor save state. Tiles without
+  actor definitions still use the bounded pool of up to 128 transient visual
+  sprites, which are not saved. Original tile-specific initializers, complete
+  status/action setup, specialized pickup or interaction registration and
+  unrestricted actor construction remain unsupported.
 - `shoot TILE` launches a moving projectile through the actor system when
   the executing actor has a configured ranged projectile definition. The
   operand selects the visual tile; projectile speed, damage and impact behavior
@@ -276,8 +281,8 @@ CON grammar or preprocessor. It does not provide general expressions, full
 variable flags/scopes, original per-player state, directional actor action
 views, complete AI flag semantics, native actor-local physics outside the
 registered-actor fall path, broad projectile/weapon scripting, actor
-construction, advanced audio routing,
-unrestricted debris/guts/glass effects, inventory types other than the
+unrestricted actor construction and tile-specific spawn initialization,
+advanced audio routing, unrestricted debris/guts/glass effects, inventory types other than the
 documented subset, sector/wall mutation, rendering, file or native calls,
 multiplayer synchronization, or complete event sequencing. The additional
 predicates listed below are executable within their stated approximations;

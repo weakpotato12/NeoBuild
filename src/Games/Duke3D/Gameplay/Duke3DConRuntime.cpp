@@ -655,7 +655,6 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::SpawnConSprite)
             {
                 if (instruction.value < 0 || instruction.value > INT16_MAX ||
-                    actorScripts_.find(instruction.value) != actorScripts_.end() ||
                     !actors_ ||
                     !actors_->CanSpawnConSprite(spriteIndex, instruction.value))
                     return false;

@@ -43,14 +43,17 @@ geometry-backed `ifcansee`, bounded randomized-height `ifcanseetarget` and
 three-ray `ifcanshoottarget`, player-weapon-only `ifhitweapon`, read-only
 projectile-near and actor-owned-no-sound checks, respawn/inventory/palette/
 angle/space predicates, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifinwater`/`ifoutside` and
-`ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, sequential single-view action definitions and relative frame playback, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned transient
-visual spawn, configured ranged-projectile shoot, bounded projectile dodge,
+`ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, sequential single-view action definitions and relative frame playback, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned
+transient visual spawn plus registered-definition gameplay-actor creation with
+next-update script dispatch and save-state capture, configured ranged-projectile
+shoot, bounded projectile dodge,
 numbered actor sound and
 live sprite size/cstat/palette commands, nearest-scope actor-script `break`,
 stock `gamestartup` gravity settings (gravity value only) and registered-actor
 `fall` physics, actor counters, health/death/strength checks, bounded `ifrnd`, actor-local gamevars and commands for strength, count and counter resets, `killit`, `addammo`, `addweapon`, supported `addinventory` mappings (including palette keycards) and signed `addphealth`. Actor bodies are preflighted all-or-nothing with an existing simplified-AI fallback. | **Partial implementation, not compatible.** The runtime is independently written and does not implement the Atomic CON preprocessor, full grammar/expressions, full variable flags/scopes, directional action view selection, complete original AI function flags, Holoduke/last-shot seek targets and
-exact movement/tic-counter semantics, original weapon hitscan effects, unrestricted projectile and actor spawning,
-tile-specific spawn initialization, unrestricted debris/guts/glass effects,
+exact movement/tic-counter semantics, original weapon hitscan effects, unrestricted projectile and actor construction,
+original tile-specific spawn initialization and setup for effects, pickups and
+interactions, unrestricted debris/guts/glass effects,
 tile-changing `cactor` with save-version-13 persistence, the 2400-tic Holoduke
 inventory timer and a saved single-player transient decoy (original multiplayer
 ownership, hologram animation/fall and network synchronization remain open),

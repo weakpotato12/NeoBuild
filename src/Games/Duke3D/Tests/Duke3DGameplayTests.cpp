@@ -1465,6 +1465,96 @@ static void TestActorStateMachine()
     engine.Shutdown();
 }
 
+static void TestConActorSpawn()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless CON actor-spawn test disables rendering");
+    Require(engine.Initialize(), "engine initializes for CON actor-spawn test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite parent;
+    parent.position = { 512.0, 0.0, 8192.0 };
+    parent.sector = 0;
+    parent.status = 1;
+    parent.texture = 32005;
+    parent.flags = 1;
+    parent.xRepeat = 16;
+    parent.yRepeat = 32;
+    parent.clipDistance = 32;
+    const std::int32_t parentIndex = imports.sprites->Create(parent);
+    Require(parentIndex >= 0, "CON actor-spawn parent sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for CON actor-spawn test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON actor-spawn test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON actor-spawn test");
+
+    const std::string source =
+        "gamevar child_spawned 0 2\\n"
+        "gamevar child_owner_matched 0 2\\n"
+        "actor 32005 42\\n"
+        "    ifvare child_spawned 0\\n"
+        "    {\\n"
+        "        spawn 32006\\n"
+        "        setvar child_spawned 1\\n"
+        "    }\\n"
+        "enda\\n"
+        "actor 32006 30\\n"
+        "    ifspawnedby 32005 setvar child_owner_matched 1\\n"
+        "    strength 12\\n"
+        "enda\\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
+            "CON actor-spawn definitions compile and register both actor tiles");
+    actors.SetConRuntime(&runtime);
+
+    const std::size_t spriteCountBeforeSpawn = world.sprites.size();
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(world.sprites.size() == spriteCountBeforeSpawn + 1,
+            "CON spawn creates a gameplay actor during the parent update");
+    const std::size_t childIndex = world.sprites.size() - 1;
+    const BuildSprite &child = world.sprites[childIndex];
+    Require(child.texture == 32006 &&
+                child.owner == static_cast<std::int16_t>(parentIndex) &&
+                child.extra != INT16_MIN && child.status == 1 &&
+                (child.flags & 1u) != 0,
+            "spawned gameplay actor retains owner metadata and normal actor registration flags");
+    Require(actors.IsActor(childIndex) && actors.GetHealth(childIndex) == 30,
+            "spawned actor receives its registered health and joins the actor system after the update");
+
+    const std::vector<Duke3DActorSaveState> beforeChildUpdate = actors.CaptureSaveState();
+    const auto savedChild = std::find_if(beforeChildUpdate.begin(), beforeChildUpdate.end(),
+        [childIndex](const Duke3DActorSaveState &entry)
+        { return entry.spriteIndex == childIndex; });
+    Require(savedChild != beforeChildUpdate.end() && savedChild->baseTile == 32006,
+            "spawned gameplay actor is included in actor save-state capture");
+
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(runtime.GetActorVariable(childIndex, "child_owner_matched") == 1 &&
+                actors.GetHealth(childIndex) == 12,
+            "spawned actor runs its own CON script on the next update with ifspawnedby context");
+    const std::vector<Duke3DActorSaveState> afterChildUpdate = actors.CaptureSaveState();
+    const auto updatedChild = std::find_if(afterChildUpdate.begin(), afterChildUpdate.end(),
+        [childIndex](const Duke3DActorSaveState &entry)
+        { return entry.spriteIndex == childIndex; });
+    Require(updatedChild != afterChildUpdate.end() && updatedChild->health == 12,
+            "spawned actor script health changes are retained by actor save-state capture");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestHolodukeLifecycle()
 {
     BuildEngine engine;
@@ -2926,19 +3016,6 @@ static void TestScriptRuntime()
     Require(conSpawnRuntime.RunActor(conActorIndex, 1680, 100.0) &&
                 world.sprites.size() == spriteCountBeforeSpawn + 1,
             "actor-local gamevars can guard a one-time spawn");
-
-    const std::string rejectedActorSpawnSource =
-        "actor 1680 42\\n"
-        "    spawn 1820\\n"
-        "enda\\n";
-    Duke3DConRuntime rejectedActorSpawnRuntime;
-    Require(rejectedActorSpawnRuntime.LoadFromText(imports, player, interactions,
-                                                    actors, rejectedActorSpawnSource, &error),
-            "actor spawn syntax is parsed before runtime support validation");
-    const std::size_t beforeRejectedActorSpawn = world.sprites.size();
-    Require(!rejectedActorSpawnRuntime.RunActor(conActorIndex, 1680, 100.0) &&
-                world.sprites.size() == beforeRejectedActorSpawn,
-            "spawning a registered actor tile is rejected before side effects");
 
     const std::string conShootSource =
         "gamevar shoot_once 0 2\\n"
@@ -5725,6 +5802,7 @@ int RunDuke3DGameplayTests()
     TestTraversalRules();
     TestActorsWeaponsAndPickups();
     TestActorStateMachine();
+    TestConActorSpawn();
     TestHolodukeLifecycle();
     TestBuiltInActorTileMappings();
     TestWeaponAndInventoryFramework();
