@@ -1787,7 +1787,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             Duke3DActorDefinition definition;
             definition.tile = tile;
             definition.health = strength;
-            definition.attackType = Duke3DActorAttackType::Passive;
+            definition.attackType = actorType == 0
+                ? Duke3DActorAttackType::Passive : Duke3DActorAttackType::Melee;
             definition.role = actorType == 2
                 ? Duke3DActorRole::Guard : Duke3DActorRole::Chaser;
             definition.moveSpeed = 0.0;

@@ -2841,7 +2841,6 @@ static void TestScriptRuntime()
         "actor 1680 42\n"
         "    ifpinventory 0 2\n"
         "        addhealth 1\n"
-        "    enda\n"
         "enda\n";
     Duke3DConRuntime inventoryPredicateCon;
     Require(inventoryPredicateCon.LoadFromText(imports, player, interactions, actors,
