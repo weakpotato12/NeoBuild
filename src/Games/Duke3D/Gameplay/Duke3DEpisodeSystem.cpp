@@ -103,6 +103,56 @@ void Duke3DEpisodeSystem::BeginLevel(const std::string &mapName) noexcept
     playerRestartRequested_ = false;
 }
 
+bool Duke3DEpisodeSystem::ApplyConLevelMetadata(
+    const std::string &mapName, const std::string &title,
+    std::uint32_t parSeconds, std::uint32_t designerSeconds,
+    std::int32_t volumeIndex, std::int32_t levelIndex) noexcept
+{
+    const std::string normalized = NormalizeMapName(mapName);
+    if (!IsMapName(normalized) || volumeIndex < 0 || volumeIndex >= 4 ||
+        levelIndex < 0 || levelIndex >= 11)
+        return false;
+
+    auto found = std::find_if(levels_.begin(), levels_.end(),
+        [&normalized](const Level &level) { return level.mapName == normalized; });
+    if (found != levels_.end())
+    {
+        // DUKE3D.EPISODE is authoritative for explicit titles, par times and exits.
+        if (found->title.empty() && !title.empty())
+            found->title = title;
+        if (found->parSeconds == 0 && parSeconds > 0)
+            found->parSeconds = parSeconds;
+        found->designerSeconds = designerSeconds;
+        if (found->volumeIndex < 0) found->volumeIndex = volumeIndex;
+        if (found->levelIndex < 0) found->levelIndex = levelIndex;
+        return true;
+    }
+
+    if (!imports_ || !imports_->fileSystem || levels_.size() >= MaximumLevels)
+        return false;
+
+    std::vector<std::uint8_t> mapData;
+    bool foundMap = imports_->fileSystem->ReadFile(mapName, mapData) ||
+        imports_->fileSystem->ReadGroupEntry(mapName, mapData);
+    if (!foundMap && normalized != mapName)
+        foundMap = imports_->fileSystem->ReadFile(normalized, mapData) ||
+            imports_->fileSystem->ReadGroupEntry(normalized, mapData);
+    if (!foundMap || mapData.empty())
+        return false;
+
+    Level level;
+    level.mapName = normalized;
+    level.title = title.empty() ? normalized : title;
+    level.parSeconds = parSeconds;
+    level.designerSeconds = designerSeconds;
+    level.volumeIndex = volumeIndex;
+    level.levelIndex = levelIndex;
+    levels_.push_back(std::move(level));
+    if (startMap_.empty() && volumeIndex == 0 && levelIndex == 0)
+        startMap_ = normalized;
+    return true;
+}
+
 void Duke3DEpisodeSystem::FixedUpdate(double deltaSeconds) noexcept
 {
     if (!std::isfinite(deltaSeconds) || deltaSeconds <= 0.0)

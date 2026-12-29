@@ -2,6 +2,7 @@
 
 #include <SDK/BuildGame.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -97,6 +98,7 @@ public:
     // The episode list uses DUKE3D.EPISODE when supplied. Otherwise the game
     // discovers the stock episode start maps present in the mounted data.
     void SetEpisodes(std::vector<std::pair<std::string, std::string>> episodes);
+    void SetSkillNames(const std::array<std::string, 4> &names) noexcept;
     void OpenMain(bool hasGame) noexcept;
     void OpenPause() noexcept;
     void OpenLoading(std::string title, bool showGenericText = false);
@@ -136,6 +138,7 @@ private:
     Screen parentScreen_ = Screen::Main;
     Screen optionsParentScreen_ = Screen::Main;
     std::vector<std::pair<std::string, std::string>> episodes_;
+    std::array<std::string, 4> skillNames_{};
     std::size_t selection_ = 0;
     std::size_t selectedEpisode_ = 0;
     std::uint8_t selectedDifficulty_ = 1;

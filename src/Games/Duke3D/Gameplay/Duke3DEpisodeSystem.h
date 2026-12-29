@@ -22,6 +22,9 @@ public:
         std::string mapName;
         std::string title;
         std::uint32_t parSeconds = 0;
+        std::uint32_t designerSeconds = 0;
+        std::int32_t volumeIndex = -1;
+        std::int32_t levelIndex = -1;
         std::string nextMap;
         std::string secretMap;
     };
@@ -44,6 +47,9 @@ public:
     bool LoadFromText(const std::string &source, std::string *error = nullptr);
     void Shutdown() noexcept;
     void BeginLevel(const std::string &mapName) noexcept;
+    bool ApplyConLevelMetadata(const std::string &mapName, const std::string &title,
+                               std::uint32_t parSeconds, std::uint32_t designerSeconds,
+                               std::int32_t volumeIndex, std::int32_t levelIndex) noexcept;
     void FixedUpdate(double deltaSeconds) noexcept;
     bool RequestPlayerRestart() noexcept;
     bool ConsumePlayerRestartRequest() noexcept;
