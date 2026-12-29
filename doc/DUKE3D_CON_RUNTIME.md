@@ -184,8 +184,9 @@ Actor-body native commands currently include:
   escape selection are implemented as bounded approximations. Movement uses
   collision clipping and slope-aware z-ranges; exact integer overflow,
   Holoduke/last-shot seek targets, the `furthestdir` owner update,
-  projectile dodging, sprite-specific collision and actor sleep behavior
-  remain open.
+  projectile dodging now uses a bounded proximity query and deterministic
+  turn (not the original `dodge()` geometry), sprite-specific collision and
+  actor sleep behavior remain open.
 - `spawn TILE` creates a parent-owned transient visual at the actor's current
   position. It is limited to non-actor tiles that have no CON actor script;
   the child retains the parent sprite index for `ifspawnedby`. Spawned visuals
@@ -224,8 +225,11 @@ Actor-body native commands currently include:
   current generic 999-unit pool limit, not the original per-weapon maxima.
 - `addinventory TYPE AMOUNT` sets amounts for steroids (0), scuba (2),
   jetpack (4), night vision (7), first aid (9) and protective boots (10);
-  armor (1) is additive, and palette-specific keycards use type 6. Holoduke (3) and unrepresented inventory types
-  remain unsupported; the entire actor body is rejected if one is used.
+  armor (1) is additive, palette-specific keycards use type 6, and Holoduke
+  (3) is supported as an inventory amount. Its deployed state can be toggled
+  and saved, but a functional remote Holoduke actor is not yet spawned.
+  Other unrepresented inventory types remain unsupported; the entire actor
+  body is rejected if one is used.
 - `addphealth VALUE` adjusts player health directly, bypassing armor. It
   honors the player's god-mode flag, and permits a 200-health cap only when
   the executing actor tile matches the loaded `ATOMICHEALTH` definition.
@@ -253,13 +257,15 @@ variable flags/scopes, original per-player state, directional actor action
 views, complete AI flag semantics, native actor-local physics outside the
 registered-actor fall path, broad projectile/weapon scripting, actor
 construction, advanced audio routing,
-unrestricted debris/guts/glass effects and tile-changing commands such as
-`cactor`, inventory commands, sector/wall mutation, rendering, file or native
-calls, multiplayer synchronization, or complete event sequencing. Holoduke
-inventory, `ifcanseetarget` and most environment predicates remain non-executable.
-`shoot` and `spawn` execute only within the bounded cases documented above.
-`addammo`, `addweapon` and the documented `addinventory` subset are
-executable. If an unsupported actor command occurs inside an actor body, that
+unrestricted debris/guts/glass effects, inventory types other than the
+documented subset, sector/wall mutation, rendering, file or native calls,
+multiplayer synchronization, or complete event sequencing. The additional
+predicates listed below are executable within their stated approximations;
+co-op `ifgotweaponce` currently evaluates false because the module has no
+co-op session, while `ifdeployed` is a NeoBuild extension rather than an
+Atomic 1.5 keyword. `shoot` and `spawn` execute only within the bounded
+cases documented above. `addammo`, `addweapon` and the documented
+`addinventory` subset are executable. If an unsupported actor command occurs inside an actor body, that
 complete body is skipped and built-in simplified AI remains the fallback.
 This deliberately avoids partial execution masquerading as compatibility.
 
@@ -308,3 +314,34 @@ The supplied shareware Duke3D GRP has also passed the existing
 `DEFS.CON` and `USER.CON`. That check demonstrates bounded parsing and
 module startup only; unsupported stock behavior remains skipped and this is
 not retail runtime or original-executable parity.
+
+## Additional predicate and actor mutation coverage
+
+The following conditions are now mapped from the native CON token stream into
+the actor VM: `ifcanseetarget`, `ifbulletnear`, `ifnosounds`, `ifrespawn`,
+`ifsquished`, `ifpinventory`, `ifspritepal`, `ifangdiffl`, `ifhitspace`,
+`ifmultiplayer`, `ifinspace`, `ifinouterspace` and `ifactornotstayput`.
+`ifpinventory` preserves the original not-equal behavior: amount predicates
+test whether the live amount differs from the specified value; armor is
+compared with the 100-point maximum and access-card checks use the actor
+sprite palette. `ifgotweaponce` is co-op weapon-record logic and currently
+returns false in this single-player module. `ifdeployed` is an explicit
+NeoBuild extension that checks a saved Holoduke deployment flag.
+
+`ifcanseetarget` calls the geometry visibility service from a bounded
+randomized-height actor origin; the random stream is per actor, not Atomic's
+shared `TRAND`. `ifbulletnear` is a read-only projectile query.
+`dodgebullet` now invokes the query and a bounded deterministic turn from the
+actor motor, but it is not a bit-exact port of original `dodge()`.
+`ifnosounds` checks SoundBank voice ownership, and `ifrespawn` consults the
+monster/inventory/item respawn configuration with monster classification
+taking precedence. `ifsquished` uses a sector-gap approximation and is not
+slope-aware.
+
+`cactor TILE` changes the actor source tile after preflight, creates a
+definition copy when necessary, and is persisted by save version 12. The save
+reader remains compatible with versions 7 through 11. `DUKE3D.CFG` now reads
+and writes `respawn_monsters`, `respawn_items` and `respawn_inventory`.
+Useractor type 0 remains passive; types 1 and 2 are registered as hostile
+actor definitions. These additions are regression-tested but have not yet
+been compared exhaustively against the original executable.
