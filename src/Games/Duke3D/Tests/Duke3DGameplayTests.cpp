@@ -2090,6 +2090,7 @@ static void TestConMikesnd()
     Duke3DConRuntime levelRuntime;
     const std::string levelEndScript =
         "actor 32051 20\n"
+        "    ifspritepal 19 break\n"
         "    endoflevel 52\n"
         "    setvar level_end_after 1\n"
         "enda\n";
@@ -2105,7 +2106,7 @@ static void TestConMikesnd()
     Require(levelRuntime.GetActorVariable(static_cast<std::size_t>(actorIndex),
                                           "level_end_after") == 1,
             "endoflevel returns control to the next instruction");
-    
+
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
     interactions.Shutdown();
