@@ -33,9 +33,10 @@ constexpr std::size_t MaximumHandlers = 64;
 constexpr std::size_t MaximumInstructions = 65536;
 constexpr std::size_t MaximumVariables = 256;
 constexpr std::size_t MaximumDefinitions = 2048;
-// Stock Atomic CON contains long else-if chains; keep the parser, preflight,
-// execution and include bounds aligned at a 32-level maximum.
-constexpr std::size_t MaximumNesting = 32;
+// Keep script structure and recursive include expansion independently bounded.
+// Stock Atomic actor scripts can contain deeply nested conditional branches.
+constexpr std::size_t MaximumInstructionNesting = 256;
+constexpr std::size_t MaximumIncludeDepth = 32;
 constexpr std::size_t MaximumExecutionSteps = 2048;
 constexpr std::uint32_t Duke3DHitscanClipMask = 0x01000040u;
 constexpr std::size_t MaximumMessageLength = 160;
@@ -313,7 +314,7 @@ bool ExpandIncludes(const BuildGameImports &imports,
                     std::string *error,
                     std::size_t depth = 0)
 {
-    if (depth > MaximumNesting || fileCount >= 32)
+    if (depth > MaximumIncludeDepth || fileCount >= 32)
     {
         if (error) *error = "CON include depth or file count exceeds the limit";
         return false;
@@ -630,7 +631,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                       std::size_t depth, std::size_t &executionCost)
     {
         executionCost = 0;
-        if (depth >= MaximumNesting) return false;
+        if (depth >= MaximumInstructionNesting) return false;
         for (const Instruction &instruction : instructions)
         {
             if (instruction.operation == Operation::Conditional &&
@@ -1427,7 +1428,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         }
         if (tokens[cursor].value == "{")
         {
-            if (depth >= MaximumNesting)
+            if (depth >= MaximumInstructionNesting)
                 return fail(tokens[cursor], "conditional nesting limit exceeded");
             ++cursor;
             return parseBody(cursor, destination, "}", depth);
@@ -1446,7 +1447,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
     {
         if (cursor >= tokens.size())
             return false;
-        if (depth >= MaximumNesting)
+        if (depth >= MaximumInstructionNesting)
             return fail(tokens[cursor], "conditional nesting limit exceeded");
 
         const Token commandToken = tokens[cursor];
@@ -2537,7 +2538,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                            std::size_t &executionSteps,
                            const ActorContext *actorContext)
 {
-    if (depth >= MaximumNesting) return false;
+    if (depth >= MaximumInstructionNesting) return false;
     const auto readVariable = [this, actorContext](const std::string &name)
     {
         if (actorScopedVariables_.find(name) != actorScopedVariables_.end())
