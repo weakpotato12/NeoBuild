@@ -53,7 +53,8 @@ next-update script dispatch plus persistent save/load restoration, configured
 ranged-projectile shoot, bounded projectile dodge,
 numbered actor sound and
 live sprite size/cstat/palette/clip-distance commands, transient `money`
-scatter, actor-context nearby-sector `operate` through registered world rules,
+scatter, per-actor `sleeptime` sleep/wake state with save-version-15
+persistence, actor-context nearby-sector `operate` through registered world rules,
 signed episode kill
 credit plus actorstayput clearing via `addkills`, nearest-scope actor-script
 `break`,
@@ -61,8 +62,8 @@ stock `gamestartup` gravity settings (gravity value only) and registered-actor
 `fall` physics, actor counters, health/death/strength checks, bounded `ifrnd`, actor-local gamevars and commands for strength, count and counter resets, `killit`, `addammo`, `addweapon`, supported `addinventory` mappings (including palette keycards) and signed `addphealth`. Actor bodies are preflighted all-or-nothing with an existing simplified-AI fallback. | **Partial implementation, not compatible.** The runtime is independently written and does not implement the Atomic CON preprocessor, full grammar/expressions, full variable flags/scopes, directional action view selection, complete original AI function flags, Holoduke/last-shot seek targets and
 exact movement/tic-counter semantics, original weapon hitscan effects, hitradius wall/prop damage, SHRINKSPARK's special shrink effect, knockback and shared RNG ordering, unrestricted projectile and actor construction,
 original tile-specific spawn initialization and setup for effects, pickups and
-interactions, original money-item physics/collection and shared RNG ordering,
-bounded debris/guts particles and the one-operand `lotsofglass`
+interactions, original money-item physics/collection and shared RNG ordering, full
+multiplayer sleep/wake status-list behavior, bounded debris/guts particles and the one-operand `lotsofglass`
 sprite-glass effect; native wall glass/colour helper parity,
 tile-changing `cactor` with save-version-13 persistence, the 2400-tic Holoduke
 inventory timer and a saved single-player transient decoy (original multiplayer
@@ -96,7 +97,7 @@ actor-local storage and `onevent` remain bounded NeoBuild extensions. Generated 
 | Music | Map-to-MIDI manifest and shareware Episode 1 map mapping; Standard MIDI through the engine's required FluidSynth backend | **Partial/unverified.** Map/track coverage, timing and SoundFont timbre/output have not been compared across editions. FluidSynth is separate from sound effects and has no fallback synthesizer. |
 | Intro animation (ANIMLIB.C) | Engine-owned bounded LPF/ANIM decoder/player; Duke3D selects registered/Atomic LOGO.ANM; shareware retains its ART-card sequence | **Implemented path; real-asset result unverified.** Tests use synthetic ANM fixtures. No commercial LOGO.ANM is bundled, so real palette, timing and visual output have not been compared. |
 | Demo recording/playback | Engine-owned single-player DMO service, Record menu path and console commands; native `.DMO` is the only replay format | **Partial.** The newer layout (version 117/28, packed 10-byte records) is tested with generated fixtures, and the supplied retail Atomic DEMO1/2/3 (headers name E3L11, E4L11 and E4L2; 2706/3936/3237 tics) decode and start playback from the console. The supplied shareware 1.0/1.1 DEMO1/2/3 files (9-byte header, 10-byte records) decode in the engine service (E1L2, E1L6, E1L1; 2933/1645/4090 tics). Legacy tics use camera-relative movement through the player momentum model at 30 Hz, with doubled turn and halved look units. `TestLegacyDmoFiles` covers decoded records, tic delivery and malformed/truncated/trailing stream rejection; `TestLegacyDmoPlayerSynchronization` covers camera-relative axes, action-bit press/release for jump/crouch/run, and turn/look scaling. Stock-demo visual determinism remains unverified and earlier stock DEMO3 inspection showed divergence from the original simulation. The custom `.D3D` format has no playback path. Multiplayer demos are unsupported. |
-| Save/load | Versioned NeoBuild save format v14, including spawned actors, Holoduke deployment state and actorstayput overrides; quick save/load, eight numbered slots and transactional restore | **Not original-compatible.** The project-specific format does not store every transient gameplay, CON-script, animation or input state. Original Duke3D save compatibility is not implemented. |
+| Save/load | Versioned NeoBuild save format v15, including spawned actors, actor sleep/wake state, Holoduke deployment state and actorstayput overrides; quick save/load, eight numbered slots and transactional restore | **Not original-compatible.** The project-specific format does not store every transient gameplay, CON-script, animation or input state. Original Duke3D save compatibility is not implemented. |
 | Multiplayer | No original-compatible game sessions or network gameplay | **Missing.** |
 
 ### KenBuild

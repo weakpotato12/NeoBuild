@@ -56,6 +56,9 @@ struct Duke3DActorSaveState
     double attackCooldown = 0.0;
     double stateTimer = 0.0;
     double effectRemaining = 0.0;
+    std::int32_t sleepTimerTicks = 0;
+    bool sleepTimerArmed = false;
+    bool sleeping = false;
     Duke3DActorState state = Duke3DActorState::Dormant;
     Duke3DActorEffect effect = Duke3DActorEffect::None;
     bool alive = false;
@@ -130,6 +133,10 @@ public:
                             std::int32_t playerSpriteIndex);
     bool StopConSound(std::int32_t soundNumber);
     bool CanMutateActorSprite(std::size_t spriteIndex) const noexcept;
+    bool CanSetActorSleepTime(std::size_t spriteIndex, std::int32_t ticks) const noexcept;
+    bool SetActorSleepTime(std::size_t spriteIndex, std::int32_t ticks) noexcept;
+    bool IsActorSleeping(std::size_t spriteIndex) const noexcept;
+    std::int32_t GetActorSleepTimerTicks(std::size_t spriteIndex) const noexcept;
     bool CanFallFromCon(std::size_t spriteIndex) const noexcept;
     bool ApplyConFall(std::size_t spriteIndex, std::int32_t gravity) noexcept;
     bool SetActorSizeTo(std::size_t spriteIndex,
@@ -193,6 +200,10 @@ private:
         double attackCooldown = 0.0;
         double stateTimer = 0.0;
         double effectRemaining = 0.0;
+        std::int32_t sleepTimerTicks = 0;
+        double sleepTicAccumulator = 0.0;
+        bool sleepTimerArmed = false;
+        bool sleeping = false;
         Duke3DActorState state = Duke3DActorState::Dormant;
         Duke3DActorEffect effect = Duke3DActorEffect::None;
         bool alive = true;

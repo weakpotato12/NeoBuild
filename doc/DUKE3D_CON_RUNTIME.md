@@ -388,6 +388,15 @@ effect RNG and simplified four-second particle physics. This does not claim
 original shared-`TRAND` ordering, complete MONEY/MONEY+1 animation or score /
 collectible behavior.
 
+`sleeptime TICS` stores a short-range actor timer (0..32767) on a registered
+actor. It decrements at 30 Hz; a value of 1 transitions to sleeping on the next
+actor tic. Sleeping actors skip CON and built-in AI execution until the
+distance-derived wake counter reaches its threshold and the player is visible.
+The sleep state and timer are included in save version 15; readers remain
+compatible with versions 7 through 14. This is a bounded single-player
+emulation of the original status-2 / `movefta` lifecycle, not an exact status
+linked-list or multiplayer implementation.
+
 ## Regression coverage
 
 `Duke3DGameplayTests.cpp` uses generated fixtures to cover numeric declarations,

@@ -1002,6 +1002,47 @@ bool Duke3DActorSystem::CanMutateActorSprite(std::size_t spriteIndex) const noex
     return sprite && sprite->texture >= 0 && sprite->sector >= 0;
 }
 
+bool Duke3DActorSystem::CanSetActorSleepTime(std::size_t spriteIndex,
+                                                std::int32_t ticks) const noexcept
+{
+    if (ticks < 0 || ticks > INT16_MAX || !imports_ || !imports_->world ||
+        !imports_->sprites)
+        return false;
+
+    const Actor *actor = FindActor(spriteIndex);
+    const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    return actor && actor->alive && sprite && sprite->sector >= 0 &&
+        static_cast<std::size_t>(sprite->sector) < imports_->world->sectors.size();
+}
+
+bool Duke3DActorSystem::SetActorSleepTime(std::size_t spriteIndex,
+                                          std::int32_t ticks) noexcept
+{
+    if (!CanSetActorSleepTime(spriteIndex, ticks))
+        return false;
+
+    Actor *actor = FindActor(spriteIndex);
+    if (!actor) return false;
+    actor->sleepTimerTicks = ticks;
+    actor->sleepTicAccumulator = 0.0;
+    actor->sleepTimerArmed = ticks > 0;
+    actor->sleeping = false;
+    return true;
+}
+
+bool Duke3DActorSystem::IsActorSleeping(std::size_t spriteIndex) const noexcept
+{
+    const Actor *actor = FindActor(spriteIndex);
+    return actor && actor->alive && actor->sleeping;
+}
+
+std::int32_t Duke3DActorSystem::GetActorSleepTimerTicks(
+    std::size_t spriteIndex) const noexcept
+{
+    const Actor *actor = FindActor(spriteIndex);
+    return actor ? actor->sleepTimerTicks : -1;
+}
+
 bool Duke3DActorSystem::CanFallFromCon(std::size_t spriteIndex) const noexcept
 {
     const Actor *actor = FindActor(spriteIndex);
@@ -1937,6 +1978,7 @@ std::vector<Duke3DActorSaveState> Duke3DActorSystem::CaptureSaveState() const
         state.push_back({ actor.spriteIndex, actor.baseTile, actor.stayPutSector,
             actor.health, actor.horizontalVelocity, actor.verticalVelocity,
             actor.attackCooldown, actor.stateTimer, actor.effectRemaining,
+            actor.sleepTimerTicks, actor.sleepTimerArmed, actor.sleeping,
             actor.state, actor.effect, actor.alive });
     }
     return state;
@@ -1971,6 +2013,9 @@ bool Duke3DActorSystem::RestoreSaveState(
             !std::isfinite(saved.attackCooldown) || saved.attackCooldown < 0.0 ||
             !std::isfinite(saved.stateTimer) || saved.stateTimer < 0.0 ||
             !std::isfinite(saved.effectRemaining) || saved.effectRemaining < 0.0 ||
+            saved.sleepTimerTicks < 0 || saved.sleepTimerTicks > INT16_MAX ||
+            (saved.sleepTimerArmed && (saved.sleeping || saved.sleepTimerTicks == 0)) ||
+            (!saved.sleepTimerArmed && !saved.sleeping && saved.sleepTimerTicks != 0) ||
             static_cast<std::uint8_t>(saved.state) > static_cast<std::uint8_t>(Duke3DActorState::Dead) ||
             static_cast<std::uint8_t>(saved.effect) > static_cast<std::uint8_t>(Duke3DActorEffect::Expanded) ||
             (saved.alive && saved.state == Duke3DActorState::Dead) ||
@@ -2056,6 +2101,10 @@ bool Duke3DActorSystem::RestoreSaveState(
         actor.attackCooldown = state[index].attackCooldown;
         actor.stateTimer = state[index].stateTimer;
         actor.effectRemaining = state[index].effectRemaining;
+        actor.sleepTimerTicks = state[index].sleepTimerTicks;
+        actor.sleepTicAccumulator = 0.0;
+        actor.sleepTimerArmed = state[index].sleepTimerArmed;
+        actor.sleeping = state[index].sleeping;
         actor.state = state[index].state;
         actor.effect = state[index].effect;
         actor.alive = state[index].alive;
@@ -2450,6 +2499,51 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
             canSeePlayer = true;
             holodukeTarget = true;
         }
+    }
+
+    actor.sleepTicAccumulator += std::max(0.0, deltaSeconds) * 30.0;
+    const std::int32_t elapsedSleepTics = static_cast<std::int32_t>(
+        std::floor(actor.sleepTicAccumulator + 1.0e-9));
+    if (elapsedSleepTics > 0)
+        actor.sleepTicAccumulator -= static_cast<double>(elapsedSleepTics);
+
+    bool enteredSleepThisUpdate = false;
+    if (actor.sleepTimerArmed)
+    {
+        for (std::int32_t tic = 0; tic < elapsedSleepTics; ++tic)
+        {
+            if (actor.sleepTimerTicks > 1)
+                --actor.sleepTimerTicks;
+            else if (actor.sleepTimerTicks == 1)
+            {
+                actor.sleepTimerTicks = 0;
+                actor.sleepTimerArmed = false;
+                actor.sleeping = true;
+                enteredSleepThisUpdate = true;
+                break;
+            }
+        }
+    }
+    if (actor.sleeping)
+    {
+        if (enteredSleepThisUpdate)
+            return;
+
+        if (elapsedSleepTics > 0 && distance < 30000.0)
+        {
+            actor.sleepTimerTicks = std::min<std::int32_t>(
+                INT16_MAX, actor.sleepTimerTicks + elapsedSleepTics);
+            const std::int32_t wakeThreshold = std::max<std::int32_t>(
+                1, static_cast<std::int32_t>(distance / 256.0));
+            if (actor.sleepTimerTicks >= wakeThreshold)
+            {
+                actor.sleepTimerTicks = 0;
+                if (canSeePlayer)
+                    actor.sleeping = false;
+            }
+        }
+        if (actor.sleeping)
+            return;
     }
 
     // A supported actor CON body owns this update. Visibility and the one-tick

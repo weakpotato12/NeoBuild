@@ -23,7 +23,7 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 14;
+constexpr std::uint32_t SaveVersion = 15;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
 constexpr std::uint32_t MaximumVariableCount = 64;
 constexpr std::uint32_t MaximumActorCount = 4096;
@@ -426,6 +426,9 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
         writer.Double(actor.attackCooldown);
         writer.Double(actor.stateTimer);
         writer.Double(actor.effectRemaining);
+        writer.I32(actor.sleepTimerTicks);
+        writer.U8(actor.sleepTimerArmed ? 1 : 0);
+        writer.U8(actor.sleeping ? 1 : 0);
         writer.U8(static_cast<std::uint8_t>(actor.state));
         writer.U8(static_cast<std::uint8_t>(actor.effect));
         writer.U8(actor.alive ? 1 : 0);
@@ -682,6 +685,8 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         std::uint8_t state = 0;
         std::uint8_t effect = 0;
         std::uint8_t alive = 0;
+        std::uint8_t sleepTimerArmed = 0;
+        std::uint8_t sleeping = 0;
         if (!reader.U32(spriteIndex) ||
             (version >= 10 && !reader.I32(actor.baseTile)) ||
             (version >= 14 && !reader.I32(actor.stayPutSector)) ||
@@ -690,7 +695,12 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
                 (!reader.Double(actor.horizontalVelocity) ||
                  !reader.Double(actor.verticalVelocity))) ||
             !reader.Double(actor.attackCooldown) || !reader.Double(actor.stateTimer) ||
-            !reader.Double(actor.effectRemaining) || !reader.U8(state) ||
+            !reader.Double(actor.effectRemaining) ||
+            (version >= 15 &&
+                (!reader.I32(actor.sleepTimerTicks) ||
+                 !reader.U8(sleepTimerArmed) || !reader.U8(sleeping) ||
+                 sleepTimerArmed > 1 || sleeping > 1)) ||
+            !reader.U8(state) ||
             !reader.U8(effect) || !reader.U8(alive) || alive > 1 ||
             spriteIndex >= spriteCount || actor.health < 0 ||
             (version >= 14 &&
@@ -703,6 +713,12 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
             !std::isfinite(actor.attackCooldown) || actor.attackCooldown < 0.0 ||
             !std::isfinite(actor.stateTimer) || actor.stateTimer < 0.0 ||
             !std::isfinite(actor.effectRemaining) || actor.effectRemaining < 0.0 ||
+            actor.sleepTimerTicks < 0 || actor.sleepTimerTicks > INT16_MAX ||
+            (version >= 15 &&
+                ((sleepTimerArmed != 0 &&
+                  (sleeping != 0 || actor.sleepTimerTicks == 0)) ||
+                 (sleepTimerArmed == 0 && sleeping == 0 &&
+                  actor.sleepTimerTicks != 0))) ||
             (alive != 0 && state == static_cast<std::uint8_t>(Duke3DActorState::Dead)) ||
             (alive == 0 && state != static_cast<std::uint8_t>(Duke3DActorState::Dead)) ||
             (effect == static_cast<std::uint8_t>(Duke3DActorEffect::None) &&
@@ -727,6 +743,8 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         actor.state = static_cast<Duke3DActorState>(state);
         actor.effect = static_cast<Duke3DActorEffect>(effect);
         actor.alive = alive != 0;
+        actor.sleepTimerArmed = sleepTimerArmed != 0;
+        actor.sleeping = sleeping != 0;
     }
     if (actorState.size() - currentActors.size() !=
         spriteCount - currentPersistentSpriteCount)

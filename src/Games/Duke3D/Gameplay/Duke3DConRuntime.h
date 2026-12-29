@@ -118,6 +118,7 @@ private:
         SetActorTile,
         SpawnConSprite,
         SpawnConMoney,
+        SetActorSleepTime,
         SpawnConDebris,
         SpawnConGuts,
         SpawnConGlass,

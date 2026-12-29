@@ -1863,6 +1863,65 @@ static void TestConActorSpawn()
                 (moneyVisual->flags & ~12u) == 0,
             "money visuals use the stock MONEY appearance and transient-pool ownership");
 
+
+    const BuildCamera cameraBeforeSleepTest = world.camera;
+    const std::string sleepSource =
+        "gamevar sleep_started 0 2\\n"
+        "gamevar sleep_updates 0 2\\n"
+        "actor 32005 42\\n"
+        "    addvar sleep_updates 1\\n"
+        "    ifvare sleep_started 0\\n"
+        "    {\\n"
+        "        sleeptime 2\\n"
+        "        setvar sleep_started 1\\n"
+        "    }\\n"
+        "enda\\n";
+    Duke3DConRuntime sleepRuntime;
+    Require(sleepRuntime.LoadFromText(imports, player, interactions, actors,
+                                      sleepSource, &error),
+            "CON sleeptime actor script compiles");
+    actors.SetConRuntime(&sleepRuntime);
+    world.camera.position.x = 100000.0;
+    world.camera.position.y = 100000.0;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(actors.GetActorSleepTimerTicks(static_cast<std::size_t>(parentIndex)) == 2 &&
+                !actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)),
+            "sleeptime arms a positive actor-local tic countdown");
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(actors.GetActorSleepTimerTicks(static_cast<std::size_t>(parentIndex)) == 1 &&
+                sleepRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                              "sleep_updates") == 2,
+            "sleeptime decrements on the 30 Hz actor tic");
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)) &&
+                sleepRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                              "sleep_updates") == 2,
+            "the last sleep tic moves the actor into its sleeping state before script execution");
+    const std::vector<Duke3DActorSaveState> sleepingSave = actors.CaptureSaveState();
+    const auto savedSleepingActor = std::find_if(sleepingSave.begin(), sleepingSave.end(),
+        [parentIndex](const Duke3DActorSaveState &saved)
+        { return saved.spriteIndex == static_cast<std::size_t>(parentIndex); });
+    Require(savedSleepingActor != sleepingSave.end() && savedSleepingActor->sleeping,
+            "sleep state is included in actor save snapshots");
+    world.camera.position = {
+        world.sprites[static_cast<std::size_t>(parentIndex)].position.x,
+        world.sprites[static_cast<std::size_t>(parentIndex)].position.y,
+        world.sprites[static_cast<std::size_t>(parentIndex)].position.z - 38.0 * 256.0
+    };
+    world.camera.sector = 0;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(!actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)) &&
+                sleepRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                              "sleep_updates") == 3,
+            "a sleeping actor wakes when the player is close and visible");
+    Require(actors.RestoreSaveState(sleepingSave) &&
+                actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)),
+            "actor save restoration preserves a sleeping actor");
+    Require(actors.SetActorSleepTime(static_cast<std::size_t>(parentIndex), 0) &&
+                !actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)),
+            "zero sleeptime clears the actor sleep state");
+    world.camera = cameraBeforeSleepTest;
+
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
     interactions.Shutdown();
