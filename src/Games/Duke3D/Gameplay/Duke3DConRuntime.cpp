@@ -2337,6 +2337,20 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             ++cursor;
             while (cursor < tokens.size() && tokens[cursor].line == line)
                 ++cursor;
+            if (command == "music")
+            {
+                while (cursor < tokens.size())
+                {
+                    const std::size_t continuationLine = tokens[cursor].line;
+                    const std::string first = Lowercase(tokens[cursor].value);
+                    if (continuationLine <= line || first.size() < 4 ||
+                        first.compare(first.size() - 4, 4, ".mid") != 0)
+                        break;
+                    while (cursor < tokens.size() &&
+                           tokens[cursor].line == continuationLine)
+                        ++cursor;
+                }
+            }
         } else
         {
             ++unsupportedCommandCount_;

@@ -17,6 +17,7 @@
 #include "Gameplay/Duke3DTraversalSystem.h"
 #include "Gameplay/Duke3DScriptRuntime.h"
 #include "Gameplay/Duke3DConRuntime.h"
+#include "Gameplay/Duke3DConMetadata.h"
 #include "Gameplay/Duke3DMapEventSystem.h"
 #include "Gameplay/Duke3DSaveSystem.h"
 #include "Gameplay/Duke3DSaveSlots.h"
@@ -94,6 +95,7 @@ private:
     Duke3DWorldSimulation worldSimulation_;
     Duke3DWorldObjectSystem worldObjects_;
     Duke3DEpisodeSystem episode_;
+    Duke3DConMetadata conMetadata_;
     Duke3DGameFlow gameFlow_;
     Duke3DMenuSystem menu_;
     Duke3DSettings settings_;

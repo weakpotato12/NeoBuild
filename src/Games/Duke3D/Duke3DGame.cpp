@@ -448,8 +448,22 @@ bool Duke3DGame::Initialize(const BuildGameImports &imports)
         std::transform(mapName.begin(), mapName.end(), mapName.begin(),
             [](unsigned char character) { return static_cast<char>(std::toupper(character)); });
         const std::size_t levelSeparator = mapName.find('L');
-        if (mapName.size() > 3 && mapName[0] == 'E' &&
-            levelSeparator > 1 && levelSeparator != std::string::npos)
+        if (level->volumeIndex >= 0 && level->volumeIndex < 4)
+        {
+            const std::string episodeKey = "CON_VOLUME_" +
+                std::to_string(level->volumeIndex);
+            if (std::find(episodeKeys.begin(), episodeKeys.end(), episodeKey) ==
+                episodeKeys.end())
+            {
+                episodeKeys.push_back(episodeKey);
+                const std::string &volumeName =
+                    conMetadata_.GetVolumeNames()[static_cast<std::size_t>(level->volumeIndex)];
+                episodes.emplace_back(volumeName.empty()
+                    ? "EPISODE " + std::to_string(level->volumeIndex + 1)
+                    : volumeName, level->mapName);
+            }
+        } else if (mapName.size() > 3 && mapName[0] == 'E' &&
+                   levelSeparator > 1 && levelSeparator != std::string::npos)
         {
             const std::string episodeKey = mapName.substr(0, levelSeparator);
             if (std::find(episodeKeys.begin(), episodeKeys.end(), episodeKey) ==
@@ -487,6 +501,7 @@ bool Duke3DGame::Initialize(const BuildGameImports &imports)
     if (episodes.empty())
         episodes.emplace_back("EPISODE 1", startingMap_);
     menu_.SetSharewareEdition(edition_ == Duke3DEdition::Shareware);
+    menu_.SetSkillNames(conMetadata_.GetSkillNames());
     menu_.SetEpisodes(std::move(episodes));
     menu_.OpenMain(false);
     if (edition_ == Duke3DEdition::Shareware || !LoadLogoAnimation())
@@ -763,6 +778,16 @@ bool Duke3DGame::LoadGameResources(std::string *error)
         if (error) *error = "invalid DUKE3D.EPISODE: " + episodeError;
         return false;
     }
+    std::string metadataError;
+    if (!conMetadata_.Load(*imports_, &metadataError))
+    {
+        if (error) *error = "invalid optional CON metadata: " + metadataError;
+        return false;
+    }
+    for (const Duke3DConMetadata::Level &metadataLevel : conMetadata_.GetLevels())
+        (void)episode_.ApplyConLevelMetadata(metadataLevel.mapName, metadataLevel.title,
+            metadataLevel.parSeconds, metadataLevel.designerSeconds,
+            metadataLevel.volumeIndex, metadataLevel.levelIndex);
     if (!episode_.GetStartMap().empty()) startingMap_ = episode_.GetStartMap();
 
     if (!imports_->assets->LoadTables("TABLES.DAT"))
@@ -813,7 +838,21 @@ bool Duke3DGame::LoadGameResources(std::string *error)
 
 bool Duke3DGame::LoadGameSounds(std::string *error)
 {
-    return imports_ && sounds_.Initialize(*imports_, error);
+    if (!imports_ || !sounds_.Initialize(*imports_, error))
+        return false;
+
+    sounds_.SetLegacyTitleMusicTrack(conMetadata_.GetTitleMusicTrack());
+    for (std::size_t index = 0; index < episode_.GetLevelCount(); ++index)
+    {
+        const Duke3DEpisodeSystem::Level *level = episode_.GetLevelAt(index);
+        if (!level || level->volumeIndex < 0 || level->levelIndex < 0)
+            continue;
+        std::string track;
+        if (conMetadata_.GetMusicTrack(level->volumeIndex, level->levelIndex, track))
+            sounds_.SetLegacyMapMusicTrack(level->mapName, track);
+    }
+    if (error) error->clear();
+    return true;
 }
 
 void Duke3DGame::ApplySettings() noexcept

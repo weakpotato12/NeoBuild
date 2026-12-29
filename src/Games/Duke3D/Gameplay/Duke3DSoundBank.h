@@ -356,6 +356,7 @@ public:
         numbered_.clear();
         numberedLoaded_.clear();
         musicTracks_.clear();
+        conTitleMusicTrack_.clear();
         ambienceVoices_.clear();
         musicManifestRequired_ = false;
         soundEnabled_ = true;
@@ -467,6 +468,28 @@ public:
         return true;
     }
 
+    void SetLegacyMapMusicTrack(const std::string &mapName, const std::string &track)
+    {
+        if (musicManifestRequired_ || mapName.empty() || !IsSafeAssetPath(track))
+            return;
+        std::vector<std::uint8_t> midi;
+        if (!ReadAsset(track, midi) ||
+            BuildMusic::MeasureMidi(midi.data(), midi.size()) == 0)
+            return;
+        musicTracks_[NormalizeMapName(mapName)] = track;
+    }
+
+    void SetLegacyTitleMusicTrack(const std::string &track)
+    {
+        if (track.empty() || !IsSafeAssetPath(track))
+            return;
+        std::vector<std::uint8_t> midi;
+        if (!ReadAsset(track, midi) ||
+            BuildMusic::MeasureMidi(midi.data(), midi.size()) == 0)
+            return;
+        conTitleMusicTrack_ = track;
+    }
+
     bool PlayTitleMusic(std::string *error = nullptr)
     {
         if (!audio_ || !fileSystem_)
@@ -481,7 +504,8 @@ public:
             if (error) error->clear();
             return true;
         }
-        const std::string path = FindTitleMusicTrack();
+        const std::string path = conTitleMusicTrack_.empty()
+            ? FindTitleMusicTrack() : conTitleMusicTrack_;
         std::vector<std::uint8_t> data;
         if (!ReadAsset(path, data))
         {
@@ -1221,6 +1245,7 @@ private:
     std::mt19937 random_{0xD3D3D3u};
     std::unordered_map<std::int32_t, BuildSoundId> numberedLoaded_;
     std::unordered_map<std::string, std::string> musicTracks_;
+    std::string conTitleMusicTrack_;
     bool musicManifestRequired_ = false;
     std::uint32_t originalMaximumVoices_ = 0;
     bool hasOriginalMaximumVoices_ = false;
