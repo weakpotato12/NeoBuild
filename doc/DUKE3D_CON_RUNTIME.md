@@ -108,19 +108,19 @@ Missing variables read as zero.
 
 Actor-body native conditions currently include:
 
-- `ifp FLAG`: evaluates `palive`, `pdead`, `pfacing`, `phigher`, `pshrunk`,
+- `ifp FLAG`: evaluates `palive`, `pdead`, `pfacing`, `phigher`,
   `pwalking`, `pwalkingback`, `prunning`, `prunningback`, `pjumping`,
   `pducking`, `ponsteroids`, `pstanding`, `pjetpack`, `ponground` and
   `pfalling`. Health and timed-inventory flags read the live player state;
-  `pshrunk` checks the player sprite's `yRepeat`, and `phigher` compares the
-  player camera Z with the actor Z (smaller BUILD Z is higher). `pfacing` is a
-  45-degree camera-facing test. Walking/running flags use current directional
-  input and the configured run modifier; ducking uses the crouch input.
-  Jumping/grounded/falling and standing use the controller's current physics
-  state. These are bounded live-state mappings, not exact original animation
-  or tic-state reproduction. `pkicking` remains unsupported because the
-  controller does not expose a separate kick-animation state; actor bodies
-  containing it fail preflight rather than guessing from the selected weapon.
+  `phigher` compares player camera Z with actor Z (smaller BUILD Z is higher),
+  and `pfacing` is a 45-degree camera-facing test. Walking/running flags use
+  current directional input and the configured run modifier; ducking uses the
+  crouch input. Jumping/grounded/falling and standing use the controller's
+  current physics state. These are bounded live-state mappings, not exact
+  original animation or tic-state reproduction. `pshrunk` and `pkicking`
+  remain unsupported because the player controller has no player-shrink or
+  kick-animation state; actor bodies containing either flag fail preflight
+  rather than guessing from the sprite repeat or selected weapon.
 - `ifpdistl` / `ifpdistg`: strict less-than / greater-than comparisons using
   the actor-to-player horizontal Euclidean distance. This is not bit-exact
   BUILD `ldist`.

@@ -3528,16 +3528,9 @@ static void TestScriptRuntime()
         player.GetState().CaptureSaveData();
     const BuildCamera cameraBeforeIfp = world.camera;
     const BuildSprite actorBeforeIfp = world.sprites[conActorIndex];
-    const std::int32_t playerSpriteIndex = player.GetPlayerSpriteIndex();
-    Require(playerSpriteIndex >= 0 &&
-                static_cast<std::size_t>(playerSpriteIndex) < world.sprites.size(),
-            "player sprite exists for native ifp predicates");
-    const BuildSprite playerSpriteBeforeIfp =
-        world.sprites[static_cast<std::size_t>(playerSpriteIndex)];
     world.camera.position = { 0.0, 0.0, 4096.0 };
     world.camera.angle = 0;
     world.sprites[conActorIndex].position = { 1000.0, 0.0, 8192.0 };
-    world.sprites[static_cast<std::size_t>(playerSpriteIndex)].yRepeat = 16;
 
     player.GetMutableState().SetInventoryCount(Duke3DInventoryItem::Steroids, 1);
     Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Steroids),
@@ -3552,7 +3545,6 @@ static void TestScriptRuntime()
         "    setvar ifp_result 0\n"
         "    ifp palive addvar ifp_result 1\n"
         "    ifp pdead addvar ifp_result 2\n"
-        "    ifp pshrunk addvar ifp_result 4\n"
         "    ifp phigher addvar ifp_result 8\n"
         "    ifp pfacing addvar ifp_result 16\n"
         "    ifp pwalking addvar ifp_result 32\n"
@@ -3583,31 +3575,31 @@ static void TestScriptRuntime()
     sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::LeftShift);
     sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::LeftControl);
     Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
-                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 11421,
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 11417,
             "ifp evaluates alive, shrink, vertical/facing, running, ducking and active inventory states");
 
     sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::LeftShift);
     sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::LeftControl);
     Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
-                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10301,
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10297,
             "ifp distinguishes walking forward from running forward");
 
     sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::W);
     sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::S);
     Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
-                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10333,
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10329,
             "ifp distinguishes walking backward from walking forward");
 
     sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::RightShift);
     Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
-                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10525,
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10521,
             "ifp distinguishes running backward from walking backward");
 
     player.ClearInputState();
     player.Damage(1000);
     Require(player.GetState().GetHealth() == 0 &&
                 playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
-                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10270,
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10266,
             "ifp switches from palive to pdead when the player dies");
 
     Require(player.GetMutableState().RestoreSaveData(playerBeforeIfp),
@@ -3615,22 +3607,22 @@ static void TestScriptRuntime()
     player.ClearInputState();
     world.camera = cameraBeforeIfp;
     world.sprites[conActorIndex] = actorBeforeIfp;
-    world.sprites[static_cast<std::size_t>(playerSpriteIndex)] = playerSpriteBeforeIfp;
 
     const std::string unsupportedPlayerFlagSource =
         "actor 1680 42\n"
         "    addphealth 5\n"
+        "    ifp pshrunk addphealth 100\n"
         "    ifp pkicking addphealth 100\n"
         "enda\n";
     Duke3DConRuntime unsupportedPlayerFlagCon;
     Require(unsupportedPlayerFlagCon.LoadFromText(imports, player, interactions, actors,
                                                     unsupportedPlayerFlagSource, &error),
-            "unrepresented pkicking flag remains parseable");
+            "unrepresented pshrunk and pkicking flags remain parseable");
     const std::int32_t healthBeforeUnsupportedPlayerFlag = player.GetState().GetHealth();
     Require(!unsupportedPlayerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
                 player.GetState().GetHealth() == healthBeforeUnsupportedPlayerFlag &&
-                unsupportedPlayerFlagCon.GetUnsupportedCommandCount() == 1,
-            "unrepresented pkicking fails actor preflight without running a supported prefix");
+                unsupportedPlayerFlagCon.GetUnsupportedCommandCount() == 2,
+            "unrepresented pshrunk and pkicking fail actor preflight without running a supported prefix");
 
     Require(player.GetMutableState().RestoreSaveData(playerBeforeConPickups),
             "player state is restored after CON pickup tests");

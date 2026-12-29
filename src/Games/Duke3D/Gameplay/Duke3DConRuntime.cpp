@@ -57,7 +57,7 @@ std::string Lowercase(std::string value)
 bool IsSupportedPlayerFlag(const std::string &flag)
 {
     static const std::set<std::string> supportedFlags = {
-        "palive", "pdead", "pfacing", "phigher", "pshrunk",
+        "palive", "pdead", "pfacing", "phigher",
         "pwalking", "pwalkingback", "prunning", "prunningback",
         "pjumping", "pducking", "ponsteroids", "pstanding",
         "pjetpack", "ponground", "pfalling"
@@ -2337,11 +2337,6 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     const BuildSprite *actorSprite = world &&
                         actorContext->spriteIndex < world->sprites.size()
                         ? &world->sprites[actorContext->spriteIndex] : nullptr;
-                    const std::int32_t playerSpriteIndex = player_->GetPlayerSpriteIndex();
-                    const BuildSprite *playerSprite = world && playerSpriteIndex >= 0 &&
-                        static_cast<std::size_t>(playerSpriteIndex) < world->sprites.size()
-                        ? &world->sprites[static_cast<std::size_t>(playerSpriteIndex)] : nullptr;
-
                     const std::string &flag = instruction.conditionName;
                     if (flag == "palive")
                         condition = playerState.GetHealth() > 0;
@@ -2364,8 +2359,6 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                         }
                     } else if (flag == "phigher" && world && actorSprite)
                         condition = world->camera.position.z < actorSprite->position.z;
-                    else if (flag == "pshrunk")
-                        condition = playerSprite && playerSprite->yRepeat < 32;
                     else if (flag == "pwalking")
                         condition = player_->IsMovingForward() && !player_->IsRunning();
                     else if (flag == "pwalkingback")
