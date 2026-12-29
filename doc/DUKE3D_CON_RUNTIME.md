@@ -252,9 +252,11 @@ Actor-body native commands currently include:
   fits within the sector's ceiling/floor clearance; shrinking remains allowed.
   `sizeat XREPEAT YREPEAT` assigns both repeat values immediately.
 - `cstat FLAGS` replaces the sprite cstat bitfield, while `cstator FLAGS`
-  ORs additional bits into it. `spritepal PALETTE` changes the sprite palette.
-  These commands affect the live sprite only and leave the actor's stable source
-  tile unchanged. Values are range-checked before actor script execution.
+  ORs additional bits into it. `spritepal PALETTE` changes the sprite palette,
+  and `clipdist VALUE` sets the live sprite's collision clip distance. Palette
+  and clip distance values are checked against the sprite byte range; cstat
+  values are checked against the sprite bitfield. These commands leave the
+  actor's stable source tile unchanged.
 - `addammo WEAPON AMOUNT` adds ammunition to the weapon's mapped ammo pool;
   `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition,
   selecting it when the current weapon is kick. Weapon indices follow the Duke

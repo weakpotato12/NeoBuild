@@ -705,7 +705,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     instruction.value > std::numeric_limits<std::uint16_t>::max())
                     return false;
             }
-            if (instruction.operation == Operation::SetActorPalette)
+            if (instruction.operation == Operation::SetActorPalette ||
+                instruction.operation == Operation::SetActorClipDistance)
             {
                 if (!actors_ || !actors_->CanMutateActorSprite(spriteIndex) ||
                     instruction.value < 0 || instruction.value > 255)
@@ -1688,19 +1689,24 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 ? Operation::SetActorSizeTo : Operation::SetActorSizeAt;
             cursor += 3;
         } else if ((operation == "cstat" || operation == "cstator" ||
-                    operation == "spritepal") && cursor + 1 < tokens.size())
+                    operation == "spritepal" || operation == "clipdist") &&
+                   cursor + 1 < tokens.size())
         {
             if (!parseValue(tokens[cursor + 1], instruction.value))
                 return fail(commandToken, "invalid " + operation + " value");
-            if ((operation == "spritepal" &&
-                 (instruction.value < 0 || instruction.value > 255)) ||
-                (operation != "spritepal" &&
-                 (instruction.value < std::numeric_limits<std::int16_t>::min() ||
-                  instruction.value > std::numeric_limits<std::uint16_t>::max())))
+            if ((operation == "spritepal" || operation == "clipdist") &&
+                (instruction.value < 0 || instruction.value > 255))
                 return fail(commandToken, "out-of-range " + operation + " value");
+            if (operation == "cstat" || operation == "cstator")
+            {
+                if (instruction.value < std::numeric_limits<std::int16_t>::min() ||
+                    instruction.value > std::numeric_limits<std::uint16_t>::max())
+                    return fail(commandToken, "out-of-range " + operation + " value");
+            }
             instruction.operation = operation == "cstat" ? Operation::SetActorCstat
                 : operation == "cstator" ? Operation::AddActorCstat
-                                         : Operation::SetActorPalette;
+                : operation == "spritepal" ? Operation::SetActorPalette
+                                            : Operation::SetActorClipDistance;
             cursor += 2;
         } else if ((operation == "sound" || operation == "soundonce" ||
                     operation == "stopsound" || operation == "globalsound") &&
@@ -2687,6 +2693,11 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actors_ && actorContext)
                 (void)actors_->SetActorPalette(actorContext->spriteIndex,
                                                instruction.value);
+            break;
+        case Operation::SetActorClipDistance:
+            if (actors_ && actorContext)
+                (void)actors_->SetActorClipDistance(actorContext->spriteIndex,
+                                                    instruction.value);
             break;
         case Operation::SetActorCount:
             if (actorContext && actorContext->state)

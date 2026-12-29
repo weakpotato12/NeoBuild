@@ -134,6 +134,7 @@ public:
     bool SetActorCstat(std::size_t spriteIndex, std::int32_t flags) noexcept;
     bool AddActorCstat(std::size_t spriteIndex, std::int32_t flags) noexcept;
     bool SetActorPalette(std::size_t spriteIndex, std::int32_t palette) noexcept;
+    bool SetActorClipDistance(std::size_t spriteIndex, std::int32_t distance) noexcept;
     bool ApplyEffect(std::size_t spriteIndex, Duke3DActorEffect effect,
                      double durationSeconds) noexcept;
     bool HasLivingActorWithinRadius(const BuildVector3 &position, std::int32_t sector,

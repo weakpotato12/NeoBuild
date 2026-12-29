@@ -123,6 +123,7 @@ private:
         SetActorCstat,
         AddActorCstat,
         SetActorPalette,
+        SetActorClipDistance,
         SetActorCount,
         ResetActorCount,
         ResetActorActionCount,

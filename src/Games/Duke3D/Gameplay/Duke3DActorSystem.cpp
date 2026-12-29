@@ -1037,6 +1037,18 @@ bool Duke3DActorSystem::SetActorPalette(std::size_t spriteIndex,
     return true;
 }
 
+bool Duke3DActorSystem::SetActorClipDistance(
+    std::size_t spriteIndex, std::int32_t distance) noexcept
+{
+    if (!CanMutateActorSprite(spriteIndex) || distance < 0 || distance > 255)
+        return false;
+
+    BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    if (!sprite) return false;
+    sprite->clipDistance = static_cast<std::uint8_t>(distance);
+    return true;
+}
+
 bool Duke3DActorSystem::ApplyEffect(std::size_t spriteIndex,
                                     Duke3DActorEffect effect,
                                     double durationSeconds) noexcept

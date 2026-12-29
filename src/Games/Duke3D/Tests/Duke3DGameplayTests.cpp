@@ -2948,6 +2948,7 @@ static void TestScriptRuntime()
         "        cstat 257\n"
         "        cstator 32768\n"
         "        spritepal 21\n"
+        "        clipdist 24\n"
         "        setvar visual_commands_run 1\n"
         "    }\n"
         "enda\n";
@@ -2961,12 +2962,14 @@ static void TestScriptRuntime()
                 world.sprites[conActorIndex].yRepeat == 47 &&
                 world.sprites[conActorIndex].flags == 33025 &&
                 world.sprites[conActorIndex].palette == 21 &&
+                world.sprites[conActorIndex].clipDistance == 24 &&
                 world.sprites[conActorIndex].texture == 1680,
             "visual commands update sprite repeats, flags and palette without changing tile identity");
     world.sprites[conActorIndex].xRepeat = visualActorBefore.xRepeat;
     world.sprites[conActorIndex].yRepeat = visualActorBefore.yRepeat;
     world.sprites[conActorIndex].flags = visualActorBefore.flags;
     world.sprites[conActorIndex].palette = visualActorBefore.palette;
+    world.sprites[conActorIndex].clipDistance = visualActorBefore.clipDistance;
 
     const std::string invalidVisualSource =
         "actor 1680 42\n"
@@ -2976,6 +2979,10 @@ static void TestScriptRuntime()
         "actor 1680 42\n"
         "    cstat 65536\n"
         "enda\n";
+    const std::string invalidClipDistanceSource =
+        "actor 1680 42\n"
+        "    clipdist 256\n"
+        "enda\n";
     Duke3DConRuntime invalidVisualRuntime;
     Require(!invalidVisualRuntime.LoadFromText(imports, player, interactions,
                                                 actors, invalidVisualSource, &error),
@@ -2984,6 +2991,11 @@ static void TestScriptRuntime()
     Require(!invalidCstatRuntime.LoadFromText(imports, player, interactions,
                                                 actors, invalidCstatSource, &error),
             "cstat rejects values that do not fit its 16-bit bitfield");
+    Duke3DConRuntime invalidClipDistanceRuntime;
+    Require(!invalidClipDistanceRuntime.LoadFromText(
+                imports, player, interactions, actors,
+                invalidClipDistanceSource, &error),
+            "clipdist rejects values outside the sprite byte range");
 
     const std::string actorSoundCommandSource =
         "gamevar sound_commands_run 0 2\n"
