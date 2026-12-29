@@ -62,7 +62,7 @@ credit plus actorstayput clearing via `addkills`, nearest-scope actor-script
 stock `gamestartup` gravity settings (gravity value only) and registered-actor
 `fall` physics, actor counters, health/death/strength checks, bounded `ifrnd`, actor-local gamevars and commands for strength, count and counter resets, `killit`, `addammo`, `addweapon`, supported `addinventory` mappings (including palette keycards) and signed `addphealth`. Actor bodies are preflighted all-or-nothing with an existing simplified-AI fallback. | **Partial implementation, not compatible.** The runtime is independently written and does not implement the Atomic CON preprocessor, full grammar/expressions, full variable flags/scopes, directional action view selection, complete original AI function flags, Holoduke/last-shot seek targets and
 exact movement/tic-counter semantics, original weapon hitscan effects, hitradius wall/prop damage, SHRINKSPARK's special shrink effect, knockback and shared RNG ordering, unrestricted projectile and actor construction,
-original tile-specific spawn initialization, complete `respawnhitag` transporter-star visuals and multiplayer/monster-off filtering, and setup for effects, pickups and
+original tile-specific spawn initialization, complete `respawnhitag` transporter-star visuals and monster-off filtering, and setup for effects, pickups and
 interactions, original money/mail/paper particle physics and shared RNG ordering,
 money-item scoring/collection, full
 multiplayer sleep/wake status-list behavior and multiplayer quick-kick ownership/

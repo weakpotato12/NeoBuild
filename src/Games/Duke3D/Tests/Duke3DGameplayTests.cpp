@@ -1697,6 +1697,15 @@ static void TestConRespawnHitag()
     const std::int32_t pickupMarkerIndex = imports.sprites->Create(pickupMarker);
     Require(pickupMarkerIndex >= 0, "matching map pickup-respawn marker is created");
 
+    BuildSprite multiplayerMarker = actorMarker;
+    multiplayerMarker.palette = 1;
+    multiplayerMarker.lotag = 700;
+    multiplayerMarker.hitag = 32044;
+    const std::int32_t multiplayerMarkerIndex =
+        imports.sprites->Create(multiplayerMarker);
+    Require(multiplayerMarkerIndex >= 0,
+            "palette-1 multiplayer-only respawn marker is created");
+
     Duke3DPlayerController player;
     Require(player.Initialize(imports), "player initializes for CON respawn test");
     Duke3DWorldInteraction interactions;
@@ -1727,8 +1736,9 @@ static void TestConRespawnHitag()
     Require(runtime.RunActor(static_cast<std::size_t>(sourceIndex), 32043, 100.0),
             "respawnhitag executes in its source actor context");
     Require(world.sprites[static_cast<std::size_t>(actorMarkerIndex)].extra == 54 &&
-                world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].extra == 54,
-            "respawnhitag activates every hidden RESPAWN marker with the matching lotag");
+                world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].extra == 54 &&
+                world.sprites[static_cast<std::size_t>(multiplayerMarkerIndex)].extra == 53,
+            "respawnhitag activates matching single-player markers and skips palette-1 markers");
 
     for (int tic = 0; tic < 12; ++tic)
         actors.FixedUpdate(1.0 / 30.0, player);
@@ -1750,9 +1760,10 @@ static void TestConRespawnHitag()
                 world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].texture == 9 &&
                 world.sprites[static_cast<std::size_t>(actorMarkerIndex)].extra == 67 &&
                 world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].extra == 67 &&
+                world.sprites[static_cast<std::size_t>(multiplayerMarkerIndex)].extra == 53 &&
                 (world.sprites[static_cast<std::size_t>(actorMarkerIndex)].flags & 0x8000u) != 0 &&
                 (world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].flags & 0x8000u) != 0,
-            "consumed RESPAWN markers retain their owner tile as hidden persistent tombstones");
+            "consumed markers retain their owner tile while palette-1 markers remain inactive");
     Require(std::any_of(world.sprites.begin(), world.sprites.end(),
                 [pickupMarkerIndex](const BuildSprite &sprite)
                 {

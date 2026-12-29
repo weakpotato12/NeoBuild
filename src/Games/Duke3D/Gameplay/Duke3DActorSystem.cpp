@@ -561,6 +561,7 @@ bool Duke3DActorSystem::RespawnTaggedActors(std::size_t spriteIndex)
     for (BuildSprite &marker : imports_->world->sprites)
     {
         if (marker.texture != RespawnMapMarkerTile ||
+            marker.palette == 1 ||
             marker.lotag != tag ||
             marker.extra >= RespawnMarkerStartCount)
             continue;
@@ -1811,6 +1812,7 @@ void Duke3DActorSystem::UpdateRespawnMarkers()
     {
         BuildSprite &marker = sprites[index];
         if (marker.texture != RespawnMapMarkerTile ||
+            marker.palette == 1 ||
             marker.extra < RespawnMarkerStartCount ||
             marker.extra >= RespawnMarkerConsumedCount)
             continue;
