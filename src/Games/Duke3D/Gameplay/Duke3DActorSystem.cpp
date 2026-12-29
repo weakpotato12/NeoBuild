@@ -877,6 +877,159 @@ bool Duke3DActorSystem::IsBadGuy(std::size_t spriteIndex) const noexcept
     return definition && definition->attackType != Duke3DActorAttackType::Passive;
 }
 
+bool Duke3DActorSystem::EnsureConActorDefinition(std::int32_t tile, std::int32_t health)
+{
+    if (tile < 0 || tile > INT16_MAX || health <= 0 || health > 1000000)
+        return false;
+    if (FindDefinition(tile)) return true;
+    Duke3DActorDefinition definition;
+    definition.tile = tile;
+    definition.health = health;
+    definition.attackType = Duke3DActorAttackType::Melee;
+    definition.role = Duke3DActorRole::Chaser;
+    definition.moveSpeed = 0.0;
+    definition.contactDamage = 0;
+    definition.attackRange = 0.0;
+    definition.detectionRange = 0.0;
+    return RegisterDefinition(definition);
+}
+
+bool Duke3DActorSystem::RegisterConActorSprites() noexcept
+{
+    if (!imports_ || !imports_->world) return false;
+    try
+    {
+        BuildWorld &world = *imports_->world;
+        for (std::size_t index = 0; index < world.sprites.size(); ++index)
+        {
+            if (FindActor(index)) continue;
+            BuildSprite &sprite = world.sprites[index];
+            const Duke3DActorDefinition *definition = FindDefinition(sprite.texture);
+            if (!definition || sprite.sector < 0 ||
+                (sprite.flags & HiddenSpriteFlag) != 0)
+                continue;
+            if (Duke3DSpawnRules::IsAboveSkill(sprite, spawnSkill_))
+            {
+                Duke3DSpawnRules::Remove(sprite);
+                continue;
+            }
+            sprite.flags = static_cast<std::uint16_t>(sprite.flags | 1u);
+            if (sprite.xRepeat == 0) sprite.xRepeat = 16;
+            if (sprite.yRepeat == 0) sprite.yRepeat = 32;
+            if (sprite.clipDistance == 0) sprite.clipDistance = 32;
+            Actor actor;
+            actor.spriteIndex = index;
+            actor.baseTile = sprite.texture;
+            actor.health = definition->health;
+            actor.maximumHealth = definition->health;
+            actor.homePosition = sprite.position;
+            actor.patrolOutbound = true;
+            actors_.push_back(actor);
+        }
+    } catch (...)
+    {
+        return false;
+    }
+    return true;
+}
+
+bool Duke3DActorSystem::CanSetActorTile(std::size_t spriteIndex,
+                                       std::int32_t tile) const noexcept
+{
+    const Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive || tile < 0 || tile > INT16_MAX ||
+        !imports_ || !imports_->sprites)
+        return false;
+    const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    return sprite && sprite->sector >= 0;
+}
+
+bool Duke3DActorSystem::SetActorTile(std::size_t spriteIndex,
+                                     std::int32_t tile) noexcept
+{
+    if (!CanSetActorTile(spriteIndex, tile)) return false;
+    Actor *actor = FindActor(spriteIndex);
+    BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    if (!actor || !sprite) return false;
+    if (!FindDefinition(tile))
+    {
+        const Duke3DActorDefinition *current = FindDefinition(actor->baseTile);
+        Duke3DActorDefinition replacement = current
+            ? *current : Duke3DActorDefinition{};
+        replacement.tile = tile;
+        if (!current)
+        {
+            replacement.health = std::max(1, actor->maximumHealth);
+            replacement.attackType = Duke3DActorAttackType::Passive;
+            replacement.moveSpeed = 0.0;
+            replacement.contactDamage = 0;
+            replacement.attackRange = 0.0;
+            replacement.detectionRange = 0.0;
+        }
+        definitions_[tile] = replacement;
+    }
+    const Duke3DActorDefinition *definition = FindDefinition(tile);
+    actor->baseTile = tile;
+    if (definition)
+    {
+        actor->maximumHealth = std::max(1, definition->health);
+        actor->health = std::min(actor->health, actor->maximumHealth);
+    }
+    sprite->texture = static_cast<std::int16_t>(tile);
+    return true;
+}
+
+bool Duke3DActorSystem::IsActorSoundPlaying(std::size_t spriteIndex) noexcept
+{
+    return sounds_ && spriteIndex <= static_cast<std::size_t>(INT32_MAX) &&
+        sounds_->IsAnyPlayingFromOwner(static_cast<std::int32_t>(spriteIndex));
+}
+
+bool Duke3DActorSystem::IsPlayerProjectileNear(std::size_t spriteIndex) const noexcept
+{
+    if (!imports_ || !imports_->world || spriteIndex >= imports_->world->sprites.size())
+        return false;
+    const BuildWorld &world = *imports_->world;
+    const BuildSprite &actor = world.sprites[spriteIndex];
+    if (actor.sector < 0) return false;
+    const std::size_t angle = static_cast<std::size_t>(actor.angle) & 2047u;
+    const double actorX = world.sineTable[(angle + 512u) & 2047u];
+    const double actorY = world.sineTable[angle];
+    for (std::size_t index = 0; index < world.sprites.size(); ++index)
+    {
+        if (index == spriteIndex) continue;
+        const BuildSprite &bullet = world.sprites[index];
+        if (bullet.status != 96 || bullet.sector != actor.sector ||
+            bullet.texture < 0 || (bullet.flags & HiddenSpriteFlag) != 0 ||
+            bullet.owner == static_cast<std::int16_t>(spriteIndex))
+            continue;
+        const double dx = bullet.position.x - actor.position.x;
+        const double dy = bullet.position.y - actor.position.y;
+        if (dx * dx + dy * dy <= 1.0) continue;
+        const std::size_t bulletAngle = static_cast<std::size_t>(bullet.angle) & 2047u;
+        const double bx = world.sineTable[(bulletAngle + 512u) & 2047u];
+        const double by = world.sineTable[bulletAngle];
+        if (actorX * dx + actorY * dy < 0.0 || bx * dx + by * dy >= 0.0)
+            continue;
+        if (std::abs(bx * dy - by * dx) < 65536.0 * 64.0)
+            return true;
+    }
+    return false;
+}
+
+bool Duke3DActorSystem::DodgeActorFromProjectile(
+    std::size_t spriteIndex, std::int32_t turnAmount) noexcept
+{
+    if (!IsPlayerProjectileNear(spriteIndex) || !imports_ || !imports_->sprites)
+        return false;
+    BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    if (!sprite) return false;
+    const std::int32_t turn = std::clamp(turnAmount, 512, 1536);
+    sprite->angle = static_cast<std::int16_t>(
+        (static_cast<std::int32_t>(sprite->angle) - turn + 2048) & 2047);
+    return true;
+}
+
 std::int32_t Duke3DActorSystem::GetHealth(std::size_t spriteIndex) const noexcept
 {
     const Actor *actor = FindActor(spriteIndex);

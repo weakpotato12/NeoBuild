@@ -10,6 +10,7 @@
 #include <vector>
 
 class Duke3DActorSystem;
+class Duke3DPickupSystem;
 class Duke3DPlayerController;
 class Duke3DWorldInteraction;
 
@@ -29,6 +30,7 @@ struct Duke3DActorMotion
     bool fleeEnemy = false;
     bool furthestDirection = false;
     bool randomAngle = false;
+    bool dodgeBullet = false;
     bool supported = true;
 };
 
@@ -61,13 +63,20 @@ public:
                         Duke3DActorMotion *motion) const noexcept;
     bool ConsumeActorRandomAngle(std::size_t spriteIndex,
                                  std::int32_t *angle) noexcept;
+    std::uint32_t ConsumeActorRandomValue(std::size_t spriteIndex) noexcept;
     std::int32_t GetActorVariable(std::size_t spriteIndex,
                                   const std::string &name) const;
     void ForgetActorState(std::size_t spriteIndex) noexcept;
     void TriggerActorKilled();
     void TriggerPickupCollected();
     void FixedUpdate();
-
+    void SetPickupSystem(Duke3DPickupSystem *pickups) noexcept { pickups_ = pickups; }
+    void SetRespawnOptions(bool monsters, bool items, bool inventory) noexcept
+    {
+        respawnMonsters_ = monsters;
+        respawnItems_ = items;
+        respawnInventory_ = inventory;
+    }
     const std::map<std::string, std::int32_t> &GetVariables() const noexcept;
     std::size_t GetUnsupportedCommandCount() const noexcept;
     const std::string &GetMessage() const noexcept;
@@ -99,6 +108,7 @@ private:
         AddPlayerAmmo,
         AddPlayerWeapon,
         AddPlayerInventory,
+        SetActorTile,
         SpawnConSprite,
         ShootConProjectile,
         PlayActorSound,
@@ -138,7 +148,20 @@ private:
         PlayerDistanceLess,
         PlayerDistanceGreater,
         CanSeePlayer,
+        CanSeeTarget,
         CanShootTarget,
+        PlayerInventory,
+        PlayerHitSpace,
+        Multiplayer,
+        InSpace,
+        InOuterSpace,
+        ActorNotStayPut,
+        SpritePaletteEquals,
+        AngleDifferenceLessOrEqual,
+        BulletNear,
+        NoSounds,
+        Respawn,
+        IsSquished,
         HitByWeapon,
         AIEquals,
         ActionEquals,
@@ -183,11 +206,13 @@ private:
         std::int32_t spawnedByTile = -1;
         double playerDistance = 0.0;
         bool canSeePlayer = false;
+        bool canSeeTarget = false;
         bool canShootTarget = false;
         bool hitByWeapon = false;
         std::int32_t actorHealth = 0;
         std::int16_t sectorLotag = 0;
         std::uint16_t ceilingFlags = 0;
+        std::uint16_t floorFlags = 0;
         std::uint8_t spritePalette = 0;
         std::int32_t verticalGapZ = 0;
         double floorDistanceZ = 0.0;
@@ -258,6 +283,10 @@ private:
     Duke3DPlayerController *player_ = nullptr;
     Duke3DWorldInteraction *interactions_ = nullptr;
     Duke3DActorSystem *actors_ = nullptr;
+    Duke3DPickupSystem *pickups_ = nullptr;
+    bool respawnMonsters_ = false;
+    bool respawnItems_ = false;
+    bool respawnInventory_ = false;
     std::map<std::string, std::int32_t> variables_;
     std::map<std::string, std::int32_t> constants_;
     std::map<std::string, std::vector<Instruction>> states_;

@@ -161,6 +161,14 @@ public:
             [number](const ActiveVoice &voice) { return voice.number == number; });
     }
 
+    bool IsAnyPlayingFromOwner(std::int32_t owner)
+    {
+        if (owner < 0) return false;
+        PruneVoices();
+        return std::any_of(activeVoices_.begin(), activeVoices_.end(),
+            [owner](const ActiveVoice &voice) { return voice.owner == owner; });
+    }
+
     std::size_t StopAllNumbered(std::int32_t number)
     {
         if (!audio_ || number < 0) return 0;

@@ -137,6 +137,14 @@ public:
 
     bool IsActor(std::size_t spriteIndex) const noexcept;
     bool IsBadGuy(std::size_t spriteIndex) const noexcept;
+    bool EnsureConActorDefinition(std::int32_t tile, std::int32_t health);
+    bool RegisterConActorSprites() noexcept;
+    bool CanSetActorTile(std::size_t spriteIndex, std::int32_t tile) const noexcept;
+    bool SetActorTile(std::size_t spriteIndex, std::int32_t tile) noexcept;
+    bool IsActorSoundPlaying(std::size_t spriteIndex) noexcept;
+    bool IsPlayerProjectileNear(std::size_t spriteIndex) const noexcept;
+    bool DodgeActorFromProjectile(std::size_t spriteIndex,
+                                  std::int32_t turnAmount) noexcept;
     std::int32_t GetHealth(std::size_t spriteIndex) const noexcept;
     Duke3DActorState GetState(std::size_t spriteIndex) const noexcept;
     Duke3DActorEffect GetEffect(std::size_t spriteIndex) const noexcept;
