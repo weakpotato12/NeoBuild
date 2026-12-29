@@ -147,4 +147,5 @@ private:
     bool requestQuit_ = false;
     bool initialized_ = false;
     bool sessionStarted_ = false;
+    bool endingMusicStarted_ = false;
 };

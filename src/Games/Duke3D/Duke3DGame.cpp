@@ -842,6 +842,7 @@ bool Duke3DGame::LoadGameSounds(std::string *error)
         return false;
 
     sounds_.SetLegacyTitleMusicTrack(conMetadata_.GetTitleMusicTrack());
+    sounds_.SetLegacyEndMusicTrack(conMetadata_.GetEndMusicTrack());
     for (std::size_t index = 0; index < episode_.GetLevelCount(); ++index)
     {
         const Duke3DEpisodeSystem::Level *level = episode_.GetLevelAt(index);
@@ -1108,6 +1109,7 @@ void Duke3DGame::QueueMapStart(const std::string &mapName,
     pendingMenuNeedsPresentation_ = true;
     pendingMenuResetGameFlow_ = resetGameFlow;
     pendingMenuCompleteRespawn_ = completeRespawn;
+    endingMusicStarted_ = false;
 
     std::string title = mapName;
     for (std::size_t index = 0; index < episode_.GetLevelCount(); ++index)
@@ -1134,6 +1136,7 @@ void Duke3DGame::QueueGameLoad(const std::string &path)
     pendingMenuNeedsPresentation_ = true;
     pendingMenuResetGameFlow_ = true;
     pendingMenuCompleteRespawn_ = false;
+    endingMusicStarted_ = false;
 
     menuMessage_.clear();
     menu_.OpenLoading("LOADING...", true);
@@ -2038,9 +2041,15 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
 
     if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending)
     {
+        if (!endingMusicStarted_)
+        {
+            sounds_.StopAllSounds();
+            std::string musicError;
+            (void)sounds_.PlayEndMusic(&musicError);
+            endingMusicStarted_ = true;
+        }
         episode_.FixedUpdate(deltaSeconds);
         sounds_.StopAllSounds();
-        sounds_.PauseMusic();
         player_.ClearInputState();
         weapons_.ClearFireInput();
         imports_->view->SetMouseCapture(false);

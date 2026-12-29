@@ -357,6 +357,7 @@ public:
         numberedLoaded_.clear();
         musicTracks_.clear();
         conTitleMusicTrack_.clear();
+        conEndMusicTrack_.clear();
         ambienceVoices_.clear();
         musicManifestRequired_ = false;
         soundEnabled_ = true;
@@ -488,6 +489,52 @@ public:
             BuildMusic::MeasureMidi(midi.data(), midi.size()) == 0)
             return;
         conTitleMusicTrack_ = track;
+    }
+
+    void SetLegacyEndMusicTrack(const std::string &track)
+    {
+        if (musicManifestRequired_ || track.empty() || !IsSafeAssetPath(track))
+            return;
+        std::vector<std::uint8_t> midi;
+        if (!ReadAsset(track, midi) ||
+            BuildMusic::MeasureMidi(midi.data(), midi.size()) == 0)
+            return;
+        conEndMusicTrack_ = track;
+    }
+
+    bool PlayEndMusic(std::string *error = nullptr)
+    {
+        if (!audio_ || !fileSystem_)
+        {
+            if (error) *error = "audio and file-system services are not available";
+            return false;
+        }
+
+        audio_->Music().Stop();
+        if (!musicEnabled_ || conEndMusicTrack_.empty())
+        {
+            if (error) error->clear();
+            return true;
+        }
+
+        std::vector<std::uint8_t> data;
+        if (!ReadAsset(conEndMusicTrack_, data) ||
+            BuildMusic::MeasureMidi(data.data(), data.size()) == 0)
+        {
+            if (error) *error = "end music asset '" + conEndMusicTrack_ +
+                "' is missing or is not a valid MIDI file";
+            return false;
+        }
+
+        std::string musicError;
+        if (!audio_->Music().Play(data.data(), data.size(), true, &musicError))
+        {
+            if (error) *error = "end music asset '" + conEndMusicTrack_ +
+                "' could not be played: " + musicError;
+            return false;
+        }
+        if (error) error->clear();
+        return true;
     }
 
     bool PlayTitleMusic(std::string *error = nullptr)
@@ -1246,6 +1293,7 @@ private:
     std::unordered_map<std::int32_t, BuildSoundId> numberedLoaded_;
     std::unordered_map<std::string, std::string> musicTracks_;
     std::string conTitleMusicTrack_;
+    std::string conEndMusicTrack_;
     bool musicManifestRequired_ = false;
     std::uint32_t originalMaximumVoices_ = 0;
     bool hasOriginalMaximumVoices_ = false;
