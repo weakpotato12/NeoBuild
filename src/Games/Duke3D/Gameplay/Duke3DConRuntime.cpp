@@ -659,6 +659,15 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     !actors_->CanSpawnConSprite(spriteIndex, instruction.value))
                     return false;
             }
+            if (instruction.operation == Operation::SpawnConDebris ||
+                instruction.operation == Operation::SpawnConGuts)
+            {
+                const bool guts = instruction.operation == Operation::SpawnConGuts;
+                if (!actors_ ||
+                    !actors_->CanSpawnConEffect(spriteIndex, instruction.value,
+                                                instruction.value2, guts))
+                    return false;
+            }
             if (instruction.operation == Operation::ShootConProjectile)
             {
                 if (instruction.value < 0 || instruction.value > INT16_MAX ||
@@ -1263,8 +1272,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "lotsofglass" || operation == "lotsofcolour" ||
             operation == "tip")
             return 1;
+        if (operation == "debris" || operation == "guts")
+            return 2;
         if (operation == "sizeto" || operation == "sizeat" ||
-            operation == "debris" || operation == "guts" ||
             operation == "palfrom" || operation == "quake")
             return 1;
         if (operation == "flash" || operation == "palfrom")
@@ -1634,6 +1644,18 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             instruction.operation = operation == "addammo" ? Operation::AddPlayerAmmo
                 : operation == "addweapon" ? Operation::AddPlayerWeapon
                                            : Operation::AddPlayerInventory;
+            cursor += 3;
+        } else if ((operation == "debris" || operation == "guts") &&
+                   cursor + 2 < tokens.size())
+        {
+            if (!parseValue(tokens[cursor + 1], instruction.value) ||
+                !parseValue(tokens[cursor + 2], instruction.value2) ||
+                instruction.value < 0 ||
+                instruction.value > (operation == "debris" ? INT16_MAX - 2 : INT16_MAX) ||
+                instruction.value2 < 0 || instruction.value2 > 64)
+                return fail(commandToken, "invalid " + operation + " tile/count operands");
+            instruction.operation = operation == "debris"
+                ? Operation::SpawnConDebris : Operation::SpawnConGuts;
             cursor += 3;
         } else if ((operation == "spawn" || operation == "shoot") &&
                    cursor + 1 < tokens.size())
@@ -2594,6 +2616,14 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actors_ && actorContext)
                 (void)actors_->SpawnConSprite(actorContext->spriteIndex,
                                                instruction.value);
+            break;
+        case Operation::SpawnConDebris:
+        case Operation::SpawnConGuts:
+            if (actors_ && actorContext)
+                (void)actors_->SpawnConEffect(actorContext->spriteIndex,
+                    instruction.value, instruction.value2,
+                    instruction.operation == Operation::SpawnConGuts,
+                    player_ ? player_->GetPlayerSpriteIndex() : -1);
             break;
         case Operation::ShootConProjectile:
             if (actors_ && actorContext)

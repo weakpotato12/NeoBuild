@@ -1465,6 +1465,121 @@ static void TestActorStateMachine()
     engine.Shutdown();
 }
 
+static void TestConDebrisAndGuts()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless CON debris test disables rendering");
+    Require(engine.Initialize(), "engine initializes for CON debris test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite parent;
+    parent.position = { 512.0, 0.0, 8192.0 };
+    parent.sector = 0;
+    parent.status = 1;
+    parent.texture = 32015;
+    parent.flags = 1;
+    parent.palette = 6;
+    parent.shade = -8;
+    parent.xRepeat = 32;
+    parent.yRepeat = 32;
+    parent.clipDistance = 32;
+    const std::int32_t parentIndex = imports.sprites->Create(parent);
+    Require(parentIndex >= 0, "CON debris parent sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for CON debris test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON debris test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON debris test");
+
+    const std::string source =
+        "gamevar effects_spawned 0 2\\n"
+        "actor 32015 42\\n"
+        "    ifvare effects_spawned 0\\n"
+        "    {\\n"
+        "        debris 32020 4\\n"
+        "        guts 32030 3\\n"
+        "        setvar effects_spawned 1\\n"
+        "    }\\n"
+        "enda\\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
+            "debris and guts commands compile with their two numeric operands");
+    actors.SetConRuntime(&runtime);
+
+    Require(!actors.CanSpawnConEffect(static_cast<std::size_t>(parentIndex),
+                                      32020, 65, false),
+            "CON effect preflight enforces the per-command count cap");
+    const std::size_t initialSpriteCount = world.sprites.size();
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(world.sprites.size() == initialSpriteCount + 7,
+            "debris and guts create the requested bounded number of transient sprites");
+
+    std::size_t debrisCount = 0;
+    std::size_t gutsCount = 0;
+    std::vector<std::size_t> particleIndices;
+    const std::int32_t expectedGutsOwner = player.GetPlayerSpriteIndex() >= 0
+        ? player.GetPlayerSpriteIndex() : parentIndex;
+    const std::uint8_t expectedGutsPalette =
+        actors.IsBadGuy(static_cast<std::size_t>(parentIndex)) && parent.palette == 6 ? 6 : 0;
+    for (std::size_t index = initialSpriteCount; index < world.sprites.size(); ++index)
+    {
+        const BuildSprite &particle = world.sprites[index];
+        if (particle.extra != INT16_MIN || particle.status != 102)
+            continue;
+        particleIndices.push_back(index);
+        if (particle.texture >= 32020 && particle.texture <= 32022)
+        {
+            ++debrisCount;
+            Require(particle.owner == parentIndex && particle.xRepeat >= 32 &&
+                        particle.xRepeat <= 47 && particle.zVelocity <= 0,
+                    "debris preserves parent ownership and source variation ranges");
+        } else if (particle.texture == 32030)
+        {
+            ++gutsCount;
+            Require(particle.owner == expectedGutsOwner && particle.shade == -32 &&
+                        particle.palette == expectedGutsPalette && particle.xRepeat == 32,
+                    "guts preserves player ownership, blood palette and actor repeat scaling");
+        }
+    }
+    Require(debrisCount == 4 && gutsCount == 3,
+            "debris selects adjacent tiles while guts retains its requested tile");
+
+    const BuildVector3 initialPosition = world.sprites[particleIndices.front()].position;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    const BuildVector3 movedPosition = world.sprites[particleIndices.front()].position;
+    Require(std::abs(movedPosition.x - initialPosition.x) > 0.01 ||
+                std::abs(movedPosition.y - initialPosition.y) > 0.01 ||
+                std::abs(movedPosition.z - initialPosition.z) > 0.01,
+            "transient debris advances and rotates on fixed updates");
+
+    for (int step = 0; step < 45; ++step)
+        actors.FixedUpdate(0.1, player);
+    for (const std::size_t index : particleIndices)
+        Require(world.sprites[index].texture < 0 &&
+                    (world.sprites[index].flags & 0x8000u) != 0,
+                "debris and guts expire into reusable hidden transient sprite slots");
+
+    const std::size_t spriteCountAfterExpiry = world.sprites.size();
+    Require(actors.SpawnConEffect(static_cast<std::size_t>(parentIndex),
+                                  32020, 1, false, -1) &&
+                world.sprites.size() == spriteCountAfterExpiry &&
+                world.sprites[particleIndices.front()].texture >= 32020,
+            "expired effect sprites are reused without growing the world sprite list");
+
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestConActorSpawn()
 {
     BuildEngine engine;
@@ -5823,6 +5938,7 @@ int RunDuke3DGameplayTests()
     TestTraversalRules();
     TestActorsWeaponsAndPickups();
     TestActorStateMachine();
+    TestConDebrisAndGuts();
     TestConActorSpawn();
     TestHolodukeLifecycle();
     TestBuiltInActorTileMappings();

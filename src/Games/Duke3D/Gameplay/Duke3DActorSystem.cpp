@@ -32,8 +32,21 @@ constexpr double ExpandedDamageScale = 1.5;
 constexpr std::int16_t ProjectileSpriteStatus = 98;
 constexpr std::int16_t ImpactSpriteStatus = 99;
 constexpr std::int16_t ConSpawnSpriteStatus = 100;
+constexpr std::int16_t ConEffectSpriteStatus = 102;
 constexpr std::size_t MaximumConSpawnSprites = 128;
 constexpr std::size_t MaximumConSpawnActors = 4096;
+constexpr std::size_t MaximumConEffectCount = 64;
+constexpr std::size_t MaximumActiveConEffects = 256;
+constexpr double ConEffectLifetime = 4.0;
+constexpr double ConEffectGravity = 176.0;
+
+std::uint32_t NextConEffectRandom(std::uint32_t &seed) noexcept
+{
+    seed ^= seed << 13;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    return seed;
+}
 constexpr double PlayerProjectileRadius = 160.0;
 
 bool ParseAttackType(const std::string &name, Duke3DActorAttackType &type)
@@ -88,6 +101,8 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
     updatingActors_ = false;
     projectiles_.clear();
     impacts_.clear();
+    conEffectParticles_.clear();
+    conEffectRandomSeed_ = 0x9e3779b9u;
     definitions_.clear();
     killCount_ = 0;
     difficulty_ = 1;
@@ -238,6 +253,9 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
 
 void Duke3DActorSystem::Shutdown() noexcept
 {
+    for (const ConEffectParticle &particle : conEffectParticles_)
+        HideProjectileSprite(particle.spriteIndex);
+    conEffectParticles_.clear();
     HideHolodukeSprite();
     imports_ = nullptr;
     sounds_ = nullptr;
@@ -561,6 +579,8 @@ std::int32_t Duke3DActorSystem::SpawnConSprite(std::size_t parentSpriteIndex,
             shiftTransientIndex(projectile.spriteIndex);
         for (ImpactEffect &impact : impacts_)
             shiftTransientIndex(impact.spriteIndex);
+        for (ConEffectParticle &particle : conEffectParticles_)
+            shiftTransientIndex(particle.spriteIndex);
         for (std::int32_t &index : conSpawnedSprites_)
             shiftTransientIndex(index);
         shiftTransientIndex(holodukeSpriteIndex_);
@@ -606,6 +626,151 @@ std::int32_t Duke3DActorSystem::SpawnConSprite(std::size_t parentSpriteIndex,
         conSpawnedSprites_.push_back(created);
     return created;
 }
+
+bool Duke3DActorSystem::CanSpawnConEffect(
+    std::size_t parentSpriteIndex, std::int32_t tile,
+    std::int32_t count, bool guts) const noexcept
+{
+    if (!imports_ || !imports_->world || !imports_->sprites ||
+        !imports_->geometry || tile < 0 ||
+        tile > (guts ? INT16_MAX : INT16_MAX - 2) ||
+        count < 0 || static_cast<std::size_t>(count) > MaximumConEffectCount ||
+        parentSpriteIndex > static_cast<std::size_t>(INT16_MAX) ||
+        imports_->world->sprites.size() > BuildMaxSprites)
+        return false;
+
+    const Actor *parentActor = FindActor(parentSpriteIndex);
+    const BuildSprite *parent = imports_->sprites->Get(parentSpriteIndex);
+    if (!parentActor || !parentActor->alive || !parent || parent->sector < 0 ||
+        static_cast<std::size_t>(parent->sector) >= imports_->world->sectors.size())
+        return false;
+
+    if (conEffectParticles_.size() + static_cast<std::size_t>(count) >
+        MaximumActiveConEffects)
+        return false;
+
+    const std::size_t reusable = static_cast<std::size_t>(std::count_if(
+        imports_->world->sprites.begin(), imports_->world->sprites.end(),
+        [](const BuildSprite &sprite)
+        {
+            return sprite.status == ConEffectSpriteStatus && sprite.texture < 0 &&
+                (sprite.flags & HiddenSpriteFlag) != 0;
+        }));
+    const std::size_t requiredNew = static_cast<std::size_t>(count) > reusable
+        ? static_cast<std::size_t>(count) - reusable : 0;
+    return requiredNew <= BuildMaxSprites - imports_->world->sprites.size();
+}
+
+bool Duke3DActorSystem::SpawnConEffect(
+    std::size_t parentSpriteIndex, std::int32_t tile, std::int32_t count,
+    bool guts, std::int32_t playerSpriteIndex)
+{
+    if (!CanSpawnConEffect(parentSpriteIndex, tile, count, guts))
+        return false;
+    if (count == 0) return true;
+
+    const BuildSprite *parentPointer = imports_->sprites->Get(parentSpriteIndex);
+    if (!parentPointer) return false;
+    const BuildSprite parent = *parentPointer;
+    const double floorZ = imports_->geometry->GetFloorZ(
+        parent.sector, parent.position.x, parent.position.y);
+    double gutsOriginZ = parent.position.z - 8.0 * 256.0;
+    if (gutsOriginZ > floorZ - 8.0 * 256.0)
+        gutsOriginZ = floorZ - 8.0 * 256.0;
+    if (parent.texture == 1920)
+        gutsOriginZ -= 24.0 * 256.0;
+
+    const double turnScale = 6.28318530717958647692 / 2048.0;
+    const std::int32_t effectOwner = guts && playerSpriteIndex >= 0
+        ? playerSpriteIndex : static_cast<std::int32_t>(parentSpriteIndex);
+    const bool bloodPalette = guts && IsBadGuy(parentSpriteIndex) &&
+        parent.palette == 6;
+    const std::size_t firstNewParticle = conEffectParticles_.size();
+    conEffectParticles_.reserve(firstNewParticle + static_cast<std::size_t>(count));
+
+    for (std::int32_t item = 0; item < count; ++item)
+    {
+        const std::uint32_t first = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t second = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t third = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t fourth = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t fifth = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t sixth = NextConEffectRandom(conEffectRandomSeed_);
+        const std::int32_t angle = static_cast<std::int32_t>(first & 2047u);
+        const std::int32_t horizontalSpeed = guts
+            ? 48 + static_cast<std::int32_t>(second & 31u)
+            : 32 + static_cast<std::int32_t>(second & 127u);
+        const double angleRadians = static_cast<double>(angle) * turnScale;
+
+        BuildSprite visual;
+        visual.position.x = parent.position.x +
+            static_cast<double>(static_cast<std::int32_t>(third & 255u) - 128);
+        visual.position.y = parent.position.y +
+            static_cast<double>(static_cast<std::int32_t>(fourth & 255u) - 128);
+        visual.position.z = guts
+            ? gutsOriginZ - static_cast<double>(fifth & 8191u)
+            : parent.position.z - 8.0 * 256.0 -
+                static_cast<double>(fifth & 8191u);
+        visual.sector = parent.sector;
+        visual.status = ConEffectSpriteStatus;
+        visual.texture = static_cast<std::int16_t>(
+            tile + (guts ? 0 : static_cast<std::int32_t>(sixth % 3u)));
+        visual.flags = 0;
+        visual.palette = guts ? (bloodPalette ? 6 : 0) : parent.palette;
+        visual.shade = guts ? -32 : parent.shade;
+        visual.clipDistance = 0;
+        visual.xRepeat = guts
+            ? static_cast<std::uint8_t>(parent.xRepeat < 16 ? 8 : 32)
+            : static_cast<std::uint8_t>(32 + (sixth & 15u));
+        visual.yRepeat = guts
+            ? static_cast<std::uint8_t>(parent.xRepeat < 16 ? 8 : 32)
+            : static_cast<std::uint8_t>(32 + (first & 15u));
+        visual.angle = static_cast<std::int16_t>(angle);
+        visual.owner = static_cast<std::int16_t>(effectOwner);
+        visual.xVelocity = static_cast<std::int16_t>(horizontalSpeed);
+        visual.yVelocity = 0;
+        visual.zVelocity = static_cast<std::int16_t>(guts
+            ? -512 - static_cast<std::int32_t>(third & 2047u)
+            : -static_cast<std::int32_t>(third & 2047u));
+        visual.extra = TransientSpriteExtra;
+        visual.voxelAsset = -1;
+        visual.voxelScale = 32.0;
+
+        std::int32_t spriteIndex = -1;
+        for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
+        {
+            BuildSprite &candidate = imports_->world->sprites[index];
+            if (candidate.status != ConEffectSpriteStatus || candidate.texture >= 0 ||
+                (candidate.flags & HiddenSpriteFlag) == 0)
+                continue;
+            candidate = visual;
+            spriteIndex = static_cast<std::int32_t>(index);
+            break;
+        }
+        if (spriteIndex < 0)
+            spriteIndex = imports_->sprites->Create(visual);
+        if (spriteIndex < 0)
+        {
+            for (std::size_t index = conEffectParticles_.size();
+                 index > firstNewParticle; --index)
+                HideProjectileSprite(conEffectParticles_[index - 1].spriteIndex);
+            conEffectParticles_.resize(firstNewParticle);
+            return false;
+        }
+
+        ConEffectParticle particle;
+        particle.spriteIndex = spriteIndex;
+        particle.velocity = {
+            std::cos(angleRadians) * horizontalSpeed,
+            std::sin(angleRadians) * horizontalSpeed,
+            static_cast<double>(visual.zVelocity)
+        };
+        particle.remaining = ConEffectLifetime;
+        conEffectParticles_.push_back(particle);
+    }
+    return true;
+}
+
 
 bool Duke3DActorSystem::CanShootFromCon(std::size_t spriteIndex,
                                         std::int32_t projectileTile) const noexcept
@@ -1085,6 +1250,82 @@ void Duke3DActorSystem::UpdateHoloduke(const Duke3DPlayerController &player,
     }
 }
 
+void Duke3DActorSystem::UpdateConEffects(double deltaSeconds)
+{
+    if (!imports_ || !imports_->world || !imports_->geometry || !imports_->sprites ||
+        deltaSeconds <= 0.0)
+        return;
+
+    const double ticScale = std::clamp(deltaSeconds * 30.0, 0.0, 3.0);
+    const double gravity = conRuntime_
+        ? static_cast<double>(conRuntime_->GetGravity()) : ConEffectGravity;
+    for (auto particle = conEffectParticles_.begin();
+         particle != conEffectParticles_.end();)
+    {
+        BuildSprite *sprite = particle->spriteIndex >= 0
+            ? imports_->sprites->Get(static_cast<std::size_t>(particle->spriteIndex))
+            : nullptr;
+        particle->remaining -= deltaSeconds;
+        if (!sprite || particle->remaining <= 0.0 || sprite->sector < 0 ||
+            static_cast<std::size_t>(sprite->sector) >= imports_->world->sectors.size())
+        {
+            HideProjectileSprite(particle->spriteIndex);
+            particle = conEffectParticles_.erase(particle);
+            continue;
+        }
+
+        const BuildMoveResult moved = imports_->geometry->ClipMove(
+            sprite->position, sprite->sector,
+            { particle->velocity.x * ticScale, particle->velocity.y * ticScale },
+            4.0, 0.0, 0.0, ActorClipMask);
+        if (moved.sector < 0 ||
+            static_cast<std::size_t>(moved.sector) >= imports_->world->sectors.size())
+        {
+            HideProjectileSprite(particle->spriteIndex);
+            particle = conEffectParticles_.erase(particle);
+            continue;
+        }
+        sprite->position.x = moved.position.x;
+        sprite->position.y = moved.position.y;
+        sprite->sector = static_cast<std::int16_t>(moved.sector);
+        if (moved.hitWall >= 0)
+        {
+            particle->velocity.x *= -0.35;
+            particle->velocity.y *= -0.35;
+        }
+
+        particle->velocity.z += gravity * ticScale;
+        sprite->position.z += particle->velocity.z * ticScale;
+        const BuildVerticalRange range = imports_->geometry->GetZRange(
+            sprite->position, sprite->sector, 4.0, ActorClipMask);
+        const double ceilingLimit = range.ceilingZ + 64.0;
+        const double floorLimit = range.floorZ - 64.0;
+        if (sprite->position.z < ceilingLimit)
+        {
+            sprite->position.z = ceilingLimit;
+            particle->velocity.z = std::abs(particle->velocity.z) * 0.25;
+        } else if (sprite->position.z > floorLimit)
+        {
+            sprite->position.z = floorLimit;
+            particle->velocity.z = -std::abs(particle->velocity.z) * 0.3;
+            particle->velocity.x *= 0.72;
+            particle->velocity.y *= 0.72;
+            if (std::abs(particle->velocity.z) < 32.0)
+                particle->velocity.z = 0.0;
+        }
+
+        sprite->angle = static_cast<std::int16_t>(
+            (static_cast<std::int32_t>(sprite->angle) + 24) & 2047);
+        sprite->xVelocity = static_cast<std::int16_t>(std::clamp(
+            std::lround(std::hypot(particle->velocity.x, particle->velocity.y)),
+            0l, static_cast<long>(INT16_MAX)));
+        sprite->zVelocity = static_cast<std::int16_t>(std::clamp(
+            std::lround(particle->velocity.z),
+            static_cast<long>(INT16_MIN), static_cast<long>(INT16_MAX)));
+        ++particle;
+    }
+}
+
 void Duke3DActorSystem::FixedUpdate(double deltaSeconds,
                                     Duke3DPlayerController &player)
 {
@@ -1103,6 +1344,7 @@ void Duke3DActorSystem::FixedUpdate(double deltaSeconds,
         pendingActors_.clear();
     }
     UpdateProjectiles(step, player);
+    UpdateConEffects(step);
 }
 
 bool Duke3DActorSystem::IsActor(std::size_t spriteIndex) const noexcept
@@ -1323,8 +1565,12 @@ void Duke3DActorSystem::ResetTransientState() noexcept
         HideProjectileSprite(impact.spriteIndex);
     for (const std::int32_t spriteIndex : conSpawnedSprites_)
         HideProjectileSprite(spriteIndex);
+    for (const ConEffectParticle &particle : conEffectParticles_)
+        HideProjectileSprite(particle.spriteIndex);
     projectiles_.clear();
     impacts_.clear();
+    conEffectParticles_.clear();
+    conEffectRandomSeed_ = 0x9e3779b9u;
     conSpawnedSprites_.clear();
     pendingActors_.clear();
     updatingActors_ = false;
@@ -2217,7 +2463,8 @@ void Duke3DActorSystem::HideProjectileSprite(std::int32_t spriteIndex) noexcept
     sprite->flags = static_cast<std::uint16_t>(sprite->flags | HiddenSpriteFlag);
     sprite->extra = TransientSpriteExtra;
     if (sprite->status != ImpactSpriteStatus &&
-        sprite->status != ConSpawnSpriteStatus)
+        sprite->status != ConSpawnSpriteStatus &&
+        sprite->status != ConEffectSpriteStatus)
         sprite->status = ProjectileSpriteStatus;
 }
 

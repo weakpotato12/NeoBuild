@@ -220,7 +220,14 @@ Actor-body native commands currently include:
   actor definitions still use the bounded pool of up to 128 transient visual
   sprites, which are not saved. Original tile-specific initializers, complete
   status/action setup, specialized pickup or interaction registration and
-  unrestricted actor construction remain unsupported.
+  unrestricted actor construction, `lotsofglass` and `lotsofcolour` remain unsupported.
+- `debris TILE COUNT` and `guts TILE COUNT` create bounded transient pieces
+  with deterministic three-tile debris variation, parent/player ownership,
+  source palette/repeat rules, gravity, wall clipping and floor/ceiling bounce.
+  Counts are limited to 64 per command and 256 active pieces; expired sprite
+  slots are reused and these effects are excluded from save files. Exact
+  Atomic random sequencing, debris-specific physics and original tile-specific
+  special cases remain approximations.
 - `shoot TILE` launches a moving projectile through the actor system when
   the executing actor has a configured ranged projectile definition. The
   operand selects the visual tile; projectile speed, damage and impact behavior
@@ -285,7 +292,7 @@ variable flags/scopes, original per-player state, directional actor action
 views, complete AI flag semantics, native actor-local physics outside the
 registered-actor fall path, broad projectile/weapon scripting, actor
 unrestricted actor construction and tile-specific spawn initialization,
-advanced audio routing, unrestricted debris/guts/glass effects, inventory types other than the
+advanced audio routing, unrestricted glass/colour effects, inventory types other than the
 documented subset, sector/wall mutation, rendering, file or native calls,
 multiplayer synchronization, or complete event sequencing. The additional
 predicates listed below are executable within their stated approximations;

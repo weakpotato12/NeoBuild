@@ -110,6 +110,8 @@ private:
         AddPlayerInventory,
         SetActorTile,
         SpawnConSprite,
+        SpawnConDebris,
+        SpawnConGuts,
         ShootConProjectile,
         PlayActorSound,
         PlayActorSoundOnce,

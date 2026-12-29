@@ -104,6 +104,11 @@ public:
                            std::int32_t tile) const noexcept;
     std::int32_t SpawnConSprite(std::size_t parentSpriteIndex,
                                 std::int32_t tile);
+    bool CanSpawnConEffect(std::size_t parentSpriteIndex, std::int32_t tile,
+                           std::int32_t count, bool guts) const noexcept;
+    bool SpawnConEffect(std::size_t parentSpriteIndex, std::int32_t tile,
+                        std::int32_t count, bool guts,
+                        std::int32_t playerSpriteIndex);
     bool CanShootFromCon(std::size_t spriteIndex,
                          std::int32_t projectileTile) const noexcept;
     bool ShootFromCon(std::size_t spriteIndex,
@@ -199,6 +204,13 @@ private:
         double remaining = 0.0;
     };
 
+    struct ConEffectParticle
+    {
+        std::int32_t spriteIndex = -1;
+        BuildVector3 velocity{};
+        double remaining = 4.0;
+    };
+
     const Duke3DActorDefinition *FindDefinition(std::int32_t tile) const noexcept;
     Actor *FindActor(std::size_t spriteIndex) noexcept;
     const Actor *FindActor(std::size_t spriteIndex) const noexcept;
@@ -213,6 +225,7 @@ private:
                           const Duke3DActorDefinition &definition,
                           const BuildVector3 &targetPosition);
     void UpdateProjectiles(double deltaSeconds, Duke3DPlayerController &player);
+    void UpdateConEffects(double deltaSeconds);
     void UpdateHoloduke(const Duke3DPlayerController &player, double deltaSeconds);
     const BuildSprite *GetHolodukeSprite() const noexcept;
     void HideHolodukeSprite() noexcept;
@@ -232,6 +245,8 @@ private:
     bool updatingActors_ = false;
     std::vector<Projectile> projectiles_;
     std::vector<ImpactEffect> impacts_;
+    std::vector<ConEffectParticle> conEffectParticles_;
+    std::uint32_t conEffectRandomSeed_ = 0x9e3779b9u;
     std::vector<std::int32_t> conSpawnedSprites_;
     std::int32_t holodukeSpriteIndex_ = -1;
     double holodukeAnimationTicAccumulator_ = 0.0;
