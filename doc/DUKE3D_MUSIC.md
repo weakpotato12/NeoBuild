@@ -31,6 +31,15 @@ E1L6.MAP THECALL.MID
 
 These map-to-track assignments are documented by the [Duke3D InfoSuite sound reference](https://infosuite.duke4.net/index.php?page=references_sound_list). If no explicit or known shareware track assignment exists, the map can still start without music. The same mapping is provided in `Data/DUKE3D.MUSIC.shareware.example`.
 
+## Legacy CON music fallback
+
+When DUKE3D.MUSIC is absent, the module reads MUSIC 0 and MUSIC 1 through MUSIC 4
+rows from the CON include tree. MUSIC 0 provides title/end tracks. Rows 1–4 map to
+the definelevelname volume indexes, and each MIDI occupies its declared level slot.
+Indented continuation rows are included. A legacy track is installed only when the
+file exists and contains a valid Standard MIDI stream. An explicit DUKE3D.MUSIC
+manifest remains authoritative and is never overwritten by CON.
+
 ## Notes
 
 - The only built-in mapping is the documented original shareware Episode 1 set. Retail and custom maps should use an explicit `DUKE3D.MUSIC` manifest; no arbitrary track is selected for unknown maps.

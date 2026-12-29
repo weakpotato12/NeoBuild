@@ -49,7 +49,7 @@ projectile-near and actor-owned-no-sound checks, respawn/inventory/palette/
 angle/space predicates, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifinwater`/`ifoutside` and
 `ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, sequential single-view action definitions and relative frame playback, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned
 transient visual spawn plus registered-definition gameplay-actor creation with
-next-update script dispatch plus persistent save/load restoration, configured
+top-level CON volume/skill/level metadata and per-volume legacy music slots with DUKE3D.MUSIC precedence, next-update script dispatch plus persistent save/load restoration, configured
 ranged-projectile shoot, bounded projectile dodge,
 numbered actor sound and
 live sprite size/cstat/palette/clip-distance plus `getlastpal` palette restoration commands, transient `money`,

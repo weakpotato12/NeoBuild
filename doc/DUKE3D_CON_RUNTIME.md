@@ -16,6 +16,15 @@ it is not a compatibility claim.
   persistence semantics are not implemented. Global variables remain shared
   by the CON runtime.
 - `definequote INTEGER "text"` registers a HUD message up to 160 bytes.
+Top-level CON metadata is read separately from executable actor code. Volume, skill,
+and level declarations supply menu labels, map titles, par times, designer times,
+and volume/level indexes. Explicit DUKE3D.EPISODE titles, par times and exit routes
+remain authoritative; CON fills missing values and adds only maps present in mounted
+loose/group data. MUSIC 0 supplies title/end tracks; MUSIC 1–4 supply per-volume level
+slots, including indented continuation lines. Legacy CON music is a fallback only
+when DUKE3D.MUSIC is absent. definesound remains handled by the sound bank's existing
+USER/DEFS sound-definition loader.
+
 - `actor TILE [STRENGTH] [ACTION] [MOVE] [FLAGS...] ... enda` compiles a
   body for an existing actor tile. The optional numeric strength is applied as
   that tile's initial health override. Optional action and move names establish

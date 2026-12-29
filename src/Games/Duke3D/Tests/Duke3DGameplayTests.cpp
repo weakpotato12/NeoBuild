@@ -16,6 +16,7 @@
 #include "../Gameplay/Duke3DHud.h"
 #include "../Gameplay/Duke3DScriptRuntime.h"
 #include "../Gameplay/Duke3DConRuntime.h"
+#include "../Gameplay/Duke3DConMetadata.h"
 #include "../Gameplay/Duke3DDataFile.h"
 #include "../Gameplay/Duke3DSaveSystem.h"
 #include "../Gameplay/Duke3DSaveSlots.h"
@@ -1917,6 +1918,10 @@ static void TestConMikesnd()
     Require(actorIndex >= 0, "mikesnd actor sprite is created");
 
     const std::string source =
+        "definevolumename 0 \"L.A. MELTDOWN\"\n"
+        "defineskillname 1 \"LET'S ROCK\"\n"
+        "music 1 STALKER.MID DETHTOLL.MID\n"
+        "    STREETS.MID WATRWLD1.MID\n"
         "gamevar mikesnd_next 0 2\n"
         "actor 32051 20\n"
         "    palfrom 24 16\n"
@@ -4946,6 +4951,38 @@ static void TestWorldObjectsAndKeycards()
     engine.Shutdown();
 }
 
+static void TestConMetadata()
+{
+    Duke3DConMetadata metadata;
+    std::string error;
+    const std::string source =
+        "definevolumename 0 \"L.A. MELTDOWN\"\n"
+        "defineskillname 2 \"COME GET SOME\"\n"
+        "definelevelname 0 0 E1L1.MAP 01:45 00:53 HOLLYWOOD HOLOCAUST\n"
+        "music 0 GRABBAG.MID ITSGREEN.MID\n"
+        "music 1 STALKER.MID DETHTOLL.MID\n"
+        "    STREETS.MID WATRWLD1.MID\n"
+        "// a comment does not terminate the continuation table\n"
+        "    SNAKE1.MID THECALL.MID\n";
+    Require(metadata.LoadFromText(source, &error),
+            "CON metadata declarations parse within their bounded source limit");
+    Require(metadata.GetVolumeNames()[0] == "L.A. MELTDOWN" &&
+                metadata.GetSkillNames()[2] == "COME GET SOME",
+            "CON volume and skill labels are retained");
+    Require(metadata.GetLevels().size() == 1 &&
+                metadata.GetLevels()[0].mapName == "E1L1.MAP" &&
+                metadata.GetLevels()[0].title == "HOLLYWOOD HOLOCAUST" &&
+                metadata.GetLevels()[0].parSeconds == 105 &&
+                metadata.GetLevels()[0].designerSeconds == 53,
+            "definelevelname records map title and both times");
+    std::string track;
+    Require(metadata.GetTitleMusicTrack() == "GRABBAG.MID" &&
+                metadata.GetEndMusicTrack() == "ITSGREEN.MID" &&
+                metadata.GetMusicTrack(0, 0, track) && track == "STALKER.MID" &&
+                metadata.GetMusicTrack(0, 5, track) && track == "THECALL.MID",
+            "music rows preserve slots across indented continuation lines");
+}
+
 static void TestEpisodeProgression()
 {
     Duke3DEpisodeSystem episode;
@@ -4964,6 +5001,14 @@ static void TestEpisodeProgression()
     episode.BeginLevel("e1l1.map");
     Require(episode.GetCurrentLevel() && episode.GetCurrentLevel()->title == "The First Stage",
             "episode finds level information without case differences");
+    Require(episode.ApplyConLevelMetadata("e1l1.map", "CON TITLE", 90, 53, 0, 0),
+            "CON metadata enriches an explicitly configured episode level");
+    Require(episode.GetCurrentLevel()->title == "The First Stage" &&
+                episode.GetCurrentLevel()->parSeconds == 120 &&
+                episode.GetCurrentLevel()->designerSeconds == 53 &&
+                episode.GetCurrentLevel()->volumeIndex == 0 &&
+                episode.GetCurrentLevel()->levelIndex == 0,
+            "DUKE3D.EPISODE title/par time win while CON adds missing metadata");
     episode.FixedUpdate(5.0);
     episode.AddKill();
     episode.AddPickup();
@@ -7086,6 +7131,7 @@ int RunDuke3DGameplayTests()
     TestScriptRuntime();
     TestWorldSimulation();
     TestWorldObjectsAndKeycards();
+    TestConMetadata();
     TestEpisodeProgression();
     TestPlayerSettingsControls();
     TestParentalLockWallFiltering();
