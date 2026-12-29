@@ -214,7 +214,10 @@ Actor-body native commands currently include:
   `HP1 <= damage < HP2` in the outer third. Equal band endpoints yield the
   exact endpoint value. Damage uses a separate deterministic local generator,
   not the original shared `TRAND` stream. Each affected actor records the
-  source sprite's current tile for `ifwasweapon`. Wall/ceiling damage,
+  source tile for `ifwasweapon`: RPG sources retain tile 2605 and ordinary
+  radius damage records RADIUSEXPLOSION tile 1670. SHRINKSPARK tile 1646 is
+  rejected because the original command applies a shrink effect instead of
+  ordinary HP damage. Wall/ceiling damage,
   breakable props and flammable scenery, original push/knockback, status-list
   filtering, and exact player/actor damage side effects are not implemented.
 - `strength VALUE`, `addstrength VALUE`, and `killit` to set, adjust or
@@ -383,7 +386,7 @@ startup and event handlers, variable operations and comparisons, nested and
 same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
 visibility inputs, weapon-only `ifhitweapon` signaling, source-tile
-`ifwasweapon` comparisons, player/actor radial `hitradius` and its
+`ifwasweapon` comparisons, bounded player/actor radial `hitradius` and its
 distance-band regressions, floor/ceiling-distance,
 wall-proximity, previous-wall-hit, three-ray `ifcanshoottarget` and the
 additional predicate group (visibility, projectile, sound, respawn, palette,

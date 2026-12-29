@@ -1157,7 +1157,8 @@ bool Duke3DActorSystem::CanApplyConHitRadius(
         return false;
 
     const BuildSprite *source = imports_->sprites->Get(sourceSpriteIndex);
-    return source && source->texture >= 0 && source->sector >= 0 &&
+    return source && source->texture >= 0 && source->texture != 1646 &&
+        source->sector >= 0 &&
         static_cast<std::size_t>(source->sector) < imports_->world->sectors.size();
 }
 
@@ -1178,7 +1179,10 @@ bool Duke3DActorSystem::ApplyConHitRadius(
         source->position.y,
         source->position.z - 12.0 * 256.0
     };
-    const std::int32_t damageSourceTile = source->texture;
+    // Atomic records RPG as the source for rocket splash; other ordinary
+    // radius damage is reported as RADIUSEXPLOSION. SHRINKSPARK is rejected
+    // by CanApplyConHitRadius because its original effect is not HP damage.
+    const std::int32_t damageSourceTile = source->texture == 2605 ? 2605 : 1670;
 
     const auto damageAtDistance = [this, radius, weakest, weak, medium, tough](
         double distance)

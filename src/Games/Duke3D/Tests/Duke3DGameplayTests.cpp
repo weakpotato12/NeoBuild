@@ -3158,7 +3158,7 @@ static void TestScriptRuntime()
     const std::string nativeActorSource =
         "define RPG 2605\n"
         "define KNEE 2521\n"
-        "define EXPLODINGBARREL 1680\n"
+        "define RADIUSEXPLOSION 1670\n"
         "gamevar weapon_result 0 2\n"
         "gamevar actor_result 0 0\n"
         "gamevar actor_ticks 7 2\n"
@@ -3172,7 +3172,7 @@ static void TestScriptRuntime()
         "    setvar weapon_result 0\n"
         "    ifwasweapon RPG addvar weapon_result 1\n"
         "    ifwasweapon KNEE addvar weapon_result 2\n"
-        "    ifwasweapon EXPLODINGBARREL addvar weapon_result 4\n"
+        "    ifwasweapon RADIUSEXPLOSION addvar weapon_result 4\n"
         "    ifvare actor_initialized 0\n"
         "    {\n"
         "        ai ai_chase\n"
@@ -3296,7 +3296,7 @@ static void TestScriptRuntime()
     actors.FixedUpdate(1.0 / 30.0, player);
     actors.SetConRuntime(nullptr);
     Require(nativeActorCon.GetActorVariable(secondConActorIndex, "weapon_result") == 4,
-            "hitradius records its source actor tile for the target's later ifwasweapon test");
+            "ordinary hitradius damage records RADIUSEXPLOSION for the target's later ifwasweapon test");
     world.sprites[conActorIndex].texture = sourceActorTextureBeforeHitRadius;
 
     const std::string invalidHitRadiusSource =
