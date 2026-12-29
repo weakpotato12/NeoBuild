@@ -979,6 +979,18 @@ bool Duke3DGame::StartGameplaySystems()
     {
         conRuntime_.SetPickupSystem(&pickups_);
         conRuntime_.SetEpisodeSystem(&episode_);
+        const Duke3DConStartupSettings &startup = conRuntime_.GetStartupSettings();
+        if (startup.configured)
+        {
+            Duke3DPlayerState::AmmoArray ammoLimits{};
+            std::copy(startup.maximumAmmo.begin(), startup.maximumAmmo.end(),
+                      ammoLimits.begin());
+            player_.GetMutableState().ConfigureStartupLimits(
+                startup.maximumPlayerHealth, startup.maximumArmor,
+                startup.startingArmor, ammoLimits);
+            player_.SetStartupFriction(startup.runningFriction);
+            weapons_.SetStartupBlastRadii(startup.blastRadii);
+        }
         conRuntime_.SetRespawnOptions(settings_.respawnMonsters,
                                       settings_.respawnItems,
                                       settings_.respawnInventory);

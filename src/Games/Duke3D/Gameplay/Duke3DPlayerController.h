@@ -26,6 +26,7 @@ public:
     void ApplyLegacyDmoTic(const BuildDmoInput &input);
     void SetMovementOptions(bool alwaysRun, double mouseSensitivity,
                             bool invertMouse, std::uint8_t screenTilting = 1) noexcept;
+    void SetStartupFriction(std::int32_t friction) noexcept;
     void SetTraversalProfile(const Duke3DTraversalProfile &profile) noexcept;
     void SetActorSystem(const Duke3DActorSystem *actors) noexcept;
     void ClearInputState() noexcept;
@@ -166,6 +167,7 @@ private:
     std::int32_t wackLookAngle_ = 0;
     std::int32_t wackRollAngle_ = 0;
     std::uint32_t wackRandomSeed_ = 0x6d2b79f5u;
+    std::int64_t baseFriction_ = 53200;
     bool alwaysRun_ = false;
     bool invertMouse_ = false;
     double mouseSensitivity_ = 2.0;

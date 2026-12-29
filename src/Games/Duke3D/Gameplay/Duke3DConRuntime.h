@@ -17,6 +17,30 @@ class Duke3DPickupSystem;
 class Duke3DPlayerController;
 class Duke3DWorldInteraction;
 
+struct Duke3DConStartupSettings
+{
+    static constexpr std::size_t AmmoCount = 9;
+    static constexpr std::size_t BlastRadiusCount = 7;
+
+    bool configured = false;
+    bool atomicLayout = false;
+    std::int32_t defaultVisibility = 512;
+    std::int32_t genericImpactDamage = 10;
+    std::int32_t maximumPlayerHealth = 100;
+    std::int32_t maximumArmor = 100;
+    std::int32_t startingArmor = 0;
+    std::int32_t respawnActorTime = 768;
+    std::int32_t respawnItemTime = 768;
+    std::int32_t runningFriction = 53200;
+    std::int32_t gravity = 176;
+    std::array<std::int32_t, BlastRadiusCount> blastRadii = {
+        1780, 2500, 2048, 3880, 2500, 2500, 2048
+    };
+    std::array<std::int32_t, AmmoCount> maximumAmmo = {
+        999, 999, 999, 999, 999, 999, 999, 999, 999
+    };
+};
+
 struct Duke3DActorMotion
 {
     std::int32_t horizontalSpeed = 0;
@@ -87,6 +111,10 @@ public:
     const std::string &GetMessage() const noexcept;
     std::uint32_t GetMessageSerial() const noexcept { return messageSerial_; }
     std::int32_t GetGravity() const noexcept { return gravity_; }
+    const Duke3DConStartupSettings &GetStartupSettings() const noexcept
+    {
+        return startupSettings_;
+    }
 
 private:
     enum class Event : std::uint8_t
@@ -350,5 +378,6 @@ private:
     std::size_t unsupportedCommandCount_ = 0;
     bool startupRun_ = false;
     std::uint32_t messageSerial_ = 0;
+    Duke3DConStartupSettings startupSettings_{};
     std::int32_t gravity_ = 176;
 };

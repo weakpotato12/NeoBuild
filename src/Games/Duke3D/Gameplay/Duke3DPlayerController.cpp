@@ -64,6 +64,7 @@ bool Duke3DPlayerController::Initialize(const BuildGameImports &imports)
         return false;
 
     imports_ = &imports;
+    baseFriction_ = PlayerBaseFriction;
     keysDown_.fill(false);
     verticalSpeed_ = 0.0;
     verticalVelocity_ = 0;
@@ -191,6 +192,11 @@ void Duke3DPlayerController::SetMovementOptions(bool alwaysRun, double mouseSens
     mouseSensitivity_ = std::clamp(mouseSensitivity, 0.1, 10.0);
     invertMouse_ = invertMouse;
     screenTilting_ = std::min<std::uint8_t>(screenTilting, 2);
+}
+
+void Duke3DPlayerController::SetStartupFriction(std::int32_t friction) noexcept
+{
+    baseFriction_ = std::clamp<std::int64_t>(friction, 1, 65535);
 }
 
 void Duke3DPlayerController::SetTraversalProfile(const Duke3DTraversalProfile &profile) noexcept
@@ -1090,7 +1096,7 @@ void Duke3DPlayerController::ApplyHorizontalThrust(std::int64_t inputX, std::int
     horizontalVelocityY_ += static_cast<std::int64_t>(std::llround(
         static_cast<double>(inputY) * PlayerMovementTicScale * movementScale));
 
-    std::int64_t friction = PlayerBaseFriction;
+    std::int64_t friction = baseFriction_;
     const bool crouchPressed = IsDown(BuildKey::LeftControl) ||
         IsDown(BuildKey::RightControl);
     if (grounded_ && crouchPressed)

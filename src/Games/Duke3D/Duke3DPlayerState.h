@@ -115,6 +115,7 @@ public:
         ownedWeapons_[static_cast<std::size_t>(Duke3DWeapon::Kick)] = true;
         ownedWeapons_[static_cast<std::size_t>(Duke3DWeapon::Pistol)] = true;
         ammunition_.fill(0);
+        ammoLimits_.fill(999);
         ammunition_[static_cast<std::size_t>(Duke3DAmmo::Bullets)] = 48;
         inventory_.fill(0);
         keycards_.fill(false);
@@ -122,6 +123,37 @@ public:
 
     std::int32_t GetHealth() const noexcept { return health_; }
     std::int32_t GetArmor() const noexcept { return armor_; }
+    std::int32_t GetMaximumHealth() const noexcept { return maximumHealth_; }
+    std::int32_t GetMaximumArmor() const noexcept { return maximumArmor_; }
+    std::int32_t GetStartingArmor() const noexcept { return startingArmor_; }
+    std::int32_t GetAmmoLimit(Duke3DAmmo type) const noexcept
+    {
+        const std::size_t index = static_cast<std::size_t>(type);
+        return index < ammoLimits_.size() ? ammoLimits_[index] : 0;
+    }
+
+    void ConfigureStartupLimits(std::int32_t maximumHealth,
+                                std::int32_t maximumArmor,
+                                std::int32_t startingArmor,
+                                const AmmoArray &ammoLimits) noexcept
+    {
+        maximumHealth_ = Clamp(maximumHealth, 1, 200);
+        maximumArmor_ = Clamp(maximumArmor, 0, 100);
+        startingArmor_ = Clamp(startingArmor, 0, maximumArmor_);
+        for (std::size_t index = 0; index < ammoLimits_.size(); ++index)
+        {
+            ammoLimits_[index] = Clamp(ammoLimits[index], 0, 999);
+            ammunition_[index] = std::min(ammunition_[index], ammoLimits_[index]);
+        }
+        armor_ = std::min(armor_, maximumArmor_);
+        startupRulesConfigured_ = true;
+        if (startupLoadoutPending_)
+        {
+            health_ = maximumHealth_;
+            armor_ = startingArmor_;
+            startupLoadoutPending_ = false;
+        }
+    }
     bool IsGodMode() const noexcept { return godMode_; }
     void SetGodMode(bool enabled) noexcept { godMode_ = enabled; }
     Duke3DWeapon GetCurrentWeapon() const noexcept { return currentWeapon_; }
@@ -210,7 +242,7 @@ public:
     void SetLives(std::int32_t lives) noexcept { lives_ = Clamp(lives, 0, 99); }
     void PrepareRespawn() noexcept
     {
-        health_ = 100;
+        health_ = maximumHealth_;
         armor_ = 0;
         steroidsRemaining_ = 0.0;
         jetpackRemaining_ = 0.0;
@@ -225,7 +257,23 @@ public:
 
     void StartNewGame() noexcept
     {
+        const bool configured = startupRulesConfigured_;
+        const std::int32_t maximumHealth = maximumHealth_;
+        const std::int32_t maximumArmor = maximumArmor_;
+        const std::int32_t startingArmor = startingArmor_;
+        const AmmoArray ammoLimits = ammoLimits_;
         *this = Duke3DPlayerState{};
+        if (configured)
+        {
+            maximumHealth_ = maximumHealth;
+            maximumArmor_ = maximumArmor;
+            startingArmor_ = startingArmor;
+            ammoLimits_ = ammoLimits;
+            startupRulesConfigured_ = true;
+            startupLoadoutPending_ = false;
+            health_ = maximumHealth_;
+            armor_ = startingArmor_;
+        }
     }
     bool UseLife() noexcept
     {
@@ -272,21 +320,21 @@ public:
 
     void SetArmor(std::int32_t amount) noexcept
     {
-        armor_ = Clamp(amount, 0, 100);
+        armor_ = Clamp(amount, 0, maximumArmor_);
     }
 
     void AddArmor(std::int32_t amount) noexcept
     {
         if (amount > 0)
             armor_ = static_cast<std::int32_t>(std::min<std::int64_t>(
-                100, static_cast<std::int64_t>(armor_) + amount));
+                maximumArmor_, static_cast<std::int64_t>(armor_) + amount));
     }
 
     void AddHealth(std::int32_t amount) noexcept
     {
         if (amount > 0 && health_ > 0)
             health_ = static_cast<std::int32_t>(std::min<std::int64_t>(
-                100, static_cast<std::int64_t>(health_) + amount));
+                maximumHealth_, static_cast<std::int64_t>(health_) + amount));
     }
 
     // CON addphealth changes health directly; it does not consume armor.
@@ -299,10 +347,10 @@ public:
         std::int64_t result = std::max<std::int64_t>(0, adjusted);
         if (amount > 0)
         {
-            const std::int32_t maximum = atomicHealth ? 200 : 100;
+            const std::int32_t maximum = atomicHealth ? 200 : maximumHealth_;
             // A non-Atomic Health actor cannot heal a player who is already
-            // above normal maximum health.
-            if (!atomicHealth && health_ > 100) return;
+            // above the configured normal maximum health.
+            if (!atomicHealth && health_ > maximumHealth_) return;
             result = std::min<std::int64_t>(result, maximum);
         }
         health_ = static_cast<std::int32_t>(result);
@@ -313,7 +361,7 @@ public:
         const std::size_t index = static_cast<std::size_t>(type);
         if (amount <= 0 || index >= ammunition_.size()) return;
         ammunition_[index] = static_cast<std::int32_t>(std::min<std::int64_t>(
-            999, static_cast<std::int64_t>(ammunition_[index]) + amount));
+            ammoLimits_[index], static_cast<std::int64_t>(ammunition_[index]) + amount));
     }
 
     bool SpendAmmo(Duke3DAmmo type, std::int32_t amount) noexcept
@@ -386,7 +434,7 @@ public:
         switch (item)
         {
         case Duke3DInventoryItem::Medkit:
-            if (health_ >= 100) return false;
+            if (health_ >= maximumHealth_) return false;
             AddHealth(25);
             break;
         case Duke3DInventoryItem::Steroids:
@@ -554,9 +602,11 @@ public:
         }
 
         health_ = data.health;
-        armor_ = data.armor;
+        armor_ = std::min(data.armor, maximumArmor_);
         currentWeapon_ = data.currentWeapon;
         ammunition_ = data.ammunition;
+        for (std::size_t index = 0; index < ammunition_.size(); ++index)
+            ammunition_[index] = std::min(ammunition_[index], ammoLimits_[index]);
         ownedWeapons_ = data.ownedWeapons;
         inventory_ = data.inventory;
         keycards_ = data.keycards;
@@ -604,6 +654,12 @@ private:
 
     std::int32_t health_ = 100;
     std::int32_t armor_ = 0;
+    std::int32_t maximumHealth_ = 100;
+    std::int32_t maximumArmor_ = 100;
+    std::int32_t startingArmor_ = 0;
+    AmmoArray ammoLimits_{};
+    bool startupRulesConfigured_ = false;
+    bool startupLoadoutPending_ = true;
     bool godMode_ = false;
     Duke3DWeapon currentWeapon_ = Duke3DWeapon::Pistol;
     AmmoArray ammunition_{};

@@ -49,12 +49,14 @@ USER/DEFS sound-definition loader.
 - `state NAME ... ends` defines a callable state. Nested state calls preserve
   the current actor context.
 - `gamestartup` accepts the bundled shareware 22-value settings record and
-  the later Atomic 30-value record. The eighth value supplies actor gravity
-  only in the 30-value layout; the 22-value shareware layout has no separate
-  gravity slot and retains the default. Other startup values are parsed but
-  are not yet connected to their gameplay systems. The old
-  `gamestartup ... enda` script block remains a NeoBuild map-start extension,
-  not the original Atomic settings-record syntax.
+  the later Atomic 30-value record. Both layouts apply the player health
+  maximum, armor limit/starting armor, represented ammo caps and running
+  friction; RPG, pipe-bomb, trip-mine and Devastator blast radii also update
+  their supported weapon profiles. Only the 30-value Atomic layout provides
+  gravity in slot eight; the 22-value shareware slot is the RPG blast radius.
+  Default visibility, generic impact damage, respawn timers, flame fuel and
+  unmodeled blast families remain parsed but are not connected yet. The old
+  `gamestartup ... enda` script block remains a NeoBuild map-start extension.
 - `onevent EVENT_INIT`, `EVENT_GAME`, `EVENT_KILL` and `EVENT_PICKUP`
   register the corresponding NeoBuild map-start, fixed-update, actor-kill and
   pickup handlers. These event names/dispatch points are a bounded subset,

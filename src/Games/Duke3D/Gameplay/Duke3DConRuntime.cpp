@@ -1158,6 +1158,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         return false;
     }
     gravity_ = 176;
+    startupSettings_ = {};
     constants_["no"] = 0;
     constants_["yes"] = 1;
 
@@ -2036,14 +2037,79 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 startupValueCount != AtomicStartupValueCount)
                 return fail(commandToken,
                     "gamestartup requires either 22 shareware or 30 Atomic settings");
-            // The eighth slot is gravity only in the 30-value Atomic layout.
-            // In the 22-value shareware layout it is the RPG blast-radius value.
-            if (startupValueCount == AtomicStartupValueCount)
+            const bool atomicLayout = startupValueCount == AtomicStartupValueCount;
+            const auto inRange = [&startupValues](std::size_t index,
+                                                  std::int32_t minimum,
+                                                  std::int32_t maximum)
             {
-                if (startupValues[7] < 0 || startupValues[7] > 1000000)
-                    return fail(commandToken, "gamestartup gravity is out of range");
-                gravity_ = startupValues[7];
+                return startupValues[index] >= minimum &&
+                    startupValues[index] <= maximum;
+            };
+            if (!inRange(0, 0, 4096) || !inRange(1, 0, 32767) ||
+                !inRange(2, 1, 200) || !inRange(4, 0, 65535) ||
+                !inRange(5, 0, 65535) || !inRange(6, 1, 65535))
+                return fail(commandToken, "gamestartup common settings are out of range");
+
+            Duke3DConStartupSettings settings;
+            settings.configured = true;
+            settings.atomicLayout = atomicLayout;
+            settings.defaultVisibility = startupValues[0];
+            settings.genericImpactDamage = startupValues[1];
+            settings.maximumPlayerHealth = startupValues[2];
+            settings.respawnActorTime = startupValues[4];
+            settings.respawnItemTime = startupValues[5];
+            settings.runningFriction = startupValues[6];
+
+            const std::size_t radiusStart = atomicLayout ? 8 : 7;
+            for (std::size_t index = 0; index < settings.blastRadii.size(); ++index)
+            {
+                if (!inRange(radiusStart + index, 0, 32767))
+                    return fail(commandToken, "gamestartup blast radius is out of range");
+                settings.blastRadii[index] = startupValues[radiusStart + index];
             }
+
+            if (atomicLayout)
+            {
+                if (!inRange(3, 0, 100) || !inRange(7, 0, 1000000))
+                    return fail(commandToken, "gamestartup armor or gravity is out of range");
+                settings.maximumArmor = startupValues[3];
+                settings.startingArmor = 0;
+                settings.gravity = startupValues[7];
+                for (std::size_t index = 15; index < 25; ++index)
+                    if (!inRange(index, 0, 999))
+                        return fail(commandToken, "gamestartup ammo limit is out of range");
+                // Duke's pistol and chaingun share one bullet pool in this module.
+                settings.maximumAmmo[0] = std::max(startupValues[15], startupValues[17]);
+                settings.maximumAmmo[1] = startupValues[16];
+                settings.maximumAmmo[2] = startupValues[18];
+                settings.maximumAmmo[3] = startupValues[19];
+                settings.maximumAmmo[4] = startupValues[20];
+                settings.maximumAmmo[5] = startupValues[21];
+                settings.maximumAmmo[6] = startupValues[22];
+                settings.maximumAmmo[7] = startupValues[23];
+                settings.maximumAmmo[8] = startupValues[24];
+                gravity_ = settings.gravity;
+            } else
+            {
+                if (!inRange(3, 0, 100))
+                    return fail(commandToken, "gamestartup starting armor is out of range");
+                settings.maximumArmor = 100;
+                settings.startingArmor = startupValues[3];
+                for (std::size_t index = 14; index < 22; ++index)
+                    if (!inRange(index, 0, 999))
+                        return fail(commandToken, "gamestartup ammo limit is out of range");
+                // The shareware format declares separate pistol/chaingun caps,
+                // but those weapons share bullets in this player-state model.
+                settings.maximumAmmo[0] = std::max(startupValues[14], startupValues[16]);
+                settings.maximumAmmo[1] = startupValues[15];
+                settings.maximumAmmo[2] = startupValues[17];
+                settings.maximumAmmo[3] = startupValues[18];
+                settings.maximumAmmo[4] = startupValues[19];
+                settings.maximumAmmo[6] = startupValues[21];
+                // Flame fuel is not a modeled ammo type; unrepresented ammo
+                // caps retain the safe default.
+            }
+            startupSettings_ = settings;
             ++cursor;
             continue;
         }

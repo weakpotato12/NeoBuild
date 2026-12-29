@@ -114,6 +114,31 @@ static void TestPlayerState()
 
     Require(player.GetHealth() == 100, "player starts with full health");
     Require(player.GetArmor() == 0, "player starts without armor");
+    Duke3DPlayerState configuredPlayer;
+    Duke3DPlayerState::AmmoArray configuredAmmo{};
+    configuredAmmo.fill(999);
+    configuredAmmo[static_cast<std::size_t>(Duke3DAmmo::Bullets)] = 80;
+    configuredAmmo[static_cast<std::size_t>(Duke3DAmmo::Shells)] = 25;
+    configuredPlayer.ConfigureStartupLimits(125, 60, 15, configuredAmmo);
+    Require(configuredPlayer.GetMaximumHealth() == 125 &&
+                configuredPlayer.GetMaximumArmor() == 60 &&
+                configuredPlayer.GetHealth() == 125 &&
+                configuredPlayer.GetArmor() == 15,
+            "startup health, armor and starting armor are applied to a fresh loadout");
+    configuredPlayer.AddHealth(50);
+    configuredPlayer.SetArmor(90);
+    configuredPlayer.AddAmmo(Duke3DAmmo::Bullets, 100);
+    configuredPlayer.AddAmmo(Duke3DAmmo::Shells, 100);
+    Require(configuredPlayer.GetHealth() == 125 &&
+                configuredPlayer.GetArmor() == 60 &&
+                configuredPlayer.GetAmmo(Duke3DAmmo::Bullets) == 80 &&
+                configuredPlayer.GetAmmo(Duke3DAmmo::Shells) == 25,
+            "startup limits constrain health, armor and ammo pickups");
+    configuredPlayer.StartNewGame();
+    Require(configuredPlayer.GetHealth() == 125 &&
+                configuredPlayer.GetArmor() == 15 &&
+                configuredPlayer.GetAmmoLimit(Duke3DAmmo::Bullets) == 80,
+            "new game reset preserves startup limits and starting armor");
     Require(player.GetAmmo(Duke3DAmmo::Bullets) == 48, "player starts with pistol ammunition");
     Require(player.OwnsWeapon(Duke3DWeapon::Kick), "kick is available at the start");
     Require(player.OwnsWeapon(Duke3DWeapon::Pistol), "pistol is available at the start");
@@ -3276,14 +3301,26 @@ static void TestScriptRuntime()
     Require(sharewareStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 sharewareStartup, &error) &&
                 sharewareStartupRuntime.GetGravity() == 176 &&
-                sharewareStartupRuntime.GetUnsupportedCommandCount() == 0,
-            "the 22-value shareware gamestartup record leaves default gravity and parses the following define");
+                sharewareStartupRuntime.GetUnsupportedCommandCount() == 0 &&
+                sharewareStartupRuntime.GetStartupSettings().configured &&
+                !sharewareStartupRuntime.GetStartupSettings().atomicLayout &&
+                sharewareStartupRuntime.GetStartupSettings().maximumPlayerHealth == 100 &&
+                sharewareStartupRuntime.GetStartupSettings().startingArmor == 0 &&
+                sharewareStartupRuntime.GetStartupSettings().runningFriction == 53200 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[0] == 200 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[1] == 50 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[6] == 10,
+            "the 22-value shareware gamestartup record maps player limits and keeps the default gravity");
 
     Duke3DConRuntime stockStartupRuntime;
     Require(stockStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 makeStartupSettings(176), &error) &&
-                stockStartupRuntime.GetGravity() == 176,
-            "the full 30-value Atomic gamestartup record supplies gravity 176");
+                stockStartupRuntime.GetGravity() == 176 &&
+                stockStartupRuntime.GetStartupSettings().atomicLayout &&
+                stockStartupRuntime.GetStartupSettings().maximumArmor == 3 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[0] == 17 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[8] == 24,
+            "the 30-value Atomic gamestartup record supplies gravity, armor and ammo caps");
     Duke3DConRuntime customStartupRuntime;
     Require(customStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 makeStartupSettings(312), &error) &&

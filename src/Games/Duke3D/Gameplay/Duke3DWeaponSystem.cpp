@@ -50,6 +50,7 @@ bool Duke3DWeaponSystem::Initialize(const BuildGameImports &imports,
     sounds_ = sounds;
     projectiles_.clear();
     impacts_.clear();
+    blastRadiusOverrides_.fill(-1.0);
     visuals_.assign(WeaponCount, WeaponVisual{});
     visualOverrides_.fill(false);
 
@@ -152,6 +153,16 @@ bool Duke3DWeaponSystem::Initialize(const BuildGameImports &imports,
     fireHeld_ = false;
     fireRequested_ = false;
     return true;
+}
+
+void Duke3DWeaponSystem::SetStartupBlastRadii(
+    const std::array<std::int32_t, 7> &radii) noexcept
+{
+    blastRadiusOverrides_.fill(-1.0);
+    blastRadiusOverrides_[static_cast<std::size_t>(Duke3DWeapon::RPG)] = radii[0];
+    blastRadiusOverrides_[static_cast<std::size_t>(Duke3DWeapon::PipeBomb)] = radii[1];
+    blastRadiusOverrides_[static_cast<std::size_t>(Duke3DWeapon::TripMine)] = radii[3];
+    blastRadiusOverrides_[static_cast<std::size_t>(Duke3DWeapon::Devastator)] = radii[6];
 }
 
 void Duke3DWeaponSystem::Shutdown() noexcept
@@ -653,8 +664,11 @@ BuildVector3 Duke3DWeaponSystem::GetAimDirection(std::int32_t angleOffset,
 bool Duke3DWeaponSystem::FireCurrentWeapon()
 {
     const Duke3DWeapon weapon = player_->GetState().GetCurrentWeapon();
-    const WeaponProfile profile = GetProfile(weapon);
+    WeaponProfile profile = GetProfile(weapon);
     const std::size_t visualIndex = static_cast<std::size_t>(weapon);
+    if (visualIndex < blastRadiusOverrides_.size() &&
+        blastRadiusOverrides_[visualIndex] >= 0.0)
+        profile.explosionRadius = blastRadiusOverrides_[visualIndex];
     if (!profile.supported || visualIndex >= visuals_.size() ||
         visuals_[visualIndex].idleTile < 0)
         return false;

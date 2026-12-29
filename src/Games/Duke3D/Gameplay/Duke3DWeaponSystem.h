@@ -41,6 +41,7 @@ public:
     void ToggleHolster() noexcept;
     bool IsHolstered() const noexcept;
     void QuickKick();
+    void SetStartupBlastRadii(const std::array<std::int32_t, 7> &radii) noexcept;
 
     bool IsFiring() const noexcept;
     Duke3DWeaponState GetState() const noexcept;
@@ -136,6 +137,7 @@ private:
     std::vector<Projectile> impacts_;
     std::vector<WeaponVisual> visuals_;
     std::array<bool, static_cast<std::size_t>(Duke3DWeapon::Count)> visualOverrides_{};
+    std::array<double, static_cast<std::size_t>(Duke3DWeapon::Count)> blastRadiusOverrides_{};
     double fireCooldown_ = 0.0;
     double fireAnimationRemaining_ = 0.0;
     double fireAnimationDuration_ = 0.14;
