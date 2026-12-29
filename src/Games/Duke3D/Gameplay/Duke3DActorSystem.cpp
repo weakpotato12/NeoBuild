@@ -38,6 +38,10 @@ constexpr std::size_t MaximumConSpawnSprites = 128;
 constexpr std::size_t MaximumConSpawnActors = 4096;
 constexpr std::size_t MaximumConEffectCount = 64;
 constexpr std::size_t MaximumActiveConEffects = 256;
+constexpr std::int32_t RespawnMapMarkerTile = 9;
+constexpr std::int16_t RespawnMarkerInitialCount = 53;
+constexpr std::int16_t RespawnMarkerStartCount = 54;
+constexpr std::int16_t RespawnMarkerSpawnCount = 66;
 constexpr double ConEffectLifetime = 4.0;
 constexpr double ConEffectGravity = 176.0;
 
@@ -81,6 +85,29 @@ bool IsBuiltInStayPutActorTile(std::int32_t tile) noexcept
     case 2121: // LIZMANSTAYPUT
     case 2631: // BOSS1STAYPUT
     case 4741: // BOSS4STAYPUT
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool UsesRespawnYVelocityTag(std::int32_t tile) noexcept
+{
+    switch (tile)
+    {
+    case 603:  // NAKED1
+    case 753:  // STATUE
+    case 1294: // PODFEM1
+    case 1312: // FEM1
+    case 1317: // FEM2
+    case 1321: // FEM3
+    case 1323: // FEM5
+    case 1325: // FEM4
+    case 1334: // FEM6
+    case 1336: // FEM8
+    case 1395: // FEM7
+    case 3450: // FEM9
+    case 4864: // FEM10
         return true;
     default:
         return false;
@@ -370,6 +397,9 @@ std::size_t Duke3DActorSystem::BuildActorsFromMap()
     for (std::size_t index = 0; index < world.sprites.size(); ++index)
     {
         BuildSprite &sprite = world.sprites[index];
+        if (sprite.texture == RespawnMapMarkerTile &&
+            sprite.extra < RespawnMarkerInitialCount)
+            sprite.extra = RespawnMarkerInitialCount;
         const Duke3DActorDefinition *definition = FindDefinition(sprite.texture);
         if (!definition || sprite.sector < 0 ||
             (sprite.flags & HiddenSpriteFlag) != 0)
@@ -500,6 +530,44 @@ bool Duke3DActorSystem::WasActorBlockedByWall(std::size_t spriteIndex) const noe
 {
     const Actor *actor = FindActor(spriteIndex);
     return actor && actor->lastMoveHitWall;
+}
+
+bool Duke3DActorSystem::CanRespawnTaggedActors(std::size_t spriteIndex) const noexcept
+{
+    const Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive || !imports_ || !imports_->world ||
+        !imports_->sprites || spriteIndex > static_cast<std::size_t>(INT16_MAX))
+        return false;
+
+    const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    return sprite && sprite->sector >= 0 &&
+        static_cast<std::size_t>(sprite->sector) < imports_->world->sectors.size();
+}
+
+bool Duke3DActorSystem::RespawnTaggedActors(std::size_t spriteIndex)
+{
+    if (!CanRespawnTaggedActors(spriteIndex))
+        return false;
+
+    const BuildSprite *source = imports_->sprites->Get(spriteIndex);
+    if (!source) return false;
+
+    const bool usesYVelocity = UsesRespawnYVelocityTag(source->texture);
+    const std::int32_t tag = usesYVelocity ? source->yVelocity : source->hitag;
+    if ((usesYVelocity && tag == 0) || (!usesYVelocity && tag < 0))
+        return true;
+
+    for (BuildSprite &marker : imports_->world->sprites)
+    {
+        if (marker.texture != RespawnMapMarkerTile ||
+            marker.lotag != tag ||
+            marker.extra >= RespawnMarkerStartCount)
+            continue;
+
+        marker.extra = RespawnMarkerStartCount;
+    }
+
+    return true;
 }
 
 bool Duke3DActorSystem::CanSpawnConSprite(std::size_t parentSpriteIndex,
@@ -1726,8 +1794,130 @@ void Duke3DActorSystem::FixedUpdate(double deltaSeconds,
         actors_.insert(actors_.end(), pendingActors_.begin(), pendingActors_.end());
         pendingActors_.clear();
     }
+    UpdateRespawnMarkers();
     UpdateProjectiles(step, player);
     UpdateConEffects(step);
+}
+
+void Duke3DActorSystem::UpdateRespawnMarkers()
+{
+    if (!imports_ || !imports_->world || !imports_->sprites)
+        return;
+
+    std::vector<std::size_t> readyMarkers;
+    auto &sprites = imports_->world->sprites;
+    for (std::size_t index = 0; index < sprites.size(); ++index)
+    {
+        BuildSprite &marker = sprites[index];
+        if (marker.texture != RespawnMapMarkerTile ||
+            marker.extra < RespawnMarkerStartCount)
+            continue;
+
+        if (marker.extra < RespawnMarkerSpawnCount)
+            ++marker.extra;
+        if (marker.extra >= RespawnMarkerSpawnCount)
+            readyMarkers.push_back(index);
+    }
+
+    for (const std::size_t markerIndex : readyMarkers)
+    {
+        if (!SpawnRespawnedSprite(markerIndex))
+        {
+            BuildSprite *marker = imports_->sprites->Get(markerIndex);
+            if (marker && marker->texture == RespawnMapMarkerTile)
+                marker->extra = static_cast<std::int16_t>(
+                    RespawnMarkerSpawnCount - 1);
+        }
+    }
+}
+
+bool Duke3DActorSystem::SpawnRespawnedSprite(std::size_t markerIndex)
+{
+    if (!imports_ || !imports_->world || !imports_->sprites ||
+        imports_->world->sprites.size() >= BuildMaxSprites ||
+        markerIndex >= imports_->world->sprites.size() ||
+        markerIndex > static_cast<std::size_t>(INT16_MAX))
+        return false;
+
+    const BuildSprite marker = imports_->world->sprites[markerIndex];
+    const std::int32_t tile = marker.hitag;
+    if (marker.texture != RespawnMapMarkerTile ||
+        marker.extra < RespawnMarkerSpawnCount ||
+        tile < 0 || tile > INT16_MAX)
+        return false;
+
+    const Duke3DActorDefinition *definition = FindDefinition(tile);
+    if (definition &&
+        actors_.size() + pendingActors_.size() >= MaximumConSpawnActors)
+        return false;
+
+    BuildSprite spawned = marker;
+    spawned.texture = static_cast<std::int16_t>(tile);
+    spawned.status = 1;
+    spawned.owner = static_cast<std::int16_t>(markerIndex);
+    spawned.flags = static_cast<std::uint16_t>(marker.flags & ~HiddenSpriteFlag);
+    if (definition)
+        spawned.flags = static_cast<std::uint16_t>(spawned.flags | 1u);
+    spawned.extra = 0;
+    spawned.xVelocity = 0;
+    spawned.yVelocity = 0;
+    spawned.zVelocity = 0;
+    spawned.voxelAsset = -1;
+    spawned.voxelScale = 32.0;
+    if (spawned.xRepeat == 0) spawned.xRepeat = 16;
+    if (spawned.yRepeat == 0) spawned.yRepeat = 32;
+    if (spawned.clipDistance == 0) spawned.clipDistance = 32;
+
+    auto &worldSprites = imports_->world->sprites;
+    const auto firstTransient = std::find_if(
+        worldSprites.begin(), worldSprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.extra == TransientSpriteExtra; });
+    const std::size_t createdIndex = static_cast<std::size_t>(
+        std::distance(worldSprites.begin(), firstTransient));
+    if (markerIndex >= createdIndex)
+        return false;
+
+    BuildSprite *storedMarker = imports_->sprites->Get(markerIndex);
+    if (!storedMarker) return false;
+    storedMarker->texture = -1;
+    storedMarker->flags = static_cast<std::uint16_t>(
+        storedMarker->flags | HiddenSpriteFlag);
+    storedMarker->extra = RespawnMarkerSpawnCount;
+
+    worldSprites.insert(firstTransient, spawned);
+
+    const auto shiftTransientIndex = [createdIndex](std::int32_t &index)
+    {
+        if (index >= 0 && static_cast<std::size_t>(index) >= createdIndex)
+            ++index;
+    };
+    for (Projectile &projectile : projectiles_)
+        shiftTransientIndex(projectile.spriteIndex);
+    for (ImpactEffect &impact : impacts_)
+        shiftTransientIndex(impact.spriteIndex);
+    for (ConEffectParticle &particle : conEffectParticles_)
+        shiftTransientIndex(particle.spriteIndex);
+    for (std::int32_t &index : conSpawnedSprites_)
+        shiftTransientIndex(index);
+    shiftTransientIndex(holodukeSpriteIndex_);
+
+    if (definition)
+    {
+        static constexpr double HealthScale[] = { 0.75, 1.0, 1.25, 1.5 };
+        const double scale = HealthScale[std::min<std::uint8_t>(difficulty_, 3)];
+        Actor actor;
+        actor.spriteIndex = createdIndex;
+        actor.baseTile = tile;
+        actor.health = std::max(1, static_cast<std::int32_t>(
+            std::lround(static_cast<double>(definition->health) * scale)));
+        actor.maximumHealth = actor.health;
+        actor.homePosition = spawned.position;
+        actor.stayPutSector = definition->stayPut ? spawned.sector : -1;
+        actor.patrolOutbound = true;
+        actors_.push_back(actor);
+    }
+    return true;
 }
 
 bool Duke3DActorSystem::IsActor(std::size_t spriteIndex) const noexcept

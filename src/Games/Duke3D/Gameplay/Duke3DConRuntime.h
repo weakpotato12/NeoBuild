@@ -105,6 +105,7 @@ private:
         Conditional,
         BreakActorScript,
         OperateFromActor,
+        RespawnTaggedActors,
         ApplyActorFall,
         ApplyActorHitRadius,
         SetVariable,

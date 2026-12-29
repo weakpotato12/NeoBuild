@@ -680,6 +680,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::OperateFromActor &&
                 (!interactions_ || !actors_ || !actors_->IsActor(spriteIndex)))
                 return false;
+            if (instruction.operation == Operation::RespawnTaggedActors &&
+                (!actors_ || !actors_->CanRespawnTaggedActors(spriteIndex)))
+                return false;
             if (instruction.operation == Operation::SpawnConSprite)
             {
                 if (instruction.value < 0 || instruction.value > INT16_MAX ||
@@ -1791,6 +1794,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "addstrength" ? Operation::AddActorStrength
                                               : Operation::AddEpisodeKillCredit;
             cursor += 2;
+        } else if (operation == "respawnhitag")
+        {
+            instruction.operation = Operation::RespawnTaggedActors;
+            ++cursor;
         } else if (operation == "nullop")
         {
             instruction.operation = Operation::NullOperation;
@@ -2708,6 +2715,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::OperateFromActor:
             if (interactions_ && actorContext)
                 (void)interactions_->OperateFromActor(actorContext->spriteIndex);
+            break;
+        case Operation::RespawnTaggedActors:
+            if (actors_ && actorContext)
+                (void)actors_->RespawnTaggedActors(actorContext->spriteIndex);
             break;
         case Operation::SetVariable:
             if (!writeVariable(instruction.name, instruction.value)) return false;

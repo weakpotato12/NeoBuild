@@ -105,6 +105,8 @@ public:
     bool KillActor(std::size_t spriteIndex) noexcept;
     bool ConsumeWasHitByWeapon(std::size_t spriteIndex) noexcept;
     bool WasActorBlockedByWall(std::size_t spriteIndex) const noexcept;
+    bool CanRespawnTaggedActors(std::size_t spriteIndex) const noexcept;
+    bool RespawnTaggedActors(std::size_t spriteIndex);
     bool CanSpawnConSprite(std::size_t parentSpriteIndex,
                            std::int32_t tile) const noexcept;
     std::int32_t SpawnConSprite(std::size_t parentSpriteIndex,
@@ -258,6 +260,8 @@ private:
                           const BuildVector3 &targetPosition);
     void UpdateProjectiles(double deltaSeconds, Duke3DPlayerController &player);
     void UpdateConEffects(double deltaSeconds);
+    void UpdateRespawnMarkers();
+    bool SpawnRespawnedSprite(std::size_t markerIndex);
     void UpdateHoloduke(const Duke3DPlayerController &player, double deltaSeconds);
     const BuildSprite *GetHolodukeSprite() const noexcept;
     void HideHolodukeSprite() noexcept;

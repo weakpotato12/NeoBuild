@@ -1656,6 +1656,116 @@ static void TestConNestedConditionParsing()
     engine.Shutdown();
 }
 
+static void TestConRespawnHitag()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON respawn test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON respawn test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite source;
+    source.position = { 512.0, 0.0, 8192.0 };
+    source.sector = 0;
+    source.status = 1;
+    source.texture = 32043;
+    source.flags = 1;
+    source.xRepeat = 16;
+    source.yRepeat = 32;
+    source.clipDistance = 32;
+    source.hitag = 700;
+    const std::int32_t sourceIndex = imports.sprites->Create(source);
+    Require(sourceIndex >= 0, "tagged-respawn source actor is created");
+
+    BuildSprite actorMarker;
+    actorMarker.position = { 768.0, 0.0, 8192.0 };
+    actorMarker.sector = 0;
+    actorMarker.texture = 9;
+    actorMarker.flags = 0x8000u;
+    actorMarker.lotag = 700;
+    actorMarker.hitag = 32044;
+    const std::int32_t actorMarkerIndex = imports.sprites->Create(actorMarker);
+    Require(actorMarkerIndex >= 0, "matching map actor-respawn marker is created");
+
+    BuildSprite pickupMarker = actorMarker;
+    pickupMarker.position = { 1024.0, 0.0, 8192.0 };
+    pickupMarker.hitag = 51;
+    const std::int32_t pickupMarkerIndex = imports.sprites->Create(pickupMarker);
+    Require(pickupMarkerIndex >= 0, "matching map pickup-respawn marker is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for CON respawn test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON respawn test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON respawn test");
+    Duke3DPickupSystem pickups;
+    Require(pickups.Initialize(imports),
+            "pickup system initializes for CON respawn test");
+
+    const std::string sourceText =
+        "actor 32043 20\n"
+        "    respawnhitag\n"
+        "enda\n"
+        "actor 32044 12\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 sourceText, &error),
+            "respawnhitag is parsed as a native zero-operand CON command");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "respawnhitag does not increase unsupported-command accounting");
+    actors.SetConRuntime(&runtime);
+
+    Require(runtime.RunActor(static_cast<std::size_t>(sourceIndex), 32043, 100.0),
+            "respawnhitag executes in its source actor context");
+    Require(world.sprites[static_cast<std::size_t>(actorMarkerIndex)].extra == 54 &&
+                world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].extra == 54,
+            "respawnhitag activates every hidden RESPAWN marker with the matching lotag");
+
+    for (int tic = 0; tic < 12; ++tic)
+        actors.FixedUpdate(1.0 / 30.0, player);
+
+    const std::size_t respawnedActorIndex = static_cast<std::size_t>(
+        std::distance(world.sprites.begin(),
+            std::find_if(world.sprites.begin(), world.sprites.end(),
+                [actorMarkerIndex](const BuildSprite &sprite)
+                {
+                    return sprite.texture == 32044 &&
+                        sprite.owner == actorMarkerIndex &&
+                        (sprite.flags & 0x8000u) == 0;
+                })));
+    Require(respawnedActorIndex < world.sprites.size() &&
+                actors.IsActor(respawnedActorIndex) &&
+                actors.GetHealth(respawnedActorIndex) == 12,
+            "tagged respawn restores a registered actor with its configured health");
+    Require(world.sprites[static_cast<std::size_t>(actorMarkerIndex)].texture == -1 &&
+                world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].texture == -1,
+            "consumed RESPAWN markers become hidden persistent tombstones");
+    Require(std::any_of(world.sprites.begin(), world.sprites.end(),
+                [pickupMarkerIndex](const BuildSprite &sprite)
+                {
+                    return sprite.texture == 51 &&
+                        sprite.owner == pickupMarkerIndex &&
+                        (sprite.flags & 0x8000u) == 0;
+                }) && pickups.IsPickupTile(51),
+            "tagged respawn also restores a normal collectible pickup sprite");
+
+    actors.SetConRuntime(nullptr);
+    pickups.Shutdown();
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestConOperate()
 {
     BuildEngine engine;
@@ -6593,6 +6703,7 @@ int RunDuke3DGameplayTests()
     TestConDebrisAndGuts();
     TestConAddKills();
     TestConNestedConditionParsing();
+    TestConRespawnHitag();
     TestConOperate();
     TestConActorSpawn();
     TestHolodukeLifecycle();

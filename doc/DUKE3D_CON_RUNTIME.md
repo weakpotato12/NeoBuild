@@ -383,6 +383,8 @@ be loaded; it does not prove original runtime behavior.
 
 ## Actor lifecycle commands
 
+`respawnhitag` takes no operands. It reads the executing actor's `hitag` (or `yvel` for the original female/statue respawn classes) and activates hidden map `RESPAWN` sprites whose `lotag` matches. Each activated marker advances for 12 actor tics, then creates its `hitag` tile at the marker position. Registered actor tiles join the actor system with their configured health; registered pickup tiles are restored as ordinary persistent pickup sprites. The marker is retained as a hidden persistent tombstone so sprite indexes and save ordering remain stable. This bounded path does not reproduce the original transporter-star presentation or multiplayer/monster-off filtering.
+
 `money COUNT`, `mail COUNT` and `paper COUNT` create between zero and 64
 tile-1233 MONEY, tile-4410 MAIL or tile-4460 PAPER visuals through the bounded
 transient effect pool. All three use the stock base-tile appearance, owner,
