@@ -2095,6 +2095,7 @@ static void TestConWackPlayer()
     const std::string source =
         "gamevar wackplayer_after 0 2\n"
         "actor 32053 20\n"
+        "    debug 314\n"
         "    wackplayer\n"
         "    setvar wackplayer_after 1\n"
         "enda\n";
@@ -2104,10 +2105,13 @@ static void TestConWackPlayer()
                                  source, &error),
             "wackplayer compiles as a native zero-operand command");
     Require(runtime.GetUnsupportedCommandCount() == 0,
-            "wackplayer is counted as supported");
+            "debug and wackplayer are counted as supported");
     actors.SetConRuntime(&runtime);
     Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32053, 128.0),
             "wackplayer executes from an actor context");
+    const std::vector<std::string> consoleLines = imports.console->GetLogLines();
+    Require(std::find(consoleLines.begin(), consoleLines.end(), "314") != consoleLines.end(),
+            "debug writes its numeric operand to the engine console");
     Require(player.GetWackPlayerReturnTicks() == 9 &&
                 world.camera.horizon == originalHorizon + 64 &&
                 runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),

@@ -119,6 +119,7 @@ private:
         AddPlayerWeapon,
         AddPlayerInventory,
         EndEpisode,
+        DebugConsoleOutput,
         RestartPlayer,
         WackPlayer,
         SetPlayerPaletteFlash,

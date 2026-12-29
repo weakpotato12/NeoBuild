@@ -9,6 +9,7 @@
 
 #include <Core/BuildWorld.h>
 #include <Geometry/BuildGeometry.h>
+#include <Systems/BuildConsole.h>
 
 #include <algorithm>
 #include <array>
@@ -1335,7 +1336,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "cstat" || operation == "count" ||
             operation == "endofgame" || operation == "spritepal" ||
             operation == "cactor" ||
-            operation == "addkills" || operation == "debug" ||
+            operation == "addkills" ||
             operation == "addstrength" || operation == "cstator" ||
             operation == "mail" || operation == "paper" ||
             operation == "clipdist" ||
@@ -1905,6 +1906,13 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 instruction.arguments[index] = operand;
                 ++cursor;
             }
+        } else if (operation == "debug")
+        {
+            if (cursor + 1 >= tokens.size() ||
+                !parseValue(tokens[cursor + 1], instruction.value))
+                return fail(commandToken, "debug requires one numeric operand");
+            instruction.operation = Operation::DebugConsoleOutput;
+            cursor += 2;
         } else if (operation == "endofgame")
         {
             if (cursor + 1 >= tokens.size() ||
@@ -2797,6 +2805,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::EndEpisode:
             if (episode_)
                 (void)episode_->EndGame(instruction.value);
+            break;
+        case Operation::DebugConsoleOutput:
+            if (imports_ && imports_->console)
+                imports_->console->AddLog(std::to_string(instruction.value));
             break;
         case Operation::RestartPlayer:
             if (episode_ && episode_->RequestPlayerRestart())
