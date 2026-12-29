@@ -845,6 +845,26 @@ static void TestPlayerFallReactions()
     {
         player.FixedUpdate(1.0 / 30.0);
     };
+    const BuildVector3 gravityTestPosition{ 0.0, 0.0, -100000.0 };
+    Require(player.TeleportTo(gravityTestPosition, 0, 0),
+            "player is placed safely above the floor for startup-gravity tests");
+    tick();
+    const double sharewareFallStep =
+        world.camera.position.z - gravityTestPosition.z;
+    Require(std::abs(sharewareFallStep - 80.0) < 0.001,
+            "shareware player fall retains gc-zero plus the original 80-unit step");
+    player.SetStartupGravity(176);
+    Require(player.TeleportTo(gravityTestPosition, 0, 0),
+            "player resets to the same height for Atomic gravity");
+    tick();
+    const double atomicFallStep =
+        world.camera.position.z - gravityTestPosition.z;
+    Require(std::abs(atomicFallStep - 256.0) < 0.001,
+            "Atomic gc changes the player fall step using the original gc-plus-80 rule");
+    player.SetStartupGravity(0);
+    Require(player.TeleportTo(gravityTestPosition, 0, 0),
+            "player returns to the shareware fall baseline before damage tests");
+
     const std::int64_t floorLimit =
         static_cast<std::int64_t>(world.sectors[0].floorZ) - 40 * 256;
     const double shortFallStart = static_cast<double>(floorLimit - 65600);

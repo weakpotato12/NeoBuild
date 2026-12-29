@@ -55,7 +55,9 @@ USER/DEFS sound-definition loader.
   sets starting armor; Atomic slot four sets maximum armor. RPG, pipe-bomb,
   trip-mine and Devastator blast radii also update
   their supported weapon profiles. Only the 30-value Atomic layout provides
-  gravity in slot eight; the 22-value shareware slot is the RPG blast radius.
+  gravity in slot eight; it drives both actor fall and the original player
+  `gc + 80` per-tic gravity step. The 22-value shareware slot is the RPG
+  blast radius and retains the `gc == 0` player-gravity baseline.
   The multiplayer item-respawn timer now drives an in-place red/yellow/green
   marker for self-owned static map pickups when `respawnItems` is enabled;
   player-dropped pickups remain non-respawning. Actor-respawn timing, default

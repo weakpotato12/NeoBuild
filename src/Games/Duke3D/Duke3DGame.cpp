@@ -990,6 +990,8 @@ bool Duke3DGame::StartGameplaySystems()
                 startup.maximumPlayerHealth, startup.maximumArmor,
                 startup.startingArmor, ammoLimits);
             player_.SetStartupFriction(startup.runningFriction);
+            if (startup.atomicLayout)
+                player_.SetStartupGravity(startup.gravity);
             weapons_.SetStartupBlastRadii(startup.blastRadii);
         }
         pickups_.SetRespawnOptions(settings_.respawnItems, startup.respawnItemTime);

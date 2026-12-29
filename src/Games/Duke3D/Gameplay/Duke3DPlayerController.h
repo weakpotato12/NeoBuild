@@ -27,6 +27,7 @@ public:
     void SetMovementOptions(bool alwaysRun, double mouseSensitivity,
                             bool invertMouse, std::uint8_t screenTilting = 1) noexcept;
     void SetStartupFriction(std::int32_t friction) noexcept;
+    void SetStartupGravity(std::int32_t gravity) noexcept;
     void SetTraversalProfile(const Duke3DTraversalProfile &profile) noexcept;
     void SetActorSystem(const Duke3DActorSystem *actors) noexcept;
     void ClearInputState() noexcept;
@@ -129,6 +130,7 @@ private:
     std::int32_t playerSprite_ = -1;
     double verticalSpeed_ = 0.0;
     std::int64_t verticalVelocity_ = 0;
+    std::int64_t playerGravityPerTic_ = 80;
     std::int64_t horizontalVelocityX_ = 0;
     std::int64_t horizontalVelocityY_ = 0;
     double movementTicAccumulator_ = 0.0;

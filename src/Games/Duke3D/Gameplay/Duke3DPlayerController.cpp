@@ -65,6 +65,7 @@ bool Duke3DPlayerController::Initialize(const BuildGameImports &imports)
 
     imports_ = &imports;
     baseFriction_ = PlayerBaseFriction;
+    playerGravityPerTic_ = PlayerGravityPerTic;
     keysDown_.fill(false);
     verticalSpeed_ = 0.0;
     verticalVelocity_ = 0;
@@ -197,6 +198,15 @@ void Duke3DPlayerController::SetMovementOptions(bool alwaysRun, double mouseSens
 void Duke3DPlayerController::SetStartupFriction(std::int32_t friction) noexcept
 {
     baseFriction_ = std::clamp<std::int64_t>(friction, 1, 65535);
+}
+
+void Duke3DPlayerController::SetStartupGravity(std::int32_t gravity) noexcept
+{
+    // PLAYER.C adds gc + 80 each native player tic. The 22-value shareware
+    // GAMSTARTUP has no gc slot and retains the default 80-unit increment.
+    playerGravityPerTic_ = std::clamp<std::int64_t>(
+        static_cast<std::int64_t>(gravity) + PlayerGravityPerTic,
+        PlayerGravityPerTic, PlayerMaximumFallSpeed);
 }
 
 void Duke3DPlayerController::SetTraversalProfile(const Duke3DTraversalProfile &profile) noexcept
@@ -1354,7 +1364,8 @@ void Duke3DPlayerController::UpdateVerticalMovement(double deltaSeconds)
     }
 
     // Duke3D stores vertical velocity in BUILD Z units per player tic.
-    // The original PLAYER.C adds gc + 80; gc is zero in the referenced release.
+    // The stock 22-value shareware layout leaves gc at zero; Atomic startup
+    // can override this increment through its 30-value gravity field.
     const bool spriteBridge = IsOnSpriteBridge(range);
     const std::int64_t floorOffset = shallowWater && !spriteBridge
         ? PlayerShallowWaterGroundOffset : PlayerGroundOffset;
@@ -1392,7 +1403,7 @@ void Duke3DPlayerController::UpdateVerticalMovement(double deltaSeconds)
         } else
         {
             grounded_ = false;
-            verticalVelocity_ += PlayerGravityPerTic;
+            verticalVelocity_ += playerGravityPerTic_;
             if (verticalVelocity_ >= PlayerMaximumFallSpeed)
                 verticalVelocity_ = PlayerMaximumFallSpeed;
 
