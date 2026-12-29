@@ -82,7 +82,7 @@ bool IsRecognizedConControl(const std::string &operation)
         "cstat", "cstator", "cactor", "spritepal", "strength", "sizeat",
         "resetactioncount", "resetcount", "stop", "killit", "lotsofglass",
         "lotsofcolour", "spawn", "debris", "guts", "shoot", "sound",
-        "soundonce", "pkick", "getlastpal", "operate", "randomangle",
+        "soundonce", "mikesnd", "pkick", "getlastpal", "operate", "randomangle",
         "getv", "geth", "setactor", "setvarvar", "addvarvar",
         "ifaction", "ifactioncount", "ifactor", "ifai", "ifangdif",
         "ifcansee", "ifcanseetarget", "ifcount", "ifgapzl", "ifhitweapon",
@@ -104,6 +104,7 @@ bool IsRecognizedConControl(const std::string &operation)
         "ifawayfromwall", "ifinrange", "ifpdistg", "ifpdistl", "ifpinventory",
         "addphealth", "addweapon", "addkills", "addstrength", "tossweapon",
         "money", "endofgame", "respawnhitag", "count", "palfrom", "stopsound",
+        "mikesnd",
         "resetplayer", "clipdist", "pstomp", "seekplayer", "globalsound"
     };
     for (const char *name : operations)
@@ -730,6 +731,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     !actors_->CanPlayConSound(spriteIndex, instruction.value))
                     return false;
             }
+            if (instruction.operation == Operation::PlayActorSoundFromYVelocity &&
+                (!actors_ || !actors_->CanPlayConSoundFromYVelocity(spriteIndex)))
+                return false;
             if ((instruction.operation == Operation::StopNumberedSound ||
                  instruction.operation == Operation::PlayGlobalSound) &&
                 (!actors_ || !actors_->CanPlayGlobalConSound(instruction.value)))
@@ -1805,6 +1809,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         } else if (operation == "tossweapon")
         {
             instruction.operation = Operation::TossCurrentWeapon;
+            ++cursor;
+        } else if (operation == "mikesnd")
+        {
+            instruction.operation = Operation::PlayActorSoundFromYVelocity;
             ++cursor;
         } else if (operation == "nullop")
         {
@@ -2890,6 +2898,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actors_ && actorContext)
                 (void)actors_->PlayConSound(actorContext->spriteIndex,
                                              instruction.value, true);
+            break;
+        case Operation::PlayActorSoundFromYVelocity:
+            if (actors_ && actorContext)
+                (void)actors_->PlayConSoundFromYVelocity(actorContext->spriteIndex);
             break;
         case Operation::StopNumberedSound:
             if (actors_) (void)actors_->StopConSound(instruction.value);

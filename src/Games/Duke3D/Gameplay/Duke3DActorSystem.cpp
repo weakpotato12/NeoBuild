@@ -1159,6 +1159,22 @@ bool Duke3DActorSystem::PlayConSound(std::size_t spriteIndex,
         sprite->sector, {}, false, static_cast<std::int32_t>(spriteIndex)) > 0;
 }
 
+bool Duke3DActorSystem::CanPlayConSoundFromYVelocity(
+    std::size_t spriteIndex) const noexcept
+{
+    const BuildSprite *sprite = imports_ && imports_->sprites
+        ? imports_->sprites->Get(spriteIndex) : nullptr;
+    return sprite && CanPlayConSound(spriteIndex, sprite->yVelocity);
+}
+
+bool Duke3DActorSystem::PlayConSoundFromYVelocity(std::size_t spriteIndex)
+{
+    if (!CanPlayConSoundFromYVelocity(spriteIndex))
+        return false;
+    const BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    return sprite && PlayConSound(spriteIndex, sprite->yVelocity, true);
+}
+
 bool Duke3DActorSystem::PlayGlobalConSound(std::int32_t soundNumber,
                                            std::int32_t playerSpriteIndex)
 {

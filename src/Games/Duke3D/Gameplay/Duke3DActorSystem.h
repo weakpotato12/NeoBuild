@@ -136,6 +136,8 @@ public:
     bool CanPlayGlobalConSound(std::int32_t soundNumber) const noexcept;
     bool PlayConSound(std::size_t spriteIndex, std::int32_t soundNumber,
                       bool onlyIfNotPlaying);
+    bool CanPlayConSoundFromYVelocity(std::size_t spriteIndex) const noexcept;
+    bool PlayConSoundFromYVelocity(std::size_t spriteIndex);
     bool PlayGlobalConSound(std::int32_t soundNumber,
                             std::int32_t playerSpriteIndex);
     bool StopConSound(std::int32_t soundNumber);

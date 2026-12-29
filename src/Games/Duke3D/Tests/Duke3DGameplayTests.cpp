@@ -1880,6 +1880,68 @@ static void TestConTossWeapon()
     engine.Shutdown();
 }
 
+static void TestConMikesnd()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON mikesnd test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON mikesnd test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for CON mikesnd test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON mikesnd test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON mikesnd test");
+
+    BuildSprite actor;
+    actor.position = { 512.0, 0.0, 8192.0 };
+    actor.sector = 0;
+    actor.status = 1;
+    actor.texture = 32051;
+    actor.flags = 1;
+    actor.xRepeat = 16;
+    actor.yRepeat = 32;
+    actor.clipDistance = 32;
+    actor.yVelocity = 17;
+    const std::int32_t actorIndex = imports.sprites->Create(actor);
+    Require(actorIndex >= 0, "mikesnd actor sprite is created");
+
+    const std::string source =
+        "gamevar mikesnd_next 0 2\n"
+        "actor 32051 20\n"
+        "    mikesnd\n"
+        "    setvar mikesnd_next 1\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 source, &error),
+            "mikesnd parses as a native zero-operand CON command");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "mikesnd is counted as supported");
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32051, 128.0),
+            "mikesnd executes in the actor context even without an audio backend");
+    Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                     "mikesnd_next") == 1,
+            "mikesnd reads the sprite yVelocity sound id and continues to the next statement");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestConOperate()
 {
     BuildEngine engine;
@@ -6819,6 +6881,7 @@ int RunDuke3DGameplayTests()
     TestConNestedConditionParsing();
     TestConRespawnHitag();
     TestConTossWeapon();
+    TestConMikesnd();
     TestConOperate();
     TestConActorSpawn();
     TestHolodukeLifecycle();

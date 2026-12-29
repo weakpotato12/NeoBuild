@@ -55,7 +55,7 @@ numbered actor sound and
 live sprite size/cstat/palette/clip-distance commands, transient `money`,
 `mail` and `paper` scatter, per-actor `sleeptime` sleep/wake state with save-version-15
 persistence, native zero-operand `nullop`, timed single-player `pkick` with `ifp pkicking`,
-actor-context nearby-sector `operate` through registered world rules, native bounded `tossweapon`/`checkweapons` pickup-or-explosion behavior for represented weapons, tagged `respawnhitag` activation and delayed persistent respawn of matching map-marker target tiles,
+actor-context nearby-sector `operate` through registered world rules, native bounded `mikesnd` actor-yvel sound playback and `tossweapon`/`checkweapons` pickup-or-explosion behavior for represented weapons, tagged `respawnhitag` activation and delayed persistent respawn of matching map-marker target tiles,
 signed episode kill
 credit plus actorstayput clearing via `addkills`, nearest-scope actor-script
 `break`,

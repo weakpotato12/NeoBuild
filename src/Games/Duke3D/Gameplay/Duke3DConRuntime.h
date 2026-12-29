@@ -130,6 +130,7 @@ private:
         ShootConProjectile,
         PlayActorSound,
         PlayActorSoundOnce,
+        PlayActorSoundFromYVelocity,
         StopNumberedSound,
         PlayGlobalSound,
         SetActorSizeTo,
