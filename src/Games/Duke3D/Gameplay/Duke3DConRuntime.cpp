@@ -1208,6 +1208,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "definelevelname" || operation == "definevolumename" ||
             operation == "defineskillname" || operation == "definesound" ||
             operation == "music" || operation == "money" ||
+            operation == "mail" || operation == "paper" ||
             operation == "endofgame" || operation == "respawnhitag" ||
             operation == "runningspeed" || operation == "startarmorhealth" ||
             operation == "clipdist" || operation == "pstomp" ||
