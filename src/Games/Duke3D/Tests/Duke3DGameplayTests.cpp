@@ -3576,7 +3576,7 @@ static void TestScriptRuntime()
     sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::LeftControl);
     Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
                 playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 11417,
-            "ifp evaluates alive, shrink, vertical/facing, running, ducking and active inventory states");
+            "ifp evaluates alive, higher/facing, running, ducking and active inventory states");
 
     sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::LeftShift);
     sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::LeftControl);
