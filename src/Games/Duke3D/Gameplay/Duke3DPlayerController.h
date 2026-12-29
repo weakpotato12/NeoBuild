@@ -29,6 +29,7 @@ public:
     void SetTraversalProfile(const Duke3DTraversalProfile &profile) noexcept;
     void SetActorSystem(const Duke3DActorSystem *actors) noexcept;
     void ClearInputState() noexcept;
+    bool IsInputKeyDown(BuildKey key) const noexcept { return IsDown(key); }
     bool Respawn() noexcept;
 
     const Duke3DPlayerState &GetState() const noexcept;

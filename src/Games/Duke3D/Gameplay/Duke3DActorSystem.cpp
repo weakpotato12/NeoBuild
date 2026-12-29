@@ -877,6 +877,12 @@ bool Duke3DActorSystem::IsBadGuy(std::size_t spriteIndex) const noexcept
     return definition && definition->attackType != Duke3DActorAttackType::Passive;
 }
 
+bool Duke3DActorSystem::IsActorNotStayPut(std::size_t spriteIndex) const noexcept
+{
+    const Actor *actor = FindActor(spriteIndex);
+    return actor && actor->alive && actor->stayPutSector == -1;
+}
+
 bool Duke3DActorSystem::EnsureConActorDefinition(std::int32_t tile, std::int32_t health)
 {
     if (tile < 0 || tile > INT16_MAX || health <= 0 || health > 1000000)
@@ -1101,7 +1107,6 @@ bool Duke3DActorSystem::RestoreSaveState(
     {
         const Duke3DActorSaveState &saved = state[index];
         if (saved.spriteIndex != actors_[index].spriteIndex ||
-            saved.baseTile != actors_[index].baseTile ||
             saved.baseTile < 0 || saved.baseTile > INT16_MAX || saved.health < 0 ||
             !std::isfinite(saved.horizontalVelocity) ||
             !std::isfinite(saved.verticalVelocity) ||
@@ -1120,11 +1125,35 @@ bool Duke3DActorSystem::RestoreSaveState(
             return false;
     }
 
+    std::unordered_map<std::int32_t, Duke3DActorDefinition> replacementDefinitions;
+    try
+    {
+        replacementDefinitions = definitions_;
+        for (std::size_t index = 0; index < state.size(); ++index)
+        {
+            const std::int32_t tile = state[index].baseTile;
+            if (replacementDefinitions.find(tile) != replacementDefinitions.end())
+                continue;
+            const auto original = replacementDefinitions.find(actors_[index].baseTile);
+            if (original == replacementDefinitions.end()) return false;
+            Duke3DActorDefinition definition = original->second;
+            definition.tile = tile;
+            replacementDefinitions.emplace(tile, definition);
+        }
+    }
+    catch (...)
+    {
+        return false;
+    }
+    definitions_.swap(replacementDefinitions);
+
     killCount_ = 0;
     for (std::size_t index = 0; index < state.size(); ++index)
     {
         Actor &actor = actors_[index];
         actor.baseTile = state[index].baseTile;
+        const Duke3DActorDefinition *definition = FindDefinition(actor.baseTile);
+        if (definition) actor.maximumHealth = definition->health;
         actor.health = state[index].health;
         actor.horizontalVelocity = state[index].horizontalVelocity;
         actor.verticalVelocity = state[index].verticalVelocity;
@@ -1191,6 +1220,14 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
     if (motion.randomAngle &&
         conRuntime_->ConsumeActorRandomAngle(actor.spriteIndex, &randomAngle))
         sprite.angle = static_cast<std::int16_t>(randomAngle);
+
+    if (motion.dodgeBullet && IsPlayerProjectileNear(actor.spriteIndex))
+    {
+        const std::uint32_t randomTurn =
+            conRuntime_->ConsumeActorRandomValue(actor.spriteIndex);
+        (void)DodgeActorFromProjectile(actor.spriteIndex,
+            512 + static_cast<std::int32_t>(randomTurn % 1025u));
+    }
 
     const BuildCamera &camera = imports_->world->camera;
     const auto angleToPlayer = [&](double targetX, double targetY)

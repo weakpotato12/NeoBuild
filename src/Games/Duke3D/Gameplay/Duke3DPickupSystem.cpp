@@ -42,6 +42,7 @@ bool ParseInventoryName(const std::string &name, Duke3DInventoryItem &item)
     else if (name == "scuba") item = Duke3DInventoryItem::ScubaGear;
     else if (name == "nightvision") item = Duke3DInventoryItem::NightVision;
     else if (name == "boots") item = Duke3DInventoryItem::ProtectiveBoots;
+    else if (name == "holoduke") item = Duke3DInventoryItem::Holoduke;
     else return false;
     return true;
 }
@@ -88,6 +89,8 @@ bool Duke3DPickupSystem::Initialize(const BuildGameImports &imports)
     RegisterDefinition({ 52, Duke3DPickupKind::Health, 30, 0 }); // Six-pack
     RegisterDefinition({ 53, Duke3DPickupKind::Inventory, 1,
                          static_cast<std::int32_t>(Duke3DInventoryItem::Medkit) });
+    RegisterDefinition({ 1348, Duke3DPickupKind::Inventory, 1,
+                         static_cast<std::int32_t>(Duke3DInventoryItem::Holoduke) });
     RegisterDefinition({ 54, Duke3DPickupKind::Armor, 50, 0 }); // Shield
 
     RegisterDefinition({ 37, Duke3DPickupKind::Ammo, 10,
@@ -305,6 +308,18 @@ std::size_t Duke3DPickupSystem::FixedUpdate(Duke3DPlayerController &player)
     }
 
     return collectedThisTick;
+}
+
+bool Duke3DPickupSystem::IsPickupTile(std::int32_t tile) const noexcept
+{
+    return definitions_.find(tile) != definitions_.end();
+}
+
+bool Duke3DPickupSystem::IsInventoryPickupTile(std::int32_t tile) const noexcept
+{
+    const auto found = definitions_.find(tile);
+    return found != definitions_.end() &&
+        found->second.kind == Duke3DPickupKind::Inventory;
 }
 
 std::size_t Duke3DPickupSystem::GetCollectedCount() const noexcept

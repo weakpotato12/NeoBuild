@@ -46,6 +46,7 @@ enum class Duke3DInventoryItem : std::uint8_t
     ScubaGear,
     NightVision,
     ProtectiveBoots,
+    Holoduke,
     Count
 };
 
@@ -99,6 +100,7 @@ public:
         std::int32_t drowningDamageAccumulator = 0;
         std::uint8_t jetpackStartupTic = 0;
         std::uint32_t fallDamageRandomSeed = 1;
+        bool holodukeDeployed = false;
     };
 
     Duke3DPlayerState() noexcept
@@ -159,6 +161,8 @@ public:
     {
         return GetInventoryCount(item) > 0;
     }
+    bool IsHolodukeDeployed() const noexcept { return holodukeDeployed_; }
+    void SetHolodukeDeployed(bool deployed) noexcept { holodukeDeployed_ = deployed; }
 
     bool HasKeycard(Duke3DKeycard key) const noexcept
     {
@@ -183,6 +187,7 @@ public:
         scubaRemaining_ = 0.0;
         nightVisionRemaining_ = 0.0;
         bootsRemaining_ = 0.0;
+        holodukeDeployed_ = false;
         ResetAirSupply();
         ResetJetpackStartupTic();
     }
@@ -321,8 +326,14 @@ public:
     bool UseInventoryItem(Duke3DInventoryItem item) noexcept
     {
         const std::size_t index = static_cast<std::size_t>(item);
-        if (index >= inventory_.size() || inventory_[index] <= 0 || health_ <= 0)
+        if (index >= inventory_.size() || health_ <= 0)
             return false;
+        if (item == Duke3DInventoryItem::Holoduke && holodukeDeployed_)
+        {
+            holodukeDeployed_ = false;
+            return true;
+        }
+        if (inventory_[index] <= 0) return false;
 
         switch (item)
         {
@@ -344,6 +355,9 @@ public:
             break;
         case Duke3DInventoryItem::ProtectiveBoots:
             bootsRemaining_ = std::min(180.0, bootsRemaining_ + 30.0);
+            break;
+        case Duke3DInventoryItem::Holoduke:
+            holodukeDeployed_ = true;
             break;
         case Duke3DInventoryItem::Count:
         default:
@@ -430,6 +444,7 @@ public:
         data.drowningDamageAccumulator = drowningDamageAccumulator_;
         data.jetpackStartupTic = jetpackStartupTic_;
         data.fallDamageRandomSeed = fallDamageRandomSeed_;
+        data.holodukeDeployed = holodukeDeployed_;
         return data;
     }
 
@@ -470,6 +485,7 @@ public:
         drowningDamageAccumulator_ = data.drowningDamageAccumulator;
         jetpackStartupTic_ = data.jetpackStartupTic;
         fallDamageRandomSeed_ = data.fallDamageRandomSeed;
+        holodukeDeployed_ = data.holodukeDeployed;
         ownedWeapons_[static_cast<std::size_t>(Duke3DWeapon::Kick)] = true;
         return true;
     }
@@ -512,4 +528,5 @@ private:
     std::int32_t drowningDamageAccumulator_ = 0;
     std::uint8_t jetpackStartupTic_ = 0;
     std::uint32_t fallDamageRandomSeed_ = 1;
+    bool holodukeDeployed_ = false;
 };

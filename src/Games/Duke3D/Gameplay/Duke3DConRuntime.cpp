@@ -3,6 +3,7 @@
 #include "Duke3DActorSystem.h"
 #include "Duke3DDataFile.h"
 #include "Duke3DPlayerController.h"
+#include "Duke3DPickupSystem.h"
 #include "Duke3DWorldInteraction.h"
 
 #include <Core/BuildWorld.h>
@@ -510,6 +511,10 @@ void Duke3DConRuntime::Shutdown() noexcept
     player_ = nullptr;
     interactions_ = nullptr;
     actors_ = nullptr;
+    pickups_ = nullptr;
+    respawnMonsters_ = false;
+    respawnItems_ = false;
+    respawnInventory_ = false;
     variables_.clear();
     constants_.clear();
     states_.clear();
@@ -563,6 +568,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     std::set<std::string> activeStates;
     std::set<std::string> createdVariables;
     bool requiresShootTargetQuery = false;
+    bool requiresSeeTargetQuery = false;
     std::function<bool(const std::vector<Instruction> &, std::size_t,
                        std::size_t &)> isSupported;
     isSupported = [&](const std::vector<Instruction> &instructions,
@@ -575,6 +581,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::Conditional &&
                 instruction.nativeCondition == NativeCondition::CanShootTarget)
                 requiresShootTargetQuery = true;
+            if (instruction.operation == Operation::Conditional &&
+                instruction.nativeCondition == NativeCondition::CanSeeTarget)
+                requiresSeeTargetQuery = true;
             if (instruction.operation == Operation::NoOp)
                 return false;
             if (instruction.operation == Operation::AddPlayerAmmo ||
@@ -585,13 +594,16 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     instruction.value2 < 0)
                     return false;
             }
+            if (instruction.operation == Operation::SetActorTile &&
+                (!actors_ || !actors_->CanSetActorTile(spriteIndex, instruction.value)))
+                return false;
             if (instruction.operation == Operation::AddPlayerInventory)
             {
                 const bool supportedInventory = instruction.value == 0 ||
                     instruction.value == 1 || instruction.value == 2 ||
-                    instruction.value == 4 || instruction.value == 6 ||
-                    instruction.value == 7 || instruction.value == 9 ||
-                    instruction.value == 10;
+                    instruction.value == 3 || instruction.value == 4 ||
+                    instruction.value == 6 || instruction.value == 7 ||
+                    instruction.value == 9 || instruction.value == 10;
                 if (!supportedInventory || instruction.value2 < 0)
                     return false;
                 if (instruction.value == 6 &&
@@ -813,12 +825,25 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     }
     const bool canShootTarget = requiresShootTargetQuery && imports_ && actors_ &&
         CanActorShootTarget(*imports_, actors_, spriteIndex, playerDistance);
+    bool canSeeTarget = false;
+    if (requiresSeeTargetQuery && imports_ && imports_->geometry &&
+        imports_->world && spriteIndex < imports_->world->sprites.size())
+    {
+        const BuildSprite &sprite = imports_->world->sprites[spriteIndex];
+        const BuildCamera &camera = imports_->world->camera;
+        state.randomSeed = state.randomSeed * 1664525u + 1013904223u;
+        BuildVector3 origin = sprite.position;
+        origin.z -= static_cast<double>(state.randomSeed & 41u) * 256.0;
+        canSeeTarget = imports_->geometry->CanSee(
+            origin, sprite.sector, camera.position, camera.sector);
+    }
     const ActorContext context{
         spriteIndex,
         tile,
         spawnedByTile,
         std::max(0.0, playerDistance),
         canSeePlayer,
+        canSeeTarget,
         canShootTarget,
         hitByWeapon,
         actorHealth,
@@ -1056,7 +1081,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "ifbulletnear" || operation == "ifrespawn" ||
             operation == "ifnotmoving" || operation == "ifawayfromwall" ||
             operation == "ifcanseetarget" || operation == "ifnosounds" ||
-            operation == "ifinouterspace")
+            operation == "ifinouterspace" || operation == "ifdeployed")
             return 0;
         return std::nullopt;
     };
@@ -1254,13 +1279,20 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             conditional.conditionSupported = isVariableCondition(operation) ||
                 operation == "ifpdistl" || operation == "ifpdistg" ||
                 operation == "ifcansee" || operation == "ifcanshoottarget" ||
-                operation == "ifhitweapon" || operation == "ifdead" ||
-                operation == "ifnotmoving" ||
+                operation == "ifcanseetarget" || operation == "ifbulletnear" ||
+                operation == "ifnosounds" || operation == "ifrespawn" ||
+                operation == "ifsquished" || operation == "ifhitspace" ||
+                operation == "ifmultiplayer" || operation == "ifinspace" ||
+                operation == "ifinouterspace" || operation == "ifactornotstayput" ||
+                operation == "ifdeployed" || operation == "ifhitweapon" ||
+                operation == "ifdead" || operation == "ifnotmoving" ||
                 operation == "ifawayfromwall" || operation == "ifactor" ||
-                operation == "ifspawnedby" || operation == "ifonwater" || operation == "ifinwater" ||
-                operation == "ifoutside" || operation == "ifgapzl" ||
-                operation == "iffloordistl" || operation == "ifceilingdistl" ||
-                operation == "ifai" ||
+                operation == "ifspawnedby" || operation == "ifonwater" ||
+                operation == "ifinwater" || operation == "ifoutside" ||
+                operation == "ifgapzl" || operation == "iffloordistl" ||
+                operation == "ifceilingdistl" || operation == "ifpinventory" ||
+                operation == "ifgotweaponce" || operation == "ifspritepal" ||
+                operation == "ifangdiffl" || operation == "ifai" ||
                 operation == "ifaction" || operation == "ifmove" ||
                 operation == "ifactioncount" || operation == "ifcount" ||
                 operation == "ifstrength" || operation == "ifphealthl" ||
@@ -1304,15 +1336,30 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 conditional.nativeCondition = operation == "iffloordistl"
                     ? NativeCondition::FloorDistanceLessOrEqual
                     : NativeCondition::CeilingDistanceLessOrEqual;
+            } else if (operation == "ifpinventory")
+            {
+                if (!parseValue(tokens[cursor], conditional.value) ||
+                    !parseValue(tokens[cursor + 1], conditional.compareValue) ||
+                    conditional.value < 0 || conditional.value > 10 ||
+                    conditional.compareValue < 0)
+                    return fail(commandToken, "invalid ifpinventory operands");
+                conditional.nativeCondition = NativeCondition::PlayerInventory;
             } else if (operation == "ifactor" || operation == "ifgapzl" ||
-                       operation == "ifspawnedby")
+                       operation == "ifspawnedby" || operation == "ifspritepal")
             {
                 if (!parseValue(tokens[cursor], conditional.compareValue))
                     return fail(commandToken, "invalid " + operation + " operand");
                 conditional.nativeCondition = operation == "ifactor"
                     ? NativeCondition::ActorTileEquals
                     : operation == "ifgapzl" ? NativeCondition::GapZLess
-                                              : NativeCondition::SpawnedByTile;
+                    : operation == "ifspritepal" ? NativeCondition::SpritePaletteEquals
+                                                 : NativeCondition::SpawnedByTile;
+            } else if (operation == "ifangdiffl")
+            {
+                if (!parseValue(tokens[cursor], conditional.compareValue) ||
+                    conditional.compareValue < 0)
+                    return fail(commandToken, "invalid ifangdiffl operand");
+                conditional.nativeCondition = NativeCondition::AngleDifferenceLessOrEqual;
             } else if (operation == "ifnotmoving")
                 conditional.nativeCondition = NativeCondition::LastMoveHitWall;
             else if (operation == "ifawayfromwall")
@@ -1327,6 +1374,28 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 conditional.nativeCondition = NativeCondition::CanSeePlayer;
             else if (operation == "ifcanshoottarget")
                 conditional.nativeCondition = NativeCondition::CanShootTarget;
+            else if (operation == "ifcanseetarget")
+                conditional.nativeCondition = NativeCondition::CanSeeTarget;
+            else if (operation == "ifbulletnear")
+                conditional.nativeCondition = NativeCondition::BulletNear;
+            else if (operation == "ifnosounds")
+                conditional.nativeCondition = NativeCondition::NoSounds;
+            else if (operation == "ifrespawn")
+                conditional.nativeCondition = NativeCondition::Respawn;
+            else if (operation == "ifsquished")
+                conditional.nativeCondition = NativeCondition::IsSquished;
+            else if (operation == "ifhitspace")
+                conditional.nativeCondition = NativeCondition::PlayerHitSpace;
+            else if (operation == "ifmultiplayer" || operation == "ifgotweaponce")
+                conditional.nativeCondition = NativeCondition::Multiplayer;
+            else if (operation == "ifinspace")
+                conditional.nativeCondition = NativeCondition::InSpace;
+            else if (operation == "ifinouterspace")
+                conditional.nativeCondition = NativeCondition::InOuterSpace;
+            else if (operation == "ifactornotstayput")
+                conditional.nativeCondition = NativeCondition::ActorNotStayPut;
+            else if (operation == "ifdeployed")
+                conditional.nativeCondition = NativeCondition::HolodukeDeployed;
             else if (operation == "ifhitweapon")
                 conditional.nativeCondition = NativeCondition::HitByWeapon;
             else if (operation == "ifdead")
@@ -1412,6 +1481,13 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             instruction.operation = Operation::AddPlayerHealth;
             if (!parseValue(tokens[cursor + 1], instruction.value))
                 return fail(commandToken, "invalid addphealth operand");
+            cursor += 2;
+        } else if (operation == "cactor" && cursor + 1 < tokens.size())
+        {
+            if (!parseValue(tokens[cursor + 1], instruction.value) ||
+                instruction.value < 0 || instruction.value > INT16_MAX)
+                return fail(commandToken, "invalid cactor tile");
+            instruction.operation = Operation::SetActorTile;
             cursor += 2;
         } else if ((operation == "addammo" || operation == "addweapon" ||
                     operation == "addinventory") && cursor + 2 < tokens.size())
@@ -1947,6 +2023,22 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return false;
             }
         }
+        for (const auto &entry : actorScripts_)
+        {
+            const auto strength = actorStrengths_.find(entry.first);
+            const std::int32_t health = strength == actorStrengths_.end()
+                ? 1 : strength->second;
+            if (!actors_->EnsureConActorDefinition(entry.first, health))
+            {
+                if (error) *error = "could not register an actor CON tile";
+                return false;
+            }
+        }
+        if (!actors_->RegisterConActorSprites())
+        {
+            if (error) *error = "could not register map sprites declared by CON";
+            return false;
+        }
         for (const auto &entry : actorStrengths_)
             actors_->SetActorStrength(entry.first, entry.second);
     }
@@ -2026,6 +2118,97 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     break;
                 case NativeCondition::CanSeePlayer:
                     condition = actorContext->canSeePlayer;
+                    break;
+                case NativeCondition::CanSeeTarget:
+                    condition = actorContext->canSeeTarget;
+                    break;
+                case NativeCondition::BulletNear:
+                    condition = actors_ &&
+                        actors_->IsPlayerProjectileNear(actorContext->spriteIndex);
+                    break;
+                case NativeCondition::NoSounds:
+                    condition = !actors_ ||
+                        !actors_->IsActorSoundPlaying(actorContext->spriteIndex);
+                    break;
+                case NativeCondition::Respawn:
+                    if (actors_ && actors_->IsBadGuy(actorContext->spriteIndex))
+                        condition = respawnMonsters_;
+                    else if (pickups_ && pickups_->IsInventoryPickupTile(actorContext->tile))
+                        condition = respawnInventory_;
+                    else
+                        condition = respawnItems_;
+                    break;
+                case NativeCondition::IsSquished:
+                    condition = actorContext->verticalGapZ < 12 &&
+                        actorContext->sectorLotag != 2 &&
+                        actorContext->spritePalette != 1;
+                    break;
+                case NativeCondition::PlayerInventory:
+                    if (player_)
+                    {
+                        const Duke3DPlayerState &state = player_->GetState();
+                        std::int32_t current = 0;
+                        switch (instruction.value)
+                        {
+                        case 0: current = state.GetInventoryCount(Duke3DInventoryItem::Steroids); break;
+                        case 1: current = state.GetArmor(); break;
+                        case 2: current = state.GetInventoryCount(Duke3DInventoryItem::ScubaGear); break;
+                        case 3: current = state.GetInventoryCount(Duke3DInventoryItem::Holoduke); break;
+                        case 4: current = state.GetInventoryCount(Duke3DInventoryItem::Jetpack); break;
+                        case 6:
+                            if (actorContext->spritePalette == 0)
+                                current = state.HasKeycard(Duke3DKeycard::Red) ? 1 : 0;
+                            else if (actorContext->spritePalette == 21)
+                                current = state.HasKeycard(Duke3DKeycard::Blue) ? 1 : 0;
+                            else if (actorContext->spritePalette == 23)
+                                current = state.HasKeycard(Duke3DKeycard::Yellow) ? 1 : 0;
+                            break;
+                        case 7: current = state.GetInventoryCount(Duke3DInventoryItem::NightVision); break;
+                        case 9: current = state.GetInventoryCount(Duke3DInventoryItem::Medkit); break;
+                        case 10: current = state.GetInventoryCount(Duke3DInventoryItem::ProtectiveBoots); break;
+                        default: break;
+                        }
+                        condition = instruction.value == 1
+                            ? current != 100
+                            : instruction.value == 6
+                                ? current != 0
+                                : current != instruction.compareValue;
+                    }
+                    break;
+                case NativeCondition::PlayerHitSpace:
+                    condition = player_ && player_->IsInputKeyDown(BuildKey::Space);
+                    break;
+                case NativeCondition::Multiplayer:
+                    // Current module has no co-op/network session.
+                    condition = false;
+                    break;
+                case NativeCondition::InSpace:
+                    condition = (actorContext->ceilingFlags & 1u) != 0;
+                    break;
+                case NativeCondition::InOuterSpace:
+                    condition = (actorContext->floorFlags & 1u) != 0;
+                    break;
+                case NativeCondition::ActorNotStayPut:
+                    condition = actors_ &&
+                        actors_->IsActorNotStayPut(actorContext->spriteIndex);
+                    break;
+                case NativeCondition::HolodukeDeployed:
+                    condition = player_ && player_->GetState().IsHolodukeDeployed();
+                    break;
+                case NativeCondition::SpritePaletteEquals:
+                    condition = actorContext->spritePalette == instruction.compareValue;
+                    break;
+                case NativeCondition::AngleDifferenceLessOrEqual:
+                    if (imports_ && imports_->world &&
+                        actorContext->spriteIndex < imports_->world->sprites.size())
+                    {
+                        const std::int32_t actorAngle =
+                            imports_->world->sprites[actorContext->spriteIndex].angle & 2047;
+                        const std::int32_t playerAngle = imports_->world->camera.angle & 2047;
+                        const std::int32_t delta =
+                            ((playerAngle - actorAngle + 3072) & 2047) - 1024;
+                        condition = std::abs(delta) <= instruction.compareValue;
+                    }
                     break;
                 case NativeCondition::CanShootTarget:
                     condition = actorContext->canShootTarget;
@@ -2230,6 +2413,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 player_->GetMutableState().AddAmmo(ammunition, instruction.value2);
             }
             break;
+        case Operation::SetActorTile:
+            if (actors_ && actorContext)
+                (void)actors_->SetActorTile(actorContext->spriteIndex, instruction.value);
+            break;
         case Operation::AddPlayerInventory:
             if (player_ && instruction.value2 > 0)
             {
@@ -2239,6 +2426,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 case 0: state.SetInventoryCount(Duke3DInventoryItem::Steroids, instruction.value2); break;
                 case 1: state.AddArmor(instruction.value2); break;
                 case 2: state.SetInventoryCount(Duke3DInventoryItem::ScubaGear, instruction.value2); break;
+                case 3: state.SetInventoryCount(Duke3DInventoryItem::Holoduke, instruction.value2); break;
                 case 4: state.SetInventoryCount(Duke3DInventoryItem::Jetpack, instruction.value2); break;
                 case 6:
                     if (actorContext)

@@ -23,7 +23,7 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 11;
+constexpr std::uint32_t SaveVersion = 12;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
 constexpr std::uint32_t MaximumVariableCount = 64;
 constexpr std::uint32_t MaximumActorCount = 4096;
@@ -386,6 +386,7 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     writer.I32(playerData.drowningDamageAccumulator);
     writer.U8(playerData.jetpackStartupTic);
     writer.U32(playerData.fallDamageRandomSeed);
+    writer.U8(playerData.holodukeDeployed ? 1 : 0);
 
     writer.U32(static_cast<std::uint32_t>(world.sectors.size()));
     for (const BuildSector &sector : world.sectors)
@@ -565,8 +566,12 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         if (!reader.U8(value) || value > 1) return Fail(error, "weapon ownership data is invalid");
         owned = value != 0;
     }
-    for (std::int32_t &count : playerData.inventory)
-        if (!reader.I32(count)) return Fail(error, "inventory data is incomplete");
+    const std::size_t inventoryCount = version >= 12
+        ? playerData.inventory.size()
+        : static_cast<std::size_t>(Duke3DInventoryItem::Holoduke);
+    for (std::size_t index = 0; index < inventoryCount; ++index)
+        if (!reader.I32(playerData.inventory[index]))
+            return Fail(error, "inventory data is incomplete");
     for (bool &keycard : playerData.keycards)
     {
         std::uint8_t value = 0;
@@ -588,6 +593,13 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         return Fail(error, "player traversal state is incomplete");
     if (version >= 9 && !reader.U32(playerData.fallDamageRandomSeed))
         return Fail(error, "fall-damage random state is incomplete");
+    if (version >= 12)
+    {
+        std::uint8_t deployed = 0;
+        if (!reader.U8(deployed) || deployed > 1)
+            return Fail(error, "Holoduke deployment state is invalid");
+        playerData.holodukeDeployed = deployed != 0;
+    }
     Duke3DPlayerState playerCheck;
     if (!playerCheck.RestoreSaveData(playerData))
         return Fail(error, "player values are outside the allowed range");
@@ -682,7 +694,8 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     }
     for (std::size_t index = 0; index < actorState.size(); ++index)
         if (actorState[index].spriteIndex != currentActors[index].spriteIndex ||
-            actorState[index].baseTile != currentActors[index].baseTile)
+            (version < 12 &&
+             actorState[index].baseTile != currentActors[index].baseTile))
             return Fail(error, "save file actor order or source tiles do not match this map");
 
     std::uint32_t motionCount = 0;

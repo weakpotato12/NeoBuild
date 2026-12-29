@@ -151,6 +151,7 @@ private:
         CanSeeTarget,
         CanShootTarget,
         PlayerInventory,
+        HolodukeDeployed,
         PlayerHitSpace,
         Multiplayer,
         InSpace,

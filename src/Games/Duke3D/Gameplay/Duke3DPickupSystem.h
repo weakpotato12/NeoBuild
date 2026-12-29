@@ -33,6 +33,8 @@ public:
     bool Initialize(const BuildGameImports &imports);
     void Shutdown() noexcept;
     bool RegisterDefinition(const Duke3DPickupDefinition &definition);
+    bool IsPickupTile(std::int32_t tile) const noexcept;
+    bool IsInventoryPickupTile(std::int32_t tile) const noexcept;
     std::size_t FixedUpdate(Duke3DPlayerController &player);
     std::size_t GetCollectedCount() const noexcept;
     void RestoreCollectedCount(std::size_t count) noexcept;

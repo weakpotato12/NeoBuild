@@ -137,6 +137,7 @@ public:
 
     bool IsActor(std::size_t spriteIndex) const noexcept;
     bool IsBadGuy(std::size_t spriteIndex) const noexcept;
+    bool IsActorNotStayPut(std::size_t spriteIndex) const noexcept;
     bool EnsureConActorDefinition(std::int32_t tile, std::int32_t health);
     bool RegisterConActorSprites() noexcept;
     bool CanSetActorTile(std::size_t spriteIndex, std::int32_t tile) const noexcept;
@@ -174,6 +175,7 @@ private:
         bool lastMoveHitWall = false;
         bool conFallActiveThisTick = false;
         BuildVector3 homePosition{};
+        std::int32_t stayPutSector = -1;
         bool patrolOutbound = true;
     };
 
