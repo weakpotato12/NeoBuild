@@ -3,6 +3,7 @@
 #include "Duke3DWeaponSystem.h"
 
 #include <Assets/BuildAssetManager.h>
+#include <Assets/BuildPaletteManager.h>
 #include <Core/BuildWorld.h>
 #include <Geometry/BuildSpriteSystem.h>
 
@@ -147,7 +148,11 @@ void Duke3DHud::Render(const BuildGameImports &imports,
                        const Duke3DPlayerController *playerController,
                        float damageFlash,
                        std::uint8_t damageColor,
-                       bool gamePaused) const
+                       bool gamePaused,
+                       float paletteFlashAlpha,
+                       std::uint8_t paletteFlashRed,
+                       std::uint8_t paletteFlashGreen,
+                       std::uint8_t paletteFlashBlue) const
 {
     if (!imports.world || !imports.view) return;
 
@@ -172,6 +177,26 @@ void Duke3DHud::Render(const BuildGameImports &imports,
         view.DrawLine(right, inset, right, bottom, damageColor, thickness);
         view.DrawLine(right, bottom, inset, bottom, damageColor, thickness);
         view.DrawLine(inset, bottom, inset, inset, damageColor, thickness);
+    }
+
+    if (paletteFlashAlpha > 0.0f)
+    {
+        const std::uint8_t paletteColor = imports.palette
+            ? imports.palette->FindNearestColor(
+                paletteFlashRed, paletteFlashGreen, paletteFlashBlue)
+            : static_cast<std::uint8_t>(
+                paletteFlashRed >= paletteFlashGreen &&
+                paletteFlashRed >= paletteFlashBlue ? 14 :
+                paletteFlashGreen >= paletteFlashBlue ? 10 : 9);
+        const float alpha = std::clamp(paletteFlashAlpha, 0.0f, 1.0f);
+        const float inset = 8.0f + (1.0f - alpha) * 12.0f;
+        const float right = std::max(inset, width - inset);
+        const float bottom = std::max(inset, height - inset);
+        const float thickness = 1.0f + alpha * 3.0f;
+        view.DrawLine(inset, inset, right, inset, paletteColor, thickness);
+        view.DrawLine(right, inset, right, bottom, paletteColor, thickness);
+        view.DrawLine(right, bottom, inset, bottom, paletteColor, thickness);
+        view.DrawLine(inset, bottom, inset, inset, paletteColor, thickness);
     }
 
     if (showAutomap)

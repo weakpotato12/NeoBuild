@@ -387,6 +387,8 @@ be loaded; it does not prove original runtime behavior.
 
 `mikesnd` takes no operands and reads the current actor sprite's `yvel` as a numbered sound ID. It plays that sound at the actor only when no SoundBank voice with that number is already active; IDs outside 0–449 fail actor preflight. Missing or disabled audio backends leave playback silent without blocking subsequent CON statements.
 
+`palfrom TIME RED GREEN BLUE` consumes up to four numeric operands. Omitted trailing values default to zero, so the stock `palfrom 24 16` form means a 24-tic red flash of 16 with green and blue zero. TIME is limited to 0..32767 and each component to 0..63. The player stores and expires this RGB state at 26 Hz. The HUD approximates the effect with a palette-nearest-color screen-edge frame because `BuildGameView` has no full-screen palette blend/remap primitive; full-screen palette rendering remains incomplete.
+
 `endofgame TICS` accepts one delay operand from 0 to 93600 tics. It stops normal actor and input updates, advances a 26 Hz ending countdown, then enters the episode-complete state. The existing end screen is reused; original custom-exit sound behavior, `ud.eog` sequencing and the Atomic ending cinematic are not implemented.
 
 `tossweapon` takes no operands and invokes the bounded single-player equivalent of the original `checkweapons` path. It uses a deterministic local random stream: one branch creates a normal persistent pickup sprite for the current pistol, shotgun, chaingun, RPG, pipe-bomb, shrinker, devastator, trip-mine or freezer weapon; the alternate branch creates the original `EXPLOSION2` effect for RPG and pipe-bomb only. Kick and Expander are left unchanged: the original Grow/Expander slot shares a sprite tile with Shrinker, but the module does not model that original shared pickup meaning, and the original HandRemote slot is absent. This is not original shared-`TRAND` parity.
@@ -443,7 +445,8 @@ visibility inputs, weapon-only `ifhitweapon` signaling, source-tile
 distance-band regressions, floor/ceiling-distance,
 wall-proximity, previous-wall-hit, three-ray `ifcanshoottarget` and the
 additional predicate group (visibility, projectile, sound, respawn, palette,
-angle, input, space and weapon-source checks), `cactor`, Holoduke inventory and `fall`
+angle, input, space and weapon-source checks), timed `palfrom` RGB parsing/defaults
+and timer behavior, `cactor`, Holoduke inventory and `fall`
 gravity settings and
 actor vertical motion, AI/action/move state
 comparisons, action-definition parsing and relative frame playback, bounded

@@ -70,6 +70,13 @@ public:
     void Damage(std::int32_t amount, Duke3DDamageType type = Duke3DDamageType::Generic) noexcept;
     float GetDamageFlashAlpha() const noexcept;
     std::uint8_t GetDamageFlashColor() const noexcept;
+    void StartPaletteFlash(std::int32_t ticks, std::int32_t red,
+                           std::int32_t green, std::int32_t blue) noexcept;
+    float GetPaletteFlashAlpha() const noexcept;
+    std::int32_t GetPaletteFlashRemainingTicks() const noexcept;
+    std::uint8_t GetPaletteFlashRed() const noexcept;
+    std::uint8_t GetPaletteFlashGreen() const noexcept;
+    std::uint8_t GetPaletteFlashBlue() const noexcept;
     void Heal(std::int32_t amount) noexcept;
     bool TeleportTo(const BuildVector3 &position, std::int32_t sector,
                     std::int32_t angle) noexcept;
@@ -94,6 +101,7 @@ private:
     void UpdateVerticalMovement(double deltaSeconds);
     void UpdateTip(double deltaSeconds) noexcept;
     void UpdateQuickKick(double deltaSeconds) noexcept;
+    void UpdatePaletteFlash(double deltaSeconds) noexcept;
     bool IsOnSpriteBridge(const BuildVerticalRange &range) const noexcept;
     bool IsShallowWaterSurface(const BuildVerticalRange &range,
                                const BuildSector &sector,
@@ -134,6 +142,12 @@ private:
     double ladderClimbSpeed_ = 0.0;
     double damageFlashRemaining_ = 0.0;
     Duke3DDamageType lastDamageType_ = Duke3DDamageType::Generic;
+    std::int32_t paletteFlashDurationTicks_ = 0;
+    std::int32_t paletteFlashRemainingTicks_ = 0;
+    double paletteFlashTicAccumulator_ = 0.0;
+    std::uint8_t paletteFlashRed_ = 0;
+    std::uint8_t paletteFlashGreen_ = 0;
+    std::uint8_t paletteFlashBlue_ = 0;
     bool alwaysRun_ = false;
     bool invertMouse_ = false;
     double mouseSensitivity_ = 2.0;

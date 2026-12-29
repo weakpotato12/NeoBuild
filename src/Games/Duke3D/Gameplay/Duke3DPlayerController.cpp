@@ -86,6 +86,12 @@ bool Duke3DPlayerController::Initialize(const BuildGameImports &imports)
     gravityScale_ = 1.0;
     ladderClimbSpeed_ = 0.0;
     selectedInventoryItem_ = Duke3DInventoryItem::Medkit;
+    paletteFlashDurationTicks_ = 0;
+    paletteFlashRemainingTicks_ = 0;
+    paletteFlashTicAccumulator_ = 0.0;
+    paletteFlashRed_ = 0;
+    paletteFlashGreen_ = 0;
+    paletteFlashBlue_ = 0;
     actors_ = nullptr;
 
     BuildWorld &world = *imports.world;
@@ -136,6 +142,12 @@ void Duke3DPlayerController::Shutdown() noexcept
     ladderClimbSpeed_ = 0.0;
     damageFlashRemaining_ = 0.0;
     lastDamageType_ = Duke3DDamageType::Generic;
+    paletteFlashDurationTicks_ = 0;
+    paletteFlashRemainingTicks_ = 0;
+    paletteFlashTicAccumulator_ = 0.0;
+    paletteFlashRed_ = 0;
+    paletteFlashGreen_ = 0;
+    paletteFlashBlue_ = 0;
     verticalSpeed_ = 0.0;
     verticalVelocity_ = 0;
     horizontalVelocityX_ = 0;
@@ -270,6 +282,7 @@ void Duke3DPlayerController::FixedUpdate(double deltaSeconds)
     const double step = std::clamp(deltaSeconds, 0.0, 0.1);
     if (step <= 0.0) return;
     UpdateTip(step);
+    UpdatePaletteFlash(step);
 
     if (state_.GetHealth() <= 0)
     {
@@ -363,6 +376,7 @@ void Duke3DPlayerController::ApplyDmoInput(const BuildDmoInput &input,
     if (state_.GetHealth() <= 0)
     {
         UpdateTip(deltaSeconds);
+        UpdatePaletteFlash(deltaSeconds);
         ClearInputState();
         CancelQuickKick();
         return;
@@ -372,6 +386,7 @@ void Duke3DPlayerController::ApplyDmoInput(const BuildDmoInput &input,
     if (step <= 0.0) return;
     UpdateTip(step);
     UpdateQuickKick(step);
+    UpdatePaletteFlash(step);
     constexpr double DmoTicsPerSecond = 26.0;
     const double ticScale = step * DmoTicsPerSecond;
 
@@ -434,6 +449,7 @@ void Duke3DPlayerController::ApplyLegacyDmoTic(const BuildDmoInput &input)
     if (state_.GetHealth() <= 0)
     {
         UpdateTip(1.0 / PlayerTipTicsPerSecond);
+        UpdatePaletteFlash(1.0 / PlayerTipTicsPerSecond);
         ClearInputState();
         CancelQuickKick();
         return;
@@ -441,6 +457,7 @@ void Duke3DPlayerController::ApplyLegacyDmoTic(const BuildDmoInput &input)
 
     UpdateTip(1.0 / PlayerTipTicsPerSecond);
     UpdateQuickKick(PlayerPhysicsTicSeconds);
+    UpdatePaletteFlash(1.0 / PlayerTipTicsPerSecond);
     ApplyDmoActionKeys(input.bits);
 
     BuildCamera &camera = imports_->world->camera;
@@ -491,6 +508,65 @@ void Duke3DPlayerController::UpdateTip(double deltaSeconds) noexcept
     }
     if (tipIncrements_ == 0)
         tipTicAccumulator_ = 0.0;
+}
+
+void Duke3DPlayerController::StartPaletteFlash(std::int32_t ticks,
+                                                  std::int32_t red,
+                                                  std::int32_t green,
+                                                  std::int32_t blue) noexcept
+{
+    paletteFlashDurationTicks_ = std::clamp(ticks, 0, 32767);
+    paletteFlashRemainingTicks_ = paletteFlashDurationTicks_;
+    paletteFlashTicAccumulator_ = 0.0;
+    paletteFlashRed_ = static_cast<std::uint8_t>(std::clamp(red, 0, 63));
+    paletteFlashGreen_ = static_cast<std::uint8_t>(std::clamp(green, 0, 63));
+    paletteFlashBlue_ = static_cast<std::uint8_t>(std::clamp(blue, 0, 63));
+}
+
+float Duke3DPlayerController::GetPaletteFlashAlpha() const noexcept
+{
+    if (paletteFlashDurationTicks_ <= 0 || paletteFlashRemainingTicks_ <= 0)
+        return 0.0f;
+    return static_cast<float>(paletteFlashRemainingTicks_) /
+        static_cast<float>(paletteFlashDurationTicks_);
+}
+
+std::int32_t Duke3DPlayerController::GetPaletteFlashRemainingTicks() const noexcept
+{
+    return paletteFlashRemainingTicks_;
+}
+
+std::uint8_t Duke3DPlayerController::GetPaletteFlashRed() const noexcept
+{
+    return paletteFlashRed_;
+}
+
+std::uint8_t Duke3DPlayerController::GetPaletteFlashGreen() const noexcept
+{
+    return paletteFlashGreen_;
+}
+
+std::uint8_t Duke3DPlayerController::GetPaletteFlashBlue() const noexcept
+{
+    return paletteFlashBlue_;
+}
+
+void Duke3DPlayerController::UpdatePaletteFlash(double deltaSeconds) noexcept
+{
+    if (!std::isfinite(deltaSeconds) || deltaSeconds <= 0.0 ||
+        paletteFlashRemainingTicks_ <= 0)
+        return;
+
+    paletteFlashTicAccumulator_ += std::min(deltaSeconds, 0.1) *
+        PlayerTipTicsPerSecond;
+    while (paletteFlashTicAccumulator_ + 1.0e-9 >= 1.0 &&
+           paletteFlashRemainingTicks_ > 0)
+    {
+        paletteFlashTicAccumulator_ -= 1.0;
+        --paletteFlashRemainingTicks_;
+    }
+    if (paletteFlashRemainingTicks_ == 0)
+        paletteFlashTicAccumulator_ = 0.0;
 }
 
 void Duke3DPlayerController::StartQuickKick() noexcept

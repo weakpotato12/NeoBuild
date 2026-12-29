@@ -654,6 +654,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::EndEpisode &&
                 (!episode_ || instruction.value < 0 || instruction.value > 93600))
                 return false;
+            if (instruction.operation == Operation::SetPlayerPaletteFlash && !player_)
+                return false;
             if (instruction.operation == Operation::AddPlayerInventory)
             {
                 const bool supportedInventory = instruction.value == 0 ||
@@ -1338,9 +1340,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         if (operation == "debris" || operation == "guts")
             return 2;
         if (operation == "sizeto" || operation == "sizeat" ||
-            operation == "palfrom" || operation == "quake")
+            operation == "quake")
             return 1;
-        if (operation == "flash" || operation == "palfrom")
+        if (operation == "flash")
             return 2;
         if (operation == "hitradius") return 5;
         if (operation == "action") return 5;
@@ -1866,6 +1868,21 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return fail(commandToken, "hitradius requires a positive radius and ordered positive damage bands");
             instruction.operation = Operation::ApplyActorHitRadius;
             cursor += 6;
+        } else if (operation == "palfrom")
+        {
+            instruction.operation = Operation::SetPlayerPaletteFlash;
+            ++cursor;
+            for (std::size_t index = 0; index < 4 && cursor < tokens.size(); ++index)
+            {
+                std::int32_t operand = 0;
+                if (!parseValue(tokens[cursor], operand))
+                    break;
+                const std::int32_t maximum = index == 0 ? 32767 : 63;
+                if (operand < 0 || operand > maximum)
+                    return fail(commandToken, "palfrom operand is out of range");
+                instruction.arguments[index] = operand;
+                ++cursor;
+            }
         } else if (operation == "endofgame")
         {
             if (cursor + 1 >= tokens.size() ||
@@ -2758,6 +2775,12 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::EndEpisode:
             if (episode_)
                 (void)episode_->EndGame(instruction.value);
+            break;
+        case Operation::SetPlayerPaletteFlash:
+            if (player_)
+                player_->StartPaletteFlash(instruction.arguments[0],
+                    instruction.arguments[1], instruction.arguments[2],
+                    instruction.arguments[3]);
             break;
         case Operation::SetVariable:
             if (!writeVariable(instruction.name, instruction.value)) return false;

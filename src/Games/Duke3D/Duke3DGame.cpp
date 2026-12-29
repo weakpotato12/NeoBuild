@@ -2170,7 +2170,9 @@ void Duke3DGame::Render(const BuildGameFrameContext &context)
                     messageSecondsRemaining_ > 0.0 ? scripts_.GetMessage() : std::string(),
                     &weapons_, &player_, player_.GetDamageFlashAlpha(),
                     player_.GetDamageFlashColor(),
-                    gameFlow_.GetState() == Duke3DGameFlow::State::Paused && !menu_.IsOpen());
+                    gameFlow_.GetState() == Duke3DGameFlow::State::Paused && !menu_.IsOpen(),
+                    player_.GetPaletteFlashAlpha(), player_.GetPaletteFlashRed(),
+                    player_.GetPaletteFlashGreen(), player_.GetPaletteFlashBlue());
     }
 
     if (menu_.IsOpen())

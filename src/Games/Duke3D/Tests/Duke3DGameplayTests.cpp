@@ -1918,6 +1918,7 @@ static void TestConMikesnd()
     const std::string source =
         "gamevar mikesnd_next 0 2\n"
         "actor 32051 20\n"
+        "    palfrom 24 16\n"
         "    endofgame 26\n"
         "    mikesnd\n"
         "    setvar mikesnd_next 1\n"
@@ -1928,7 +1929,7 @@ static void TestConMikesnd()
                                  source, &error),
             "mikesnd parses as a native zero-operand CON command");
     Require(runtime.GetUnsupportedCommandCount() == 0,
-            "endofgame and mikesnd are counted as supported");
+            "palfrom, endofgame and mikesnd are counted as supported");
     Duke3DEpisodeSystem episode;
     episode.BeginLevel("E1L1.MAP");
     runtime.SetEpisodeSystem(&episode);
@@ -1938,6 +1939,16 @@ static void TestConMikesnd()
     Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
                                      "mikesnd_next") == 1,
             "mikesnd reads the sprite yVelocity sound id and continues to the next statement");
+    Require(player.GetPaletteFlashRemainingTicks() == 24 &&
+                player.GetPaletteFlashRed() == 16 &&
+                player.GetPaletteFlashGreen() == 0 &&
+                player.GetPaletteFlashBlue() == 0 &&
+                player.GetPaletteFlashAlpha() == 1.0f,
+            "palfrom defaults omitted RGB operands to zero for the stock two-argument form");
+    player.FixedUpdate(1.0 / 26.0);
+    Require(player.GetPaletteFlashRemainingTicks() == 23 &&
+                player.GetPaletteFlashAlpha() < 1.0f,
+            "palfrom timer advances at the native 26 Hz game tic");
     Require(episode.GetStage() == Duke3DEpisodeSystem::Stage::Ending,
             "endofgame starts a delayed ending state");
     episode.FixedUpdate(1.0);
