@@ -54,6 +54,17 @@ std::string Lowercase(std::string value)
     return value;
 }
 
+bool IsSupportedPlayerFlag(const std::string &flag)
+{
+    static const std::set<std::string> supportedFlags = {
+        "palive", "pdead", "pfacing", "phigher", "pshrunk",
+        "pwalking", "pwalkingback", "prunning", "prunningback",
+        "pjumping", "pducking", "ponsteroids", "pstanding",
+        "pjetpack", "ponground", "pfalling"
+    };
+    return supportedFlags.find(flag) != supportedFlags.end();
+}
+
 bool IsName(const std::string &value)
 {
     if (value.empty() || value.size() > 64) return false;
@@ -1139,6 +1150,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
     {
         if (isVariableCondition(operation)) return 2;
         if (operation == "ifpinventory") return 2;
+        if (operation == "ifp") return 1;
         if (operation == "ifrnd" || operation == "ifpdistl" ||
             operation == "ifpdistg" || operation == "ifai" ||
             operation == "ifaction" || operation == "ifactioncount" ||
@@ -1430,8 +1442,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             Instruction conditional;
             conditional.operation = Operation::Conditional;
             conditional.conditionSupported = isVariableCondition(operation) ||
-                operation == "ifpdistl" || operation == "ifpdistg" ||
-                operation == "ifcansee" || operation == "ifcanshoottarget" ||
+                operation == "ifp" || operation == "ifpdistl" ||
+                operation == "ifpdistg" || operation == "ifcansee" || operation == "ifcanshoottarget" ||
                 operation == "ifcanseetarget" || operation == "ifbulletnear" ||
                 operation == "ifnosounds" || operation == "ifrespawn" ||
                 operation == "ifsquished" || operation == "ifhitspace" ||
@@ -1450,7 +1462,17 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 operation == "ifactioncount" || operation == "ifcount" ||
                 operation == "ifstrength" || operation == "ifphealthl" ||
                 operation == "ifrnd";
-            if (isVariableCondition(operation))
+            if (operation == "ifp")
+            {
+                if (!IsName(tokens[cursor].value))
+                    return fail(commandToken, "invalid ifp player-state flag");
+                conditional.conditionName = Lowercase(tokens[cursor].value);
+                conditional.nativeCondition = NativeCondition::PlayerFlag;
+                conditional.conditionSupported =
+                    IsSupportedPlayerFlag(conditional.conditionName);
+                if (!conditional.conditionSupported)
+                    ++unsupportedCommandCount_;
+            } else if (isVariableCondition(operation))
             {
                 if (!IsName(tokens[cursor].value))
                     return fail(commandToken, "invalid variable condition");
@@ -2307,6 +2329,70 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 case NativeCondition::PlayerDistanceGreater:
                     condition = actorContext->playerDistance > instruction.compareValue;
                     break;
+                case NativeCondition::PlayerFlag:
+                {
+                    if (!player_) break;
+                    const Duke3DPlayerState &playerState = player_->GetState();
+                    const BuildWorld *world = imports_ ? imports_->world : nullptr;
+                    const BuildSprite *actorSprite = world &&
+                        actorContext->spriteIndex < world->sprites.size()
+                        ? &world->sprites[actorContext->spriteIndex] : nullptr;
+                    const std::int32_t playerSpriteIndex = player_->GetPlayerSpriteIndex();
+                    const BuildSprite *playerSprite = world && playerSpriteIndex >= 0 &&
+                        static_cast<std::size_t>(playerSpriteIndex) < world->sprites.size()
+                        ? &world->sprites[static_cast<std::size_t>(playerSpriteIndex)] : nullptr;
+
+                    const std::string &flag = instruction.conditionName;
+                    if (flag == "palive")
+                        condition = playerState.GetHealth() > 0;
+                    else if (flag == "pdead")
+                        condition = playerState.GetHealth() <= 0;
+                    else if (flag == "pfacing" && world && actorSprite)
+                    {
+                        const double dx = actorSprite->position.x - world->camera.position.x;
+                        const double dy = actorSprite->position.y - world->camera.position.y;
+                        if (dx * dx + dy * dy > 1.0e-12)
+                        {
+                            constexpr double BuildAngleScale =
+                                1024.0 / 3.14159265358979323846;
+                            const std::int32_t targetAngle = static_cast<std::int32_t>(
+                                std::lround(std::atan2(dy, dx) * BuildAngleScale)) & 2047;
+                            const std::int32_t playerAngle = world->camera.angle & 2047;
+                            const std::int32_t delta =
+                                ((targetAngle - playerAngle + 3072) & 2047) - 1024;
+                            condition = std::abs(delta) <= 256;
+                        }
+                    } else if (flag == "phigher" && world && actorSprite)
+                        condition = world->camera.position.z < actorSprite->position.z;
+                    else if (flag == "pshrunk")
+                        condition = playerSprite && playerSprite->yRepeat < 32;
+                    else if (flag == "pwalking")
+                        condition = player_->IsMovingForward() && !player_->IsRunning();
+                    else if (flag == "pwalkingback")
+                        condition = player_->IsMovingBackward() && !player_->IsRunning();
+                    else if (flag == "prunning")
+                        condition = player_->IsMovingForward() && player_->IsRunning();
+                    else if (flag == "prunningback")
+                        condition = player_->IsMovingBackward() && player_->IsRunning();
+                    else if (flag == "pjumping")
+                        condition = player_->IsJumping();
+                    else if (flag == "pducking")
+                        condition = player_->IsCrouching();
+                    else if (flag == "ponsteroids")
+                        condition = playerState.HasSteroidsActive();
+                    else if (flag == "pstanding")
+                    {
+                        const BuildVector2 velocity = player_->GetHorizontalVelocity();
+                        condition = player_->IsGrounded() && !player_->IsCrouching() &&
+                            std::hypot(velocity.x, velocity.y) <= 1.0;
+                    } else if (flag == "pjetpack")
+                        condition = playerState.HasJetpackActive();
+                    else if (flag == "ponground")
+                        condition = player_->IsGrounded();
+                    else if (flag == "pfalling")
+                        condition = player_->IsFalling();
+                    break;
+                }
                 case NativeCondition::CanSeePlayer:
                     condition = actorContext->canSeePlayer;
                     break;

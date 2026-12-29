@@ -158,6 +158,7 @@ private:
         CanSeePlayer,
         CanSeeTarget,
         CanShootTarget,
+        PlayerFlag,
         PlayerInventory,
         HolodukeDeployed,
         PlayerHitSpace,

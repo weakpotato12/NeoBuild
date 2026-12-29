@@ -3524,6 +3524,114 @@ static void TestScriptRuntime()
                 player.GetState().GetHealth() == healthBeforeUnsupportedInventory + 6,
             "ifpinventory executes when the live amount differs");
 
+    const Duke3DPlayerState::SaveData playerBeforeIfp =
+        player.GetState().CaptureSaveData();
+    const BuildCamera cameraBeforeIfp = world.camera;
+    const BuildSprite actorBeforeIfp = world.sprites[conActorIndex];
+    const std::int32_t playerSpriteIndex = player.GetPlayerSpriteIndex();
+    Require(playerSpriteIndex >= 0 &&
+                static_cast<std::size_t>(playerSpriteIndex) < world.sprites.size(),
+            "player sprite exists for native ifp predicates");
+    const BuildSprite playerSpriteBeforeIfp =
+        world.sprites[static_cast<std::size_t>(playerSpriteIndex)];
+    world.camera.position = { 0.0, 0.0, 4096.0 };
+    world.camera.angle = 0;
+    world.sprites[conActorIndex].position = { 1000.0, 0.0, 8192.0 };
+    world.sprites[static_cast<std::size_t>(playerSpriteIndex)].yRepeat = 16;
+
+    player.GetMutableState().SetInventoryCount(Duke3DInventoryItem::Steroids, 1);
+    Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Steroids),
+            "ifp test activates steroids through the player inventory state");
+    player.GetMutableState().SetInventoryCount(Duke3DInventoryItem::Jetpack, 1);
+    Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Jetpack),
+            "ifp test activates the jetpack through the player inventory state");
+
+    const std::string playerFlagSource =
+        "gamevar ifp_result 0 2\n"
+        "actor 1680 42\n"
+        "    setvar ifp_result 0\n"
+        "    ifp palive addvar ifp_result 1\n"
+        "    ifp pdead addvar ifp_result 2\n"
+        "    ifp pshrunk addvar ifp_result 4\n"
+        "    ifp phigher addvar ifp_result 8\n"
+        "    ifp pfacing addvar ifp_result 16\n"
+        "    ifp pwalking addvar ifp_result 32\n"
+        "    ifp pwalkingback addvar ifp_result 64\n"
+        "    ifp prunning addvar ifp_result 128\n"
+        "    ifp prunningback addvar ifp_result 256\n"
+        "    ifp pjumping addvar ifp_result 512\n"
+        "    ifp pducking addvar ifp_result 1024\n"
+        "    ifp ponsteroids addvar ifp_result 2048\n"
+        "    ifp pstanding addvar ifp_result 4096\n"
+        "    ifp pjetpack addvar ifp_result 8192\n"
+        "    ifp ponground addvar ifp_result 16384\n"
+        "    ifp pfalling addvar ifp_result 32768\n"
+        "enda\n";
+    Duke3DConRuntime playerFlagCon;
+    Require(playerFlagCon.LoadFromText(imports, player, interactions, actors,
+                                       playerFlagSource, &error),
+            "stock ifp player-state flag conditions compile");
+    auto sendPlayerKey = [&player](BuildInputEventType type, BuildKey key)
+    {
+        BuildInputEvent event;
+        event.type = type;
+        event.key = key;
+        player.HandleInput(event);
+    };
+
+    sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::W);
+    sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::LeftShift);
+    sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::LeftControl);
+    Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 11421,
+            "ifp evaluates alive, shrink, vertical/facing, running, ducking and active inventory states");
+
+    sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::LeftShift);
+    sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::LeftControl);
+    Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10301,
+            "ifp distinguishes walking forward from running forward");
+
+    sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::W);
+    sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::S);
+    Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10333,
+            "ifp distinguishes walking backward from walking forward");
+
+    sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::RightShift);
+    Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10525,
+            "ifp distinguishes running backward from walking backward");
+
+    player.ClearInputState();
+    player.Damage(1000);
+    Require(player.GetState().GetHealth() == 0 &&
+                playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10270,
+            "ifp switches from palive to pdead when the player dies");
+
+    Require(player.GetMutableState().RestoreSaveData(playerBeforeIfp),
+            "player state restores after ifp predicate tests");
+    player.ClearInputState();
+    world.camera = cameraBeforeIfp;
+    world.sprites[conActorIndex] = actorBeforeIfp;
+    world.sprites[static_cast<std::size_t>(playerSpriteIndex)] = playerSpriteBeforeIfp;
+
+    const std::string unsupportedPlayerFlagSource =
+        "actor 1680 42\n"
+        "    addphealth 5\n"
+        "    ifp pkicking addphealth 100\n"
+        "enda\n";
+    Duke3DConRuntime unsupportedPlayerFlagCon;
+    Require(unsupportedPlayerFlagCon.LoadFromText(imports, player, interactions, actors,
+                                                    unsupportedPlayerFlagSource, &error),
+            "unrepresented pkicking flag remains parseable");
+    const std::int32_t healthBeforeUnsupportedPlayerFlag = player.GetState().GetHealth();
+    Require(!unsupportedPlayerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                player.GetState().GetHealth() == healthBeforeUnsupportedPlayerFlag &&
+                unsupportedPlayerFlagCon.GetUnsupportedCommandCount() == 1,
+            "unrepresented pkicking fails actor preflight without running a supported prefix");
+
     Require(player.GetMutableState().RestoreSaveData(playerBeforeConPickups),
             "player state is restored after CON pickup tests");
 

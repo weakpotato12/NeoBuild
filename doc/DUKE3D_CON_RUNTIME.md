@@ -108,6 +108,19 @@ Missing variables read as zero.
 
 Actor-body native conditions currently include:
 
+- `ifp FLAG`: evaluates `palive`, `pdead`, `pfacing`, `phigher`, `pshrunk`,
+  `pwalking`, `pwalkingback`, `prunning`, `prunningback`, `pjumping`,
+  `pducking`, `ponsteroids`, `pstanding`, `pjetpack`, `ponground` and
+  `pfalling`. Health and timed-inventory flags read the live player state;
+  `pshrunk` checks the player sprite's `yRepeat`, and `phigher` compares the
+  player camera Z with the actor Z (smaller BUILD Z is higher). `pfacing` is a
+  45-degree camera-facing test. Walking/running flags use current directional
+  input and the configured run modifier; ducking uses the crouch input.
+  Jumping/grounded/falling and standing use the controller's current physics
+  state. These are bounded live-state mappings, not exact original animation
+  or tic-state reproduction. `pkicking` remains unsupported because the
+  controller does not expose a separate kick-animation state; actor bodies
+  containing it fail preflight rather than guessing from the selected weapon.
 - `ifpdistl` / `ifpdistg`: strict less-than / greater-than comparisons using
   the actor-to-player horizontal Euclidean distance. This is not bit-exact
   BUILD `ldist`.
@@ -308,7 +321,8 @@ views, complete AI flag semantics, native actor-local physics outside the
 registered-actor fall path, broad projectile/weapon scripting, actor
 unrestricted actor construction and tile-specific spawn initialization,
 advanced audio routing, native wall glass/colour helpers, inventory types other than the
-documented subset, sector/wall mutation, rendering, file or native calls,
+documented subset, the unrepresented `ifp pkicking` player animation flag,
+sector/wall mutation, rendering, file or native calls,
 multiplayer synchronization, or complete event sequencing. The additional
 predicates listed below are executable within their stated approximations;
 co-op `ifgotweaponce` currently evaluates false because the module has no

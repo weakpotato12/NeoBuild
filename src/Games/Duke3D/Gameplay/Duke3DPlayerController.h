@@ -43,6 +43,28 @@ public:
         };
     }
     bool IsGrounded() const noexcept;
+    bool IsJumping() const noexcept { return jumpingCounter_ > 0; }
+    bool IsFalling() const noexcept
+    {
+        return state_.GetHealth() > 0 && !grounded_ && jumpingCounter_ == 0 &&
+            !state_.HasJetpackActive();
+    }
+    bool IsCrouching() const noexcept
+    {
+        return IsDown(BuildKey::LeftControl) || IsDown(BuildKey::RightControl);
+    }
+    bool IsRunning() const noexcept
+    {
+        return alwaysRun_ || IsDown(BuildKey::LeftShift) || IsDown(BuildKey::RightShift);
+    }
+    bool IsMovingForward() const noexcept
+    {
+        return IsDown(BuildKey::W) || IsDown(BuildKey::Up);
+    }
+    bool IsMovingBackward() const noexcept
+    {
+        return IsDown(BuildKey::S) || IsDown(BuildKey::Down);
+    }
     std::uint8_t GetHardLandingCounter() const noexcept;
     std::uint8_t GetFallingCounter() const noexcept;
     void Damage(std::int32_t amount, Duke3DDamageType type = Duke3DDamageType::Generic) noexcept;
