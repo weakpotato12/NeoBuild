@@ -5111,6 +5111,17 @@ static void TestConHitRadiusWorldObjects()
     const std::int32_t decorativeIndex = imports.sprites->Create(decorative);
     Require(decorativeIndex >= 0, "unregistered decorative prop is created");
 
+    BuildSprite explosive = nearProp;
+    explosive.position.x = 600.0;
+    explosive.texture = 32084;
+    const std::int32_t explosiveIndex = imports.sprites->Create(explosive);
+    Require(explosiveIndex >= 0, "radius-damage explosive prop is created");
+    BuildSprite chainedExplosive = explosive;
+    chainedExplosive.position.x = 900.0;
+    const std::int32_t chainedExplosiveIndex =
+        imports.sprites->Create(chainedExplosive);
+    Require(chainedExplosiveIndex >= 0, "nearby chain-reaction explosive is created");
+
     Duke3DPlayerController player;
     Require(player.Initialize(imports),
             "player initializes for CON radius-prop test");
@@ -5133,6 +5144,8 @@ static void TestConHitRadiusWorldObjects()
             "world-object system initializes for CON radius-prop test");
     Require(objects.RegisterBreakableTile(32081, 10, 32082),
             "both test props register as breakable world objects");
+    Require(objects.RegisterExplosiveTile(32084, 10, 80, 512.0),
+            "both test barrels register as explosive world objects");
     actors.SetWorldObjectSystem(&objects);
 
     const std::string sourceText =
@@ -5153,11 +5166,16 @@ static void TestConHitRadiusWorldObjects()
             "hitradius leaves a registered breakable prop outside its radius unchanged");
     Require(world.sprites[static_cast<std::size_t>(decorativeIndex)].texture == 32083,
             "hitradius does not damage unregistered decorative sprites");
+    Require((world.sprites[static_cast<std::size_t>(explosiveIndex)].flags & 0x8000u) != 0 &&
+                (world.sprites[static_cast<std::size_t>(chainedExplosiveIndex)].flags & 0x8000u) != 0,
+            "hitradius detonates a registered barrel and chains to a nearby explosive");
     const Duke3DWorldObjectSystem::SaveState saved = objects.CaptureSaveState();
     Require(saved.breakables.size() == 2 &&
                 saved.breakables[0].destroyed && saved.breakables[0].health == 0 &&
-                !saved.breakables[1].destroyed && saved.breakables[1].health == 10,
-            "CON hitradius updates persistent world-object damage state");
+                !saved.breakables[1].destroyed && saved.breakables[1].health == 10 &&
+                saved.explosives.size() == 2 &&
+                saved.explosives[0].exploded && saved.explosives[1].exploded,
+            "CON hitradius updates persistent breakable and explosive damage state");
 
     actors.SetConRuntime(nullptr);
     actors.SetWorldObjectSystem(nullptr);
