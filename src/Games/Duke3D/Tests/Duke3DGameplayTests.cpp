@@ -2014,6 +2014,23 @@ static void TestConActorSpawn()
                                             "tip_seen") == 1,
             "CON tip starts the player HUD animation without consuming the following statement");
 
+    const std::string nullopSource =
+        "gamevar nullop_seen 0 2\n"
+        "actor 32005 42\n"
+        "    nullop\n"
+        "    setvar nullop_seen 1\n"
+        "enda\n";
+    Duke3DConRuntime nullopRuntime;
+    Require(nullopRuntime.LoadFromText(imports, player, interactions, actors,
+                                       nullopSource, &error) &&
+                nullopRuntime.GetUnsupportedCommandCount() == 0,
+            "CON nullop compiles as a native zero-operand no-op");
+    actors.SetConRuntime(&nullopRuntime);
+    Require(nullopRuntime.RunActor(static_cast<std::size_t>(parentIndex), 32005, 512.0) &&
+                nullopRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                               "nullop_seen") == 1,
+            "CON nullop consumes only itself and allows the next statement to execute");
+
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
     interactions.Shutdown();

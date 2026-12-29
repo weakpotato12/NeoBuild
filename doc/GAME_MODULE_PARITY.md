@@ -54,7 +54,8 @@ ranged-projectile shoot, bounded projectile dodge,
 numbered actor sound and
 live sprite size/cstat/palette/clip-distance commands, transient `money`,
 `mail` and `paper` scatter, per-actor `sleeptime` sleep/wake state with save-version-15
-persistence, timed single-player `pkick` with `ifp pkicking`, actor-context nearby-sector `operate` through registered world rules,
+persistence, native zero-operand `nullop`, timed single-player `pkick` with `ifp pkicking`,
+actor-context nearby-sector `operate` through registered world rules,
 signed episode kill
 credit plus actorstayput clearing via `addkills`, nearest-scope actor-script
 `break`,

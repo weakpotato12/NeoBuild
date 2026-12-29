@@ -101,6 +101,7 @@ private:
     enum class Operation : std::uint8_t
     {
         NoOp,
+        NullOperation,
         Conditional,
         BreakActorScript,
         OperateFromActor,

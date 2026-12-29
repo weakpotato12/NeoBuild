@@ -400,6 +400,11 @@ compatible with versions 7 through 14. This is a bounded single-player
 emulation of the original status-2 / `movefta` lifecycle, not an exact status
 linked-list or multiplayer implementation.
 
+`nullop` takes no operands and performs no gameplay operation; it consumes
+only its own token and continues to the next statement. It is distinct from
+the runtime's unsupported-command marker, so its use does not cause an otherwise
+supported actor body to fail preflight.
+
 `tip` takes no operands and restarts the player's 26-tic HUD hint counter.
 The counter advances at 26 Hz; while it is active the HUD draws tile 2576 and
 then tile 2577, suppressing the normal weapon view. The original vertical-offset
@@ -440,9 +445,9 @@ execution, nearest-scope `break` control flow, stock `gamestartup` gravity
 settings and registered-actor `fall` physics, unsupported-predicate/command
 fail-closed behavior, execution-budget preflight, `killit` termination,
 god-mode suppression, Atomic Health's
-double-health limit and malformed block/string handling. The `tip` tests verify
-zero-operand parsing, next-statement dispatch, 26 Hz countdown and both HUD
-frames; `money`, `mail` and `paper` tests verify their requested transient
+double-health limit and malformed block/string handling. The `nullop` test
+verifies zero-operand parsing, zero unsupported-command count and next-statement
+dispatch; the `tip` tests verify 26 Hz countdown and both HUD frames; `money`, `mail` and `paper` tests verify their requested transient
 counts and base-tile appearance,
 including the bounded 64-item rejection; `sleeptime` tests verify
 the 30 Hz countdown, sleep-before-dispatch behavior, proximity/visibility wake

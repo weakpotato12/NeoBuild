@@ -1210,6 +1210,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "defineskillname" || operation == "definesound" ||
             operation == "music" || operation == "money" ||
             operation == "mail" || operation == "paper" || operation == "tip" ||
+            operation == "nullop" ||
             operation == "endofgame" || operation == "respawnhitag" ||
             operation == "runningspeed" || operation == "startarmorhealth" ||
             operation == "clipdist" || operation == "pstomp" ||
@@ -1790,6 +1791,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "addstrength" ? Operation::AddActorStrength
                                               : Operation::AddEpisodeKillCredit;
             cursor += 2;
+        } else if (operation == "nullop")
+        {
+            instruction.operation = Operation::NullOperation;
+            ++cursor;
         } else if (operation == "tip")
         {
             instruction.operation = Operation::StartPlayerTip;
@@ -2824,6 +2829,8 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actors_ && actorContext)
                 (void)actors_->SetActorSleepTime(actorContext->spriteIndex,
                                                  instruction.value);
+            break;
+        case Operation::NullOperation:
             break;
         case Operation::StartPlayerTip:
             if (player_) player_->StartTip();
