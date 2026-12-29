@@ -668,6 +668,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                                                 instruction.value2, guts))
                     return false;
             }
+            if (instruction.operation == Operation::SpawnConGlass &&
+                (!actors_ || !actors_->CanSpawnConGlass(spriteIndex, instruction.value)))
+                return false;
             if (instruction.operation == Operation::ShootConProjectile)
             {
                 if (instruction.value < 0 || instruction.value > INT16_MAX ||
@@ -1645,6 +1648,13 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "addweapon" ? Operation::AddPlayerWeapon
                                            : Operation::AddPlayerInventory;
             cursor += 3;
+        } else if (operation == "lotsofglass" && cursor + 1 < tokens.size())
+        {
+            if (!parseValue(tokens[cursor + 1], instruction.value) ||
+                instruction.value < 0 || instruction.value > 64)
+                return fail(commandToken, "invalid lotsofglass count");
+            instruction.operation = Operation::SpawnConGlass;
+            cursor += 2;
         } else if ((operation == "debris" || operation == "guts") &&
                    cursor + 2 < tokens.size())
         {
@@ -2624,6 +2634,11 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     instruction.value, instruction.value2,
                     instruction.operation == Operation::SpawnConGuts,
                     player_ ? player_->GetPlayerSpriteIndex() : -1);
+            break;
+        case Operation::SpawnConGlass:
+            if (actors_ && actorContext)
+                (void)actors_->SpawnConGlass(actorContext->spriteIndex,
+                                             instruction.value);
             break;
         case Operation::ShootConProjectile:
             if (actors_ && actorContext)

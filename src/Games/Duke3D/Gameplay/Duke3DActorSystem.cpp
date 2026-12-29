@@ -33,6 +33,7 @@ constexpr std::int16_t ProjectileSpriteStatus = 98;
 constexpr std::int16_t ImpactSpriteStatus = 99;
 constexpr std::int16_t ConSpawnSpriteStatus = 100;
 constexpr std::int16_t ConEffectSpriteStatus = 102;
+constexpr std::int32_t GlassPiecesTile = 1031; // GLASSPIECES in NAMES.H.
 constexpr std::size_t MaximumConSpawnSprites = 128;
 constexpr std::size_t MaximumConSpawnActors = 4096;
 constexpr std::size_t MaximumConEffectCount = 64;
@@ -1248,6 +1249,97 @@ void Duke3DActorSystem::UpdateHoloduke(const Duke3DPlayerController &player,
             holodukeAnimationTicAccumulator_ -= animationTics;
         }
     }
+}
+
+bool Duke3DActorSystem::CanSpawnConGlass(
+    std::size_t parentSpriteIndex, std::int32_t count) const noexcept
+{
+    return CanSpawnConEffect(parentSpriteIndex, GlassPiecesTile, count, false);
+}
+
+bool Duke3DActorSystem::SpawnConGlass(
+    std::size_t parentSpriteIndex, std::int32_t count)
+{
+    if (!CanSpawnConGlass(parentSpriteIndex, count))
+        return false;
+    if (count == 0) return true;
+
+    const BuildSprite *parentPointer = imports_->sprites->Get(parentSpriteIndex);
+    if (!parentPointer) return false;
+    const BuildSprite parent = *parentPointer;
+    const std::size_t firstNewParticle = conEffectParticles_.size();
+    conEffectParticles_.reserve(firstNewParticle + static_cast<std::size_t>(count));
+    constexpr double TurnScale = 6.28318530717958647692 / 2048.0;
+
+    for (std::int32_t remaining = count; remaining > 0; --remaining)
+    {
+        const std::uint32_t angleRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t heightRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t shadeRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t horizontalRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t verticalRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::int32_t angle = static_cast<std::int32_t>(angleRandom & 2047u);
+        const std::int32_t horizontalSpeed =
+            32 + static_cast<std::int32_t>(horizontalRandom & 63u);
+        const std::int32_t verticalSpeed =
+            -512 - static_cast<std::int32_t>(verticalRandom & 2047u);
+
+        BuildSprite visual;
+        visual.position = parent.position;
+        visual.position.z -= static_cast<double>((heightRandom & 16u) << 8);
+        visual.sector = parent.sector;
+        visual.status = ConEffectSpriteStatus;
+        visual.texture = static_cast<std::int16_t>(
+            GlassPiecesTile + (remaining % 3));
+        visual.flags = 0;
+        visual.palette = parent.palette;
+        visual.shade = static_cast<std::int8_t>(shadeRandom & 15u);
+        visual.clipDistance = 0;
+        visual.xRepeat = 36;
+        visual.yRepeat = 36;
+        visual.angle = static_cast<std::int16_t>(angle);
+        visual.owner = static_cast<std::int16_t>(parentSpriteIndex);
+        visual.xVelocity = static_cast<std::int16_t>(horizontalSpeed);
+        visual.yVelocity = 0;
+        visual.zVelocity = static_cast<std::int16_t>(verticalSpeed);
+        visual.extra = TransientSpriteExtra;
+        visual.voxelAsset = -1;
+        visual.voxelScale = 32.0;
+
+        std::int32_t spriteIndex = -1;
+        for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
+        {
+            BuildSprite &candidate = imports_->world->sprites[index];
+            if (candidate.status != ConEffectSpriteStatus || candidate.texture >= 0 ||
+                (candidate.flags & HiddenSpriteFlag) == 0)
+                continue;
+            candidate = visual;
+            spriteIndex = static_cast<std::int32_t>(index);
+            break;
+        }
+        if (spriteIndex < 0)
+            spriteIndex = imports_->sprites->Create(visual);
+        if (spriteIndex < 0)
+        {
+            for (std::size_t index = conEffectParticles_.size();
+                 index > firstNewParticle; --index)
+                HideProjectileSprite(conEffectParticles_[index - 1].spriteIndex);
+            conEffectParticles_.resize(firstNewParticle);
+            return false;
+        }
+
+        const double angleRadians = static_cast<double>(angle) * TurnScale;
+        ConEffectParticle particle;
+        particle.spriteIndex = spriteIndex;
+        particle.velocity = {
+            std::cos(angleRadians) * horizontalSpeed,
+            std::sin(angleRadians) * horizontalSpeed,
+            static_cast<double>(verticalSpeed)
+        };
+        particle.remaining = ConEffectLifetime;
+        conEffectParticles_.push_back(particle);
+    }
+    return true;
 }
 
 void Duke3DActorSystem::UpdateConEffects(double deltaSeconds)

@@ -109,6 +109,9 @@ public:
     bool SpawnConEffect(std::size_t parentSpriteIndex, std::int32_t tile,
                         std::int32_t count, bool guts,
                         std::int32_t playerSpriteIndex);
+    bool CanSpawnConGlass(std::size_t parentSpriteIndex,
+                          std::int32_t count) const noexcept;
+    bool SpawnConGlass(std::size_t parentSpriteIndex, std::int32_t count);
     bool CanShootFromCon(std::size_t spriteIndex,
                          std::int32_t projectileTile) const noexcept;
     bool ShootFromCon(std::size_t spriteIndex,

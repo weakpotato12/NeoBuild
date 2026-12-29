@@ -1505,6 +1505,7 @@ static void TestConDebrisAndGuts()
         "    {\n"
         "        debris 32020 4\n"
         "        guts 32030 3\n"
+        "        lotsofglass 5\n"
         "        setvar effects_spawned 1\n"
         "    }\n"
         "enda\n";
@@ -1515,15 +1516,17 @@ static void TestConDebrisAndGuts()
     actors.SetConRuntime(&runtime);
 
     Require(!actors.CanSpawnConEffect(static_cast<std::size_t>(parentIndex),
-                                      32020, 65, false),
-            "CON effect preflight enforces the per-command count cap");
+                                      32020, 65, false) &&
+                !actors.CanSpawnConGlass(static_cast<std::size_t>(parentIndex), 65),
+            "CON debris, guts and glass preflight enforce the per-command count cap");
     const std::size_t initialSpriteCount = world.sprites.size();
     actors.FixedUpdate(1.0 / 30.0, player);
-    Require(world.sprites.size() == initialSpriteCount + 7,
-            "debris and guts create the requested bounded number of transient sprites");
+    Require(world.sprites.size() == initialSpriteCount + 12,
+            "debris, guts and lotsofglass create the requested bounded transient sprites");
 
     std::size_t debrisCount = 0;
     std::size_t gutsCount = 0;
+    std::size_t glassCount = 0;
     std::vector<std::size_t> particleIndices;
     const std::int32_t expectedGutsOwner = player.GetPlayerSpriteIndex() >= 0
         ? player.GetPlayerSpriteIndex() : parentIndex;
@@ -1547,10 +1550,19 @@ static void TestConDebrisAndGuts()
             Require(particle.owner == expectedGutsOwner && particle.shade == -32 &&
                         particle.palette == expectedGutsPalette && particle.xRepeat == 32,
                     "guts preserves player ownership, blood palette and actor repeat scaling");
+        } else if (particle.texture >= 1031 && particle.texture <= 1033)
+        {
+            ++glassCount;
+            Require(particle.owner == parentIndex && particle.palette == parent.palette &&
+                        particle.shade >= 0 && particle.shade <= 15 &&
+                        particle.xRepeat == 36 && particle.yRepeat == 36 &&
+                        particle.xVelocity >= 32 && particle.xVelocity <= 95 &&
+                        particle.zVelocity >= -2559 && particle.zVelocity <= -512,
+                    "lotsofglass uses GLASSPIECES tiles, 36x36 repeats, source palette and native velocity ranges");
         }
     }
-    Require(debrisCount == 4 && gutsCount == 3,
-            "debris selects adjacent tiles while guts retains its requested tile");
+    Require(debrisCount == 4 && gutsCount == 3 && glassCount == 5,
+            "debris, guts and lotsofglass create their expected tile families");
 
     const BuildVector3 initialPosition = world.sprites[particleIndices.front()].position;
     actors.FixedUpdate(1.0 / 30.0, player);
@@ -1568,11 +1580,11 @@ static void TestConDebrisAndGuts()
                 "debris and guts expire into reusable hidden transient sprite slots");
 
     const std::size_t spriteCountAfterExpiry = world.sprites.size();
-    Require(actors.SpawnConEffect(static_cast<std::size_t>(parentIndex),
-                                  32020, 1, false, -1) &&
+    Require(actors.SpawnConGlass(static_cast<std::size_t>(parentIndex), 1) &&
                 world.sprites.size() == spriteCountAfterExpiry &&
-                world.sprites[particleIndices.front()].texture >= 32020,
-            "expired effect sprites are reused without growing the world sprite list");
+                world.sprites[particleIndices.front()].texture >= 1031 &&
+                world.sprites[particleIndices.front()].texture <= 1033,
+            "expired effect sprites are reused by lotsofglass without growing the world sprite list");
 
     actors.Shutdown();
     interactions.Shutdown();

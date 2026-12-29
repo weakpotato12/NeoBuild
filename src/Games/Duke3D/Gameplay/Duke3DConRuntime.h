@@ -112,6 +112,7 @@ private:
         SpawnConSprite,
         SpawnConDebris,
         SpawnConGuts,
+        SpawnConGlass,
         ShootConProjectile,
         PlayActorSound,
         PlayActorSoundOnce,
