@@ -176,6 +176,29 @@ static void TestPlayerState()
     player.Damage(20, 0.1);
     Require(player.GetArmor() == 38 && player.GetHealth() == beforeFireDamage - 18,
             "damage model allows fire-like damage to bypass most armor");
+
+    player.AddInventory(Duke3DInventoryItem::Holoduke, 4000);
+    Require(player.GetInventoryCount(Duke3DInventoryItem::Holoduke) ==
+                Duke3DPlayerState::MaximumHolodukeTicks,
+            "Holoduke duration is capped at the original 2400-tic maximum");
+    Require(player.UseInventoryItem(Duke3DInventoryItem::Holoduke) &&
+                player.IsHolodukeDeployed() &&
+                player.GetInventoryCount(Duke3DInventoryItem::Holoduke) == 2400,
+            "Holoduke deployment starts its timer without consuming the duration");
+    player.UpdateTimedEffects(1.0 / 30.0);
+    Require(player.GetInventoryCount(Duke3DInventoryItem::Holoduke) == 2399 &&
+                player.IsHolodukeDeployed(),
+            "deployed Holoduke time is consumed at 30 Hz");
+    Require(player.UseInventoryItem(Duke3DInventoryItem::Holoduke) &&
+                !player.IsHolodukeDeployed() &&
+                player.GetInventoryCount(Duke3DInventoryItem::Holoduke) == 2399,
+            "turning off the Holoduke preserves its remaining duration");
+    Require(player.UseInventoryItem(Duke3DInventoryItem::Holoduke),
+            "remaining Holoduke time can be redeployed");
+    player.UpdateTimedEffects(80.0);
+    Require(!player.IsHolodukeDeployed() &&
+                player.GetInventoryCount(Duke3DInventoryItem::Holoduke) == 0,
+            "Holoduke deployment ends when its duration expires");
 }
 
 
@@ -1437,6 +1460,117 @@ static void TestActorStateMachine()
                 healthBeforeExpandedHit - 3,
             "expanded actor takes increased damage");
 
+    actors.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestHolodukeLifecycle()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless Holoduke test disables rendering");
+    Require(engine.Initialize(), "engine initializes for Holoduke lifecycle test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite enemy;
+    enemy.position = { 1000.0, 0.0, 8192.0 };
+    enemy.sector = 0;
+    enemy.status = 1;
+    enemy.texture = 5000;
+    enemy.flags = 1;
+    const std::int32_t enemyIndex = imports.sprites->Create(enemy);
+    Require(enemyIndex >= 0, "Holoduke attraction test enemy is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for Holoduke test");
+    player.GetMutableState().AddInventory(Duke3DInventoryItem::Holoduke, 2400);
+    Require(player.CycleInventoryItem(),
+            "Holoduke can be selected in the inventory");
+    Require(player.UseSelectedInventoryItem() &&
+                player.GetState().IsHolodukeDeployed(),
+            "selected Holoduke deploys into the world");
+
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for Holoduke attraction test");
+    Duke3DActorDefinition definition;
+    definition.tile = 5000;
+    definition.health = 60;
+    definition.moveSpeed = 120.0;
+    definition.contactDamage = 8;
+    definition.attackRange = 64.0;
+    definition.collisionRadius = 48.0;
+    definition.detectionRange = 4096.0;
+    definition.attackType = Duke3DActorAttackType::Melee;
+    Require(actors.RegisterDefinition(definition),
+            "Holoduke attraction test actor definition is accepted");
+    Require(actors.BuildActorsFromMap() == 1,
+            "Holoduke attraction test enemy is registered");
+
+    Duke3DPickupSystem pickups;
+    Require(pickups.Initialize(imports),
+            "pickup system initializes for Holoduke decoy test");
+    actors.FixedUpdate(1.0 / 30.0, player);
+
+    const auto findDecoy = [&world]() -> const BuildSprite *
+    {
+        for (const BuildSprite &sprite : world.sprites)
+            if (sprite.texture == 1348 &&
+                sprite.extra == std::numeric_limits<std::int16_t>::min() &&
+                sprite.status == 101)
+                return &sprite;
+        return nullptr;
+    };
+    const BuildSprite *decoy = findDecoy();
+    Require(decoy != nullptr && decoy->position.x == 0.0 &&
+                decoy->position.y == 0.0 && decoy->sector == 0,
+            "Holoduke creates a transient decoy at its deployment point");
+    Require(pickups.FixedUpdate(player) == 0 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke) == 2400,
+            "transient tile-1348 decoy is ignored by pickup collection");
+
+    Require(player.TeleportTo({ 3000.0, 0.0, -1536.0 }, 0, 0),
+            "player moves away from the deployed Holoduke");
+    const double actorStartX =
+        imports.sprites->Get(static_cast<std::size_t>(enemyIndex))->position.x;
+    for (int tick = 0; tick < 6; ++tick)
+        actors.FixedUpdate(0.1, player);
+    const double actorMovedX =
+        imports.sprites->Get(static_cast<std::size_t>(enemyIndex))->position.x;
+    Require(actorMovedX < actorStartX,
+            "closer visible Holoduke attracts supported actor AI");
+
+    BuildSprite *enemySprite = imports.sprites->Get(
+        static_cast<std::size_t>(enemyIndex));
+    Require(enemySprite != nullptr, "Holoduke test enemy remains in the world");
+    enemySprite->position.x = 48.0;
+    const std::int32_t healthBeforeDecoyAttack = player.GetState().GetHealth();
+    for (int tick = 0; tick < 36; ++tick)
+        actors.FixedUpdate(1.0 / 30.0, player);
+    Require(player.GetState().GetHealth() == healthBeforeDecoyAttack,
+            "enemy attacking the Holoduke does not damage the real player");
+
+    Require(player.UseSelectedInventoryItem() &&
+                !player.GetState().IsHolodukeDeployed(),
+            "selected Holoduke toggles the decoy off");
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(findDecoy() == nullptr,
+            "turning the Holoduke off hides its transient decoy sprite");
+
+    Require(player.UseSelectedInventoryItem() &&
+                player.GetState().IsHolodukeDeployed(),
+            "remaining Holoduke duration allows redeployment");
+    player.GetMutableState().UpdateTimedEffects(80.0, false);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(!player.GetState().IsHolodukeDeployed() &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke) == 0 &&
+                findDecoy() == nullptr,
+            "expired Holoduke duration hides the decoy");
+
+    pickups.Shutdown();
     actors.Shutdown();
     player.Shutdown();
     engine.Shutdown();
@@ -4888,6 +5022,7 @@ static void TestSaveAndLoad()
     player.GetMutableState().AddInventory(Duke3DInventoryItem::ScubaGear, 1);
     player.GetMutableState().AddInventory(Duke3DInventoryItem::NightVision, 1);
     player.GetMutableState().AddInventory(Duke3DInventoryItem::ProtectiveBoots, 1);
+    player.GetMutableState().AddInventory(Duke3DInventoryItem::Holoduke, 1800);
     player.GetMutableState().AddKeycard(Duke3DKeycard::Red);
     player.GetMutableState().SetLives(2);
     player.GetMutableState().AddScore(400);
@@ -4901,6 +5036,10 @@ static void TestSaveAndLoad()
             "save test activates night vision");
     Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::ProtectiveBoots),
             "save test activates protective boots");
+    Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Holoduke) &&
+                player.GetMutableState().SetHolodukeDeploymentPosition(
+                    512.0, 256.0, 8192.0, 0, 256),
+            "save test deploys a Holoduke at a separate world position");
     Duke3DPlayerState::SaveData physicsSaveData = player.GetState().CaptureSaveData();
     physicsSaveData.airTicksRemaining = 123;
     physicsSaveData.drowningDamageAccumulator = 128;
@@ -4995,6 +5134,8 @@ static void TestSaveAndLoad()
     const std::uint8_t savedJetpackStartup = player.GetState().GetJetpackStartupTic();
     const std::uint32_t savedFallDamageSeed =
         player.GetState().GetFallDamageRandomSeed();
+    const std::int32_t savedHolodukeTicks =
+        player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke);
 
     player.GetMutableState().Damage(50);
     player.GetMutableState().UpdateTimedEffects(20.0);
@@ -5020,6 +5161,15 @@ static void TestSaveAndLoad()
             "load restores ammunition");
     Require(player.GetState().GetInventoryCount(Duke3DInventoryItem::Medkit) == 2,
             "load restores inventory item counts");
+    Require(player.GetState().IsHolodukeDeployed() &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke) ==
+                    savedHolodukeTicks &&
+                player.GetState().GetHolodukePositionX() == 512.0 &&
+                player.GetState().GetHolodukePositionY() == 256.0 &&
+                player.GetState().GetHolodukePositionZ() == 8192.0 &&
+                player.GetState().GetHolodukeSector() == 0 &&
+                player.GetState().GetHolodukeAngle() == 256,
+            "load restores Holoduke timer and its original deployment position");
     Require(player.GetState().HasSteroidsActive() &&
                 player.GetState().GetSteroidsRemaining() == savedSteroidsTime,
             "load restores timed inventory effects");
@@ -5575,6 +5725,7 @@ int RunDuke3DGameplayTests()
     TestTraversalRules();
     TestActorsWeaponsAndPickups();
     TestActorStateMachine();
+    TestHolodukeLifecycle();
     TestBuiltInActorTileMappings();
     TestWeaponAndInventoryFramework();
     TestTaggedWorldInteraction();

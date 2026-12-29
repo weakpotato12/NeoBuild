@@ -573,7 +573,7 @@ bool Duke3DActorSystem::ShootFromCon(std::size_t spriteIndex,
 
     Duke3DActorDefinition shotDefinition = *registered;
     shotDefinition.projectileTile = projectileTile;
-    LaunchProjectile(*actor, *sprite, shotDefinition, imports_->world->camera);
+    LaunchProjectile(*actor, *sprite, shotDefinition, imports_->world->camera.position);
     return true;
 }
 

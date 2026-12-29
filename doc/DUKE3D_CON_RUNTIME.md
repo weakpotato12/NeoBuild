@@ -282,9 +282,12 @@ documented subset, sector/wall mutation, rendering, file or native calls,
 multiplayer synchronization, or complete event sequencing. The additional
 predicates listed below are executable within their stated approximations;
 co-op `ifgotweaponce` currently evaluates false because the module has no
-co-op session. `ifdeployed` is a partial implementation of the native
-Holoduke-deployment condition using the player's saved deployment flag; the
-remote actor and its complete lifecycle are not implemented. `shoot` and `spawn` execute only within the bounded
+co-op session. `ifdeployed` checks the live single-player Holoduke deployment
+state. The Holoduke uses its 2400-tic duration, a transient tile-1348 decoy at
+the deployment point, visibility-based attraction for supported actor AI and
+CON `seekplayer` steering, and save-version-13 deployment-location data.
+The original status-10 multiplayer ownership model, full hologram fall/animation
+sequence, and networked decoys are not implemented. `shoot` and `spawn` execute only within the bounded
 cases documented above. `addammo`, `addweapon` and the documented
 `addinventory` subset are executable. If an unsupported actor command occurs inside an actor body, that
 complete body is skipped and built-in simplified AI remains the fallback.

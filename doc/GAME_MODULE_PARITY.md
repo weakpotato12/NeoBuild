@@ -51,8 +51,9 @@ stock `gamestartup` gravity settings (gravity value only) and registered-actor
 `fall` physics, actor counters, health/death/strength checks, bounded `ifrnd`, actor-local gamevars and commands for strength, count and counter resets, `killit`, `addammo`, `addweapon`, supported `addinventory` mappings (including palette keycards) and signed `addphealth`. Actor bodies are preflighted all-or-nothing with an existing simplified-AI fallback. | **Partial implementation, not compatible.** The runtime is independently written and does not implement the Atomic CON preprocessor, full grammar/expressions, full variable flags/scopes, directional action view selection, complete original AI function flags, Holoduke/last-shot seek targets and
 exact movement/tic-counter semantics, original weapon hitscan effects, unrestricted projectile and actor spawning,
 tile-specific spawn initialization, unrestricted debris/guts/glass effects,
-tile-changing `cactor` with save-version-12 persistence, Holoduke inventory
-amount and a saved deployment flag (without a complete remote Holoduke actor),
+tile-changing `cactor` with save-version-13 persistence, the 2400-tic Holoduke
+inventory timer and a saved single-player transient decoy (original multiplayer
+ownership, hologram animation/fall and network synchronization remain open),
 map/world sound events and unimplemented inventory types, some slope-aware
 environment cases, or complete native event order/coverage (the current module dispatches actor kills, pickups and game
 ticks after the corresponding gameplay systems). `ifpdistl`/`ifpdistg` use horizontal Euclidean distance, not bit-exact BUILD `ldist`; `ifrnd` is per-actor deterministic rather than the original shared RNG. Action names now drive bounded sequential single-view frame playback using relative tiles; directional view selection and exact original timing remain open. AI/move definitions now drive a bounded actor-owned motor with baseline
@@ -61,8 +62,9 @@ player-facing modes, periodic seek, hitscan-based escape direction and
 slope-aware vertical limits; projectile dodge now uses a bounded proximity/turn approximation; exact
 original `dodge()` behavior, integer timing/physics and several original
 target-selection side effects remain open. `ifgotweaponce` remains false
-without co-op weapon-record state; `ifdeployed` only reads a saved deployment
-flag and does not manage a complete remote Holoduke actor. The stay-put marker
+without co-op weapon-record state. `ifdeployed` reads the live single-player
+decoy state; its remaining duration and deployment location are saved, while
+multiplayer ownership and network synchronization remain unsupported. The stay-put marker
 used by `ifactornotstayput` is initialized from supported stock actor tiles,
 `useractor` type-2 metadata and the optional actor-definition flag; CON and
 native-AI clip movement enforce the sector restriction.
