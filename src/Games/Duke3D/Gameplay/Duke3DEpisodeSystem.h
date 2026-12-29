@@ -45,6 +45,7 @@ public:
     void BeginLevel(const std::string &mapName) noexcept;
     void FixedUpdate(double deltaSeconds) noexcept;
     void AddKill() noexcept;
+    void AddKills(std::int32_t amount) noexcept;
     void AddPickup() noexcept;
     void AddSecret() noexcept;
 

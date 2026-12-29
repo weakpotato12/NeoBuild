@@ -1592,6 +1592,86 @@ static void TestConDebrisAndGuts()
     engine.Shutdown();
 }
 
+static void TestConAddKills()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless CON addkills test disables rendering");
+    Require(engine.Initialize(), "engine initializes for CON addkills test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    world.mapName = "E1L1";
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite sprite;
+    sprite.position = { 512.0, 0.0, 8192.0 };
+    sprite.sector = 0;
+    sprite.status = 1;
+    sprite.texture = 1682;
+    sprite.flags = 1;
+    sprite.xRepeat = 16;
+    sprite.yRepeat = 32;
+    sprite.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(sprite);
+    Require(actorIndex >= 0, "stay-put CON actor sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for CON addkills test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON addkills test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON addkills test");
+    Require(actors.IsActor(static_cast<std::size_t>(actorIndex)) &&
+                !actors.IsActorNotStayPut(static_cast<std::size_t>(actorIndex)),
+            "built-in stay-put actor begins pinned to its spawn sector");
+
+    Duke3DEpisodeSystem episode;
+    episode.BeginLevel("E1L1");
+    const std::vector<Duke3DActorSaveState> pinnedState = actors.CaptureSaveState();
+    Require(pinnedState.size() == 1 && pinnedState.front().stayPutSector == 0,
+            "actor save state records the initial stay-put sector");
+
+    const std::string source =
+        "actor 1682 42\n"
+        "    addkills 5\n"
+        "    addkills -2\n"
+        "    addkills -8\n"
+        "    addkills 4\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
+            "stock addkills command compiles with signed numeric operands");
+    runtime.SetEpisodeSystem(&episode);
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 1682, 100.0),
+            "stock addkills command executes in the actor body");
+    Require(episode.GetStats().kills == 4,
+            "addkills adjusts the episode kill tally and clamps negative totals at zero");
+    Require(actors.IsActorNotStayPut(static_cast<std::size_t>(actorIndex)),
+            "addkills releases the executing actor's stay-put marker");
+    Require(actors.GetKillCount() == 0 && player.GetState().GetScore() == 0,
+            "addkills does not synthesize an actor death, kill event or kill bonus");
+
+    const std::vector<Duke3DActorSaveState> releasedState = actors.CaptureSaveState();
+    Require(releasedState.front().stayPutSector == -1,
+            "released actorstayput state is included in actor save capture");
+    Require(actors.RestoreSaveState(pinnedState) &&
+                !actors.IsActorNotStayPut(static_cast<std::size_t>(actorIndex)),
+            "actor save restoration reinstates the original stay-put marker");
+    Require(actors.RestoreSaveState(releasedState) &&
+                actors.IsActorNotStayPut(static_cast<std::size_t>(actorIndex)),
+            "actor save restoration preserves the addkills stay-put override");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestConActorSpawn()
 {
     BuildEngine engine;
@@ -5963,6 +6043,7 @@ int RunDuke3DGameplayTests()
     TestActorsWeaponsAndPickups();
     TestActorStateMachine();
     TestConDebrisAndGuts();
+    TestConAddKills();
     TestConActorSpawn();
     TestHolodukeLifecycle();
     TestBuiltInActorTileMappings();

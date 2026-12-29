@@ -257,6 +257,11 @@ Actor-body native commands currently include:
   and clip distance values are checked against the sprite byte range; cstat
   values are checked against the sprite bitfield. These commands leave the
   actor's stable source tile unchanged.
+- `addkills VALUE` adjusts the current episode's kill tally by the signed
+  operand (clamped to 0–1,000,000) and clears the executing actor's stay-put
+  sector restriction. It does not synthesize an actor death, a kill event or
+  the normal kill score award. The actor's stay-put override is stored in save
+  format version 14.
 - `addammo WEAPON AMOUNT` adds ammunition to the weapon's mapped ammo pool;
   `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition,
   selecting it when the current weapon is kick. Weapon indices follow the Duke

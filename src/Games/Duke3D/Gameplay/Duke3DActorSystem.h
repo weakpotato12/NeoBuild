@@ -49,6 +49,7 @@ struct Duke3DActorSaveState
 {
     std::size_t spriteIndex = 0;
     std::int32_t baseTile = -1;
+    std::int32_t stayPutSector = -2;
     std::int32_t health = 0;
     double horizontalVelocity = 0.0;
     double verticalVelocity = 0.0;
@@ -148,6 +149,8 @@ public:
     bool IsActor(std::size_t spriteIndex) const noexcept;
     bool IsBadGuy(std::size_t spriteIndex) const noexcept;
     bool IsActorNotStayPut(std::size_t spriteIndex) const noexcept;
+    bool CanClearActorStayPutMarker(std::size_t spriteIndex) const noexcept;
+    bool ClearActorStayPutMarker(std::size_t spriteIndex) noexcept;
     bool EnsureConActorDefinition(std::int32_t tile, std::int32_t health);
     bool RegisterConActorSprites() noexcept;
     bool CanSetActorTile(std::size_t spriteIndex, std::int32_t tile) const noexcept;

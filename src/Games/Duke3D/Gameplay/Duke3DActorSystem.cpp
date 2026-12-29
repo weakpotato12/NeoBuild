@@ -1471,6 +1471,20 @@ bool Duke3DActorSystem::IsActorNotStayPut(std::size_t spriteIndex) const noexcep
     return actor && actor->alive && actor->stayPutSector == -1;
 }
 
+bool Duke3DActorSystem::CanClearActorStayPutMarker(std::size_t spriteIndex) const noexcept
+{
+    const Actor *actor = FindActor(spriteIndex);
+    return actor && actor->alive;
+}
+
+bool Duke3DActorSystem::ClearActorStayPutMarker(std::size_t spriteIndex) noexcept
+{
+    Actor *actor = FindActor(spriteIndex);
+    if (!actor || !actor->alive) return false;
+    actor->stayPutSector = -1;
+    return true;
+}
+
 bool Duke3DActorSystem::EnsureConActorDefinition(std::int32_t tile, std::int32_t health)
 {
     if (tile < 0 || tile > INT16_MAX || health <= 0 || health > 1000000)
@@ -1687,8 +1701,8 @@ std::vector<Duke3DActorSaveState> Duke3DActorSystem::CaptureSaveState() const
     state.reserve(actors_.size());
     for (const Actor &actor : actors_)
     {
-        state.push_back({ actor.spriteIndex, actor.baseTile, actor.health,
-            actor.horizontalVelocity, actor.verticalVelocity,
+        state.push_back({ actor.spriteIndex, actor.baseTile, actor.stayPutSector,
+            actor.health, actor.horizontalVelocity, actor.verticalVelocity,
             actor.attackCooldown, actor.stateTimer, actor.effectRemaining,
             actor.state, actor.effect, actor.alive });
     }
@@ -1710,6 +1724,12 @@ bool Duke3DActorSystem::RestoreSaveState(
         if ((index < existingActorCount &&
              saved.spriteIndex != actors_[index].spriteIndex) ||
             saved.baseTile < 0 || saved.baseTile > INT16_MAX || saved.health < 0 ||
+            (saved.stayPutSector != -2 &&
+             (saved.stayPutSector < -1 ||
+              (saved.stayPutSector >= 0 &&
+               (!imports_ || !imports_->world ||
+                static_cast<std::size_t>(saved.stayPutSector) >=
+                    imports_->world->sectors.size())))) ||
             !std::isfinite(saved.horizontalVelocity) ||
             !std::isfinite(saved.verticalVelocity) ||
             std::abs(saved.horizontalVelocity) > 1000000.0 ||
@@ -1793,6 +1813,8 @@ bool Duke3DActorSystem::RestoreSaveState(
     {
         Actor &actor = actors_[index];
         actor.baseTile = state[index].baseTile;
+        if (state[index].stayPutSector != -2)
+            actor.stayPutSector = state[index].stayPutSector;
         const Duke3DActorDefinition *definition = FindDefinition(actor.baseTile);
         if (definition) actor.maximumHealth = definition->health;
         actor.health = state[index].health;

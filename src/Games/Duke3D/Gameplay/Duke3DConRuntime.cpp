@@ -2,6 +2,7 @@
 
 #include "Duke3DActorSystem.h"
 #include "Duke3DDataFile.h"
+#include "Duke3DEpisodeSystem.h"
 #include "Duke3DPlayerController.h"
 #include "Duke3DPickupSystem.h"
 #include "Duke3DWorldInteraction.h"
@@ -547,6 +548,7 @@ void Duke3DConRuntime::Shutdown() noexcept
     interactions_ = nullptr;
     actors_ = nullptr;
     pickups_ = nullptr;
+    episode_ = nullptr;
     respawnMonsters_ = false;
     respawnItems_ = false;
     respawnInventory_ = false;
@@ -651,6 +653,10 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::ApplyActorFall &&
                 (!actors_ || !actors_->CanFallFromCon(spriteIndex) ||
                  gravity_ < 0 || gravity_ > 1000000))
+                return false;
+            if (instruction.operation == Operation::AddEpisodeKillCredit &&
+                (!episode_ || !actors_ ||
+                 !actors_->CanClearActorStayPutMarker(spriteIndex)))
                 return false;
             if (instruction.operation == Operation::SpawnConSprite)
             {
@@ -1721,13 +1727,15 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : Operation::PlayGlobalSound;
             cursor += 2;
         } else if ((operation == "count" || operation == "strength" ||
-                    operation == "addstrength") && cursor + 1 < tokens.size())
+                    operation == "addstrength" || operation == "addkills") &&
+                   cursor + 1 < tokens.size())
         {
             if (!parseValue(tokens[cursor + 1], instruction.value))
                 return fail(commandToken, "invalid " + operation + " value");
             instruction.operation = operation == "count" ? Operation::SetActorCount
                 : operation == "strength" ? Operation::SetActorStrength
-                                          : Operation::AddActorStrength;
+                : operation == "addstrength" ? Operation::AddActorStrength
+                                              : Operation::AddEpisodeKillCredit;
             cursor += 2;
         } else if (operation == "fall")
         {
@@ -2766,6 +2774,11 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     actors_->GetHealth(actorContext->spriteIndex) <= 0)
                     actorContext->state->terminated = true;
             }
+            break;
+        case Operation::AddEpisodeKillCredit:
+            if (actors_ && episode_ && actorContext &&
+                actors_->ClearActorStayPutMarker(actorContext->spriteIndex))
+                episode_->AddKills(instruction.value);
             break;
         case Operation::KillActor:
             if (actors_ && actorContext)

@@ -23,7 +23,7 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 13;
+constexpr std::uint32_t SaveVersion = 14;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
 constexpr std::uint32_t MaximumVariableCount = 64;
 constexpr std::uint32_t MaximumActorCount = 4096;
@@ -419,6 +419,7 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     {
         writer.U32(static_cast<std::uint32_t>(actor.spriteIndex));
         writer.I32(actor.baseTile);
+        writer.I32(actor.stayPutSector);
         writer.I32(actor.health);
         writer.Double(actor.horizontalVelocity);
         writer.Double(actor.verticalVelocity);
@@ -683,6 +684,7 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         std::uint8_t alive = 0;
         if (!reader.U32(spriteIndex) ||
             (version >= 10 && !reader.I32(actor.baseTile)) ||
+            (version >= 14 && !reader.I32(actor.stayPutSector)) ||
             !reader.I32(actor.health) ||
             (version >= 11 &&
                 (!reader.Double(actor.horizontalVelocity) ||
@@ -691,6 +693,10 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
             !reader.Double(actor.effectRemaining) || !reader.U8(state) ||
             !reader.U8(effect) || !reader.U8(alive) || alive > 1 ||
             spriteIndex >= spriteCount || actor.health < 0 ||
+            (version >= 14 &&
+             (actor.stayPutSector < -1 ||
+              (actor.stayPutSector >= 0 &&
+               static_cast<std::size_t>(actor.stayPutSector) >= imports.world->sectors.size()))) ||
             (alive != 0 && actor.health == 0) || (alive == 0 && actor.health != 0) ||
             state > static_cast<std::uint8_t>(Duke3DActorState::Dead) ||
             effect > static_cast<std::uint8_t>(Duke3DActorEffect::Expanded) ||

@@ -939,6 +939,7 @@ bool Duke3DGame::StartGameplaySystems()
     else
     {
         conRuntime_.SetPickupSystem(&pickups_);
+        conRuntime_.SetEpisodeSystem(&episode_);
         conRuntime_.SetRespawnOptions(settings_.respawnMonsters,
                                       settings_.respawnItems,
                                       settings_.respawnInventory);

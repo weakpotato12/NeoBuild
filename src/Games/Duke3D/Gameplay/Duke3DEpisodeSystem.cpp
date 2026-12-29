@@ -104,7 +104,15 @@ void Duke3DEpisodeSystem::FixedUpdate(double deltaSeconds) noexcept
 
 void Duke3DEpisodeSystem::AddKill() noexcept
 {
-    if (stage_ == Stage::Playing && stats_.kills < 1000000u) ++stats_.kills;
+    AddKills(1);
+}
+
+void Duke3DEpisodeSystem::AddKills(std::int32_t amount) noexcept
+{
+    if (stage_ != Stage::Playing || amount == 0) return;
+    const std::int64_t updated = static_cast<std::int64_t>(stats_.kills) + amount;
+    stats_.kills = static_cast<std::uint32_t>(
+        std::clamp<std::int64_t>(updated, 0, 1000000));
 }
 
 void Duke3DEpisodeSystem::AddPickup() noexcept

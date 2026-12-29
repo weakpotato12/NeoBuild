@@ -10,6 +10,7 @@
 #include <vector>
 
 class Duke3DActorSystem;
+class Duke3DEpisodeSystem;
 class Duke3DPickupSystem;
 class Duke3DPlayerController;
 class Duke3DWorldInteraction;
@@ -71,6 +72,7 @@ public:
     void TriggerPickupCollected();
     void FixedUpdate();
     void SetPickupSystem(Duke3DPickupSystem *pickups) noexcept { pickups_ = pickups; }
+    void SetEpisodeSystem(Duke3DEpisodeSystem *episode) noexcept { episode_ = episode; }
     void SetRespawnOptions(bool monsters, bool items, bool inventory) noexcept
     {
         respawnMonsters_ = monsters;
@@ -132,6 +134,7 @@ private:
         SetActorMove,
         SetActorStrength,
         AddActorStrength,
+        AddEpisodeKillCredit,
         KillActor,
         Message,
         CallState
@@ -297,6 +300,7 @@ private:
     Duke3DWorldInteraction *interactions_ = nullptr;
     Duke3DActorSystem *actors_ = nullptr;
     Duke3DPickupSystem *pickups_ = nullptr;
+    Duke3DEpisodeSystem *episode_ = nullptr;
     bool respawnMonsters_ = false;
     bool respawnItems_ = false;
     bool respawnInventory_ = false;
