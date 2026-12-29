@@ -114,9 +114,10 @@ public:
     bool SpawnConEffect(std::size_t parentSpriteIndex, std::int32_t tile,
                         std::int32_t count, bool guts,
                         std::int32_t playerSpriteIndex);
-    bool CanSpawnConMoney(std::size_t parentSpriteIndex,
-                          std::int32_t count) const noexcept;
-    bool SpawnConMoney(std::size_t parentSpriteIndex, std::int32_t count);
+    bool CanSpawnConScatter(std::size_t parentSpriteIndex, std::int32_t tile,
+                            std::int32_t count) const noexcept;
+    bool SpawnConScatter(std::size_t parentSpriteIndex, std::int32_t tile,
+                         std::int32_t count);
     bool CanSpawnConGlass(std::size_t parentSpriteIndex,
                           std::int32_t count) const noexcept;
     bool SpawnConGlass(std::size_t parentSpriteIndex, std::int32_t count);

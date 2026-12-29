@@ -1863,6 +1863,52 @@ static void TestConActorSpawn()
                 (moneyVisual->flags & ~12u) == 0,
             "money visuals use the stock MONEY appearance and transient-pool ownership");
 
+    const std::string mailPaperSource =
+        "actor 32005 42\n"
+        "    mail 2\n"
+        "    paper 4\n"
+        "enda\n";
+    Duke3DConRuntime mailPaperRuntime;
+    Require(mailPaperRuntime.LoadFromText(imports, player, interactions, actors,
+                                          mailPaperSource, &error) &&
+                mailPaperRuntime.GetUnsupportedCommandCount() == 0,
+            "CON mail and paper scatter commands compile without unsupported instructions");
+    actors.SetConRuntime(&mailPaperRuntime);
+    const auto countScatterSprites = [&world](std::int32_t tile)
+    {
+        return static_cast<std::size_t>(std::count_if(
+            world.sprites.begin(), world.sprites.end(),
+            [tile](const BuildSprite &sprite)
+            { return sprite.texture == tile && sprite.status == 102; }));
+    };
+    const std::size_t mailBefore = countScatterSprites(4410);
+    const std::size_t paperBefore = countScatterSprites(4460);
+    Require(mailPaperRuntime.RunActor(static_cast<std::size_t>(parentIndex),
+                                      32005, 512.0),
+            "CON mail and paper commands execute for a registered actor");
+    Require(countScatterSprites(4410) == mailBefore + 2 &&
+                countScatterSprites(4460) == paperBefore + 4,
+            "mail and paper create their requested counts using original tile IDs");
+    const auto mailVisual = std::find_if(world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.texture == 4410 && sprite.status == 102; });
+    const auto paperVisual = std::find_if(world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.texture == 4460 && sprite.status == 102; });
+    Require(mailVisual != world.sprites.end() && paperVisual != world.sprites.end() &&
+                mailVisual->shade == -32 && paperVisual->shade == -32 &&
+                mailVisual->xRepeat == 8 && mailVisual->yRepeat == 8 &&
+                paperVisual->xRepeat == 8 && paperVisual->yRepeat == 8 &&
+                mailVisual->extra == INT16_MIN && paperVisual->extra == INT16_MIN &&
+                (mailVisual->flags & ~12u) == 0 &&
+                (paperVisual->flags & ~12u) == 0,
+            "mail and paper share the stock scatter appearance and transient-pool ownership");
+
+    Duke3DConRuntime invalidScatterRuntime;
+    Require(!invalidScatterRuntime.LoadFromText(imports, player, interactions, actors,
+        "actor 32005 42\n paper 65\n enda\n", &error),
+        "CON scatter count is rejected above the bounded 64-item limit");
+
 
     const BuildCamera cameraBeforeSleepTest = world.camera;
     const std::string sleepSource =

@@ -687,8 +687,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     !actors_->CanSpawnConSprite(spriteIndex, instruction.value))
                     return false;
             }
-            if (instruction.operation == Operation::SpawnConMoney &&
-                (!actors_ || !actors_->CanSpawnConMoney(spriteIndex, instruction.value)))
+            if (instruction.operation == Operation::SpawnConScatter &&
+                (!actors_ || !actors_->CanSpawnConScatter(
+                    spriteIndex, instruction.value, instruction.value2)))
                 return false;
             if (instruction.operation == Operation::SetActorSleepTime &&
                 (!actors_ || !actors_->CanSetActorSleepTime(spriteIndex, instruction.value)))
@@ -1799,13 +1800,16 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return fail(commandToken, "sleeptime requires a tic count from 0 to 32767");
             instruction.operation = Operation::SetActorSleepTime;
             cursor += 2;
-        } else if (operation == "money")
+        } else if (operation == "money" || operation == "mail" ||
+                   operation == "paper")
         {
             if (cursor + 1 >= tokens.size() ||
-                !parseValue(tokens[cursor + 1], instruction.value) ||
-                instruction.value < 0 || instruction.value > 64)
-                return fail(commandToken, "money requires a count from 0 to 64");
-            instruction.operation = Operation::SpawnConMoney;
+                !parseValue(tokens[cursor + 1], instruction.value2) ||
+                instruction.value2 < 0 || instruction.value2 > 64)
+                return fail(commandToken, operation + " requires a count from 0 to 64");
+            instruction.value = operation == "money" ? 1233
+                : operation == "mail" ? 4410 : 4460;
+            instruction.operation = Operation::SpawnConScatter;
             cursor += 2;
         } else if (operation == "hitradius" && cursor + 5 < tokens.size())
         {
@@ -2804,10 +2808,11 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 (void)actors_->SpawnConSprite(actorContext->spriteIndex,
                                                instruction.value);
             break;
-        case Operation::SpawnConMoney:
+        case Operation::SpawnConScatter:
             if (actors_ && actorContext)
-                (void)actors_->SpawnConMoney(actorContext->spriteIndex,
-                                             instruction.value);
+                (void)actors_->SpawnConScatter(actorContext->spriteIndex,
+                                               instruction.value,
+                                               instruction.value2);
             break;
         case Operation::SetActorSleepTime:
             if (actors_ && actorContext)

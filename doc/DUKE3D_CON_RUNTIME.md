@@ -382,12 +382,14 @@ be loaded; it does not prove original runtime behavior.
 
 ## Actor lifecycle commands
 
-`money COUNT` creates between zero and 64 tile-1233 MONEY visuals through the
-bounded transient effect pool. The visuals use the stock base-tile appearance,
-owner and initial vertical scatter, but they use the runtime's independent
-effect RNG and simplified four-second particle physics. This does not claim
-original shared-`TRAND` ordering, complete MONEY/MONEY+1 animation or score /
-collectible behavior.
+`money COUNT`, `mail COUNT` and `paper COUNT` create between zero and 64
+tile-1233 MONEY, tile-4410 MAIL or tile-4460 PAPER visuals through the bounded
+transient effect pool. All three use the stock base-tile appearance, owner,
+initial vertical scatter, shade and repeats. They use the runtime's independent
+effect RNG and simplified four-second particle physics rather than the original
+shared-`TRAND` ordering and native item update path. Full MONEY/MONEY+1,
+MAIL/MAIL+1 and PAPER/PAPER+1 animation and physics remain incomplete; money
+scoring and collection are not implemented.
 
 `sleeptime TICS` stores a short-range actor timer (0..32767) on a registered
 actor. It decrements at 30 Hz; a value of 1 transitions to sleeping on the next
@@ -429,8 +431,9 @@ execution, nearest-scope `break` control flow, stock `gamestartup` gravity
 settings and registered-actor `fall` physics, unsupported-predicate/command
 fail-closed behavior, execution-budget preflight, `killit` termination,
 god-mode suppression, Atomic Health's
-double-health limit and malformed block/string handling. `money` tests verify
-requested transient visuals and their base appearance; `sleeptime` tests verify
+double-health limit and malformed block/string handling. `money`, `mail` and
+`paper` tests verify their requested transient counts and base-tile appearance,
+including the bounded 64-item rejection; `sleeptime` tests verify
 the 30 Hz countdown, sleep-before-dispatch behavior, proximity/visibility wake
 and actor-save restoration; `pkick`/`ifp pkicking` tests verify timer activation
 and the scheduled KNEE hit event. The weapon-system regression also verifies

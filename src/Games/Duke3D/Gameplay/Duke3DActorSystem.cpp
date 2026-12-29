@@ -779,10 +779,16 @@ bool Duke3DActorSystem::SpawnConEffect(
 }
 
 
-bool Duke3DActorSystem::CanSpawnConMoney(std::size_t parentSpriteIndex,
-                                         std::int32_t count) const noexcept
+bool Duke3DActorSystem::CanSpawnConScatter(
+    std::size_t parentSpriteIndex, std::int32_t tile,
+    std::int32_t count) const noexcept
 {
-    if (!imports_ || !imports_->world || !imports_->sprites ||
+    constexpr std::int32_t MoneyTile = 1233;
+    constexpr std::int32_t MailTile = 4410;
+    constexpr std::int32_t PaperTile = 4460;
+    const bool supportedTile = tile == MoneyTile || tile == MailTile ||
+        tile == PaperTile;
+    if (!supportedTile || !imports_ || !imports_->world || !imports_->sprites ||
         count < 0 || static_cast<std::size_t>(count) > MaximumConEffectCount ||
         imports_->world->sprites.size() > BuildMaxSprites ||
         parentSpriteIndex > static_cast<std::size_t>(INT16_MAX))
@@ -810,17 +816,17 @@ bool Duke3DActorSystem::CanSpawnConMoney(std::size_t parentSpriteIndex,
     return requiredNew <= BuildMaxSprites - imports_->world->sprites.size();
 }
 
-bool Duke3DActorSystem::SpawnConMoney(std::size_t parentSpriteIndex,
-                                      std::int32_t count)
+bool Duke3DActorSystem::SpawnConScatter(std::size_t parentSpriteIndex,
+                                        std::int32_t tile,
+                                        std::int32_t count)
 {
-    if (!CanSpawnConMoney(parentSpriteIndex, count))
+    if (!CanSpawnConScatter(parentSpriteIndex, tile, count))
         return false;
     if (count == 0) return true;
 
     const BuildSprite *parentPointer = imports_->sprites->Get(parentSpriteIndex);
     if (!parentPointer) return false;
     const BuildSprite parent = *parentPointer;
-    constexpr std::int32_t MoneyTile = 1233; // MONEY in NAMES.H.
     const double turnScale = 6.28318530717958647692 / 2048.0;
     const std::size_t firstNewParticle = conEffectParticles_.size();
     conEffectParticles_.reserve(firstNewParticle + static_cast<std::size_t>(count));
@@ -839,7 +845,7 @@ bool Duke3DActorSystem::SpawnConMoney(std::size_t parentSpriteIndex,
         BuildSprite visual = parent;
         visual.position.z -= static_cast<double>(heightRandom % (47u << 8));
         visual.status = ConEffectSpriteStatus;
-        visual.texture = static_cast<std::int16_t>(MoneyTile);
+        visual.texture = static_cast<std::int16_t>(tile);
         visual.flags = static_cast<std::uint16_t>(spinRandom & 12u);
         visual.shade = -32;
         visual.clipDistance = 0;
