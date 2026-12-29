@@ -399,7 +399,8 @@ std::size_t Duke3DActorSystem::BuildActorsFromMap()
 
 bool Duke3DActorSystem::ApplyDamage(std::size_t spriteIndex,
                                     std::int32_t amount,
-                                    bool byPlayerWeapon) noexcept
+                                    bool byPlayerWeapon,
+                                    std::int32_t weaponSourceTile) noexcept
 {
     if (amount <= 0) return false;
 
@@ -419,6 +420,8 @@ bool Duke3DActorSystem::ApplyDamage(std::size_t spriteIndex,
     const std::int32_t finalDamage = static_cast<std::int32_t>(std::min<double>(
         static_cast<double>(INT32_MAX), std::ceil(scaledAmount)));
     actor->wasHitByWeapon = actor->wasHitByWeapon || byPlayerWeapon;
+    if (weaponSourceTile >= 0)
+        actor->lastWeaponSourceTile = weaponSourceTile;
     actor->health = std::max(0, actor->health - finalDamage);
     if (actor->health == 0)
     {
@@ -1102,7 +1105,8 @@ void Duke3DActorSystem::ApplyRadiusDamage(const BuildVector3 &position,
                                           std::int32_t sector,
                                           double radius,
                                           std::int32_t damage,
-                                          bool byPlayerWeapon) noexcept
+                                          bool byPlayerWeapon,
+                                          std::int32_t weaponSourceTile) noexcept
 {
     if (!imports_ || !imports_->world || radius <= 0.0 || damage <= 0)
         return;
@@ -1133,7 +1137,8 @@ void Duke3DActorSystem::ApplyRadiusDamage(const BuildVector3 &position,
         const double scale = std::max(0.0, 1.0 - distance / radius);
         const std::int32_t scaledDamage = std::max(1, static_cast<std::int32_t>(
             std::lround(static_cast<double>(damage) * scale)));
-        ApplyDamage(actor.spriteIndex, scaledDamage, byPlayerWeapon);
+        ApplyDamage(actor.spriteIndex, scaledDamage, byPlayerWeapon,
+                    weaponSourceTile);
     }
 }
 
@@ -2227,7 +2232,8 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     bool conOwnsActorUpdate = false;
     const bool actorScriptExecuted = conRuntime_ && conRuntime_->RunActor(
         actor.spriteIndex, actor.baseTile, distance, canSeePlayer,
-        hitByWeapon, actor.health, &conOwnsActorUpdate);
+        hitByWeapon, actor.health, &conOwnsActorUpdate,
+        actor.lastWeaponSourceTile);
     // CON spawn can append to the world's sprite vector and invalidate the
     // pointer acquired at the start of this update.
     sprite = imports_->sprites->Get(actor.spriteIndex);

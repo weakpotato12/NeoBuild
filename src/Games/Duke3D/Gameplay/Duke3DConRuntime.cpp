@@ -603,7 +603,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                                 bool canSeePlayer,
                                 bool hitByWeapon,
                                 std::int32_t actorHealth,
-                                bool *ownsActorUpdate)
+                                bool *ownsActorUpdate,
+                                std::int32_t weaponSourceTile)
 {
     if (ownsActorUpdate) *ownsActorUpdate = false;
     const auto script = actorScripts_.find(tile);
@@ -933,6 +934,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         canSeeTarget,
         canShootTarget,
         hitByWeapon,
+        weaponSourceTile,
         actorHealth,
         sectorLotag,
         ceilingFlags,
@@ -1151,6 +1153,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         if (isVariableCondition(operation)) return 2;
         if (operation == "ifpinventory") return 2;
         if (operation == "ifp") return 1;
+        if (operation == "ifwasweapon") return 1;
         if (operation == "ifrnd" || operation == "ifpdistl" ||
             operation == "ifpdistg" || operation == "ifai" ||
             operation == "ifaction" || operation == "ifactioncount" ||
@@ -1442,8 +1445,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             Instruction conditional;
             conditional.operation = Operation::Conditional;
             conditional.conditionSupported = isVariableCondition(operation) ||
-                operation == "ifp" || operation == "ifpdistl" ||
-                operation == "ifpdistg" || operation == "ifcansee" || operation == "ifcanshoottarget" ||
+                operation == "ifp" || operation == "ifwasweapon" ||
+                operation == "ifpdistl" || operation == "ifpdistg" ||
+                operation == "ifcansee" || operation == "ifcanshoottarget" ||
                 operation == "ifcanseetarget" || operation == "ifbulletnear" ||
                 operation == "ifnosounds" || operation == "ifrespawn" ||
                 operation == "ifsquished" || operation == "ifhitspace" ||
@@ -1497,6 +1501,12 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 {
                     return fail(commandToken, "invalid comparison value");
                 }
+            } else if (operation == "ifwasweapon")
+            {
+                if (!parseValue(tokens[cursor], conditional.compareValue) ||
+                    conditional.compareValue < 0 || conditional.compareValue > INT16_MAX)
+                    return fail(commandToken, "invalid ifwasweapon tile operand");
+                conditional.nativeCondition = NativeCondition::WeaponSourceTileEquals;
             } else if (operation == "ifpdistl" || operation == "ifpdistg")
             {
                 if (!parseValue(tokens[cursor], conditional.compareValue))
@@ -2491,6 +2501,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     break;
                 case NativeCondition::HitByWeapon:
                     condition = actorContext->hitByWeapon;
+                    break;
+                case NativeCondition::WeaponSourceTileEquals:
+                    condition = actorContext->weaponSourceTile == instruction.compareValue;
                     break;
                 case NativeCondition::AIEquals:
                     condition = actorContext->state &&

@@ -147,6 +147,18 @@ Actor-body native conditions currently include:
   including its projectile splash explosions. Hits from actor projectiles and
   generic radius damage do not set this flag. The signal is consumed for the
   actor's next script update.
+- `ifwasweapon TILE`: compares the actor's most recently recorded player
+  weapon source tile with the numeric tile operand, matching the original
+  `hittype.picnum == TILE` predicate. The source tile remains available after
+  the one-update `ifhitweapon` flag is consumed and changes when another
+  supported player weapon hits the actor. The current mapping is `KNEE` 2521
+  for kick, `SHOTSPARK1` 2595 for pistol/shotgun/chaingun, `RPG` 2605,
+  `RADIUSEXPLOSION` 1670 for pipe bombs/trip mines, `SHRINKSPARK` 1646,
+  `DEVISTATORBLAST` 1642, `FREEZEBLAST` 1641 and `COOLEXPLOSION1` 1360.
+  These are the original Atomic tile identifiers. The module does not yet
+  model unsupported sources such as the original flame weapon and trip-mine
+  laser beam; this remains a bounded player-weapon mapping, not complete
+  original damage-source parity.
 - `ifai`, `ifaction`, `ifmove`: compare the currently selected AI, action
   and move names. AI selection binds its declared action, movement definition
   and movement flags; move selection binds its declared velocity targets.
@@ -360,10 +372,11 @@ be loaded; it does not prove original runtime behavior.
 startup and event handlers, variable operations and comparisons, nested and
 same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
-visibility inputs, weapon-only `ifhitweapon` signaling, floor/ceiling-distance,
+visibility inputs, weapon-only `ifhitweapon` signaling and source-tile
+`ifwasweapon` comparisons, floor/ceiling-distance,
 wall-proximity, previous-wall-hit, three-ray `ifcanshoottarget` and the
 additional predicate group (visibility, projectile, sound, respawn, palette,
-angle, input and space checks), `cactor`, Holoduke inventory and `fall`
+angle, input, space and weapon-source checks), `cactor`, Holoduke inventory and `fall`
 gravity settings and
 actor vertical motion, AI/action/move state
 comparisons, action-definition parsing and relative frame playback, bounded

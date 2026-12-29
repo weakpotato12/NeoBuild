@@ -57,6 +57,7 @@ private:
         Duke3DAmmo ammo = Duke3DAmmo::Bullets;
         std::int32_t ammoCost = 0;
         std::int32_t damage = 0;
+        std::int32_t weaponSourceTile = -1;
         std::int32_t pelletCount = 1;
         std::int32_t projectileCount = 1;
         double fireInterval = 0.25;
@@ -95,6 +96,7 @@ private:
         double age = 0.0;
         std::int32_t spriteIndex = -1;
         std::int32_t impactTile = -1;
+        std::int32_t weaponSourceTile = -1;
         bool proximityMine = false;
         bool active = true;
     };

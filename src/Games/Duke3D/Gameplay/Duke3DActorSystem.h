@@ -95,7 +95,8 @@ public:
     void SetSpawnSkill(std::uint8_t skill) noexcept { spawnSkill_ = skill; }
     std::size_t BuildActorsFromMap();
     bool ApplyDamage(std::size_t spriteIndex, std::int32_t amount,
-                     bool byPlayerWeapon = false) noexcept;
+                     bool byPlayerWeapon = false,
+                     std::int32_t weaponSourceTile = -1) noexcept;
     bool SetActorHealth(std::size_t spriteIndex, std::int32_t health) noexcept;
     bool AddActorHealth(std::size_t spriteIndex, std::int32_t amount) noexcept;
     bool KillActor(std::size_t spriteIndex) noexcept;
@@ -142,7 +143,8 @@ public:
                                     double radius) const noexcept;
     void ApplyRadiusDamage(const BuildVector3 &position, std::int32_t sector,
                            double radius, std::int32_t damage,
-                           bool byPlayerWeapon = false) noexcept;
+                           bool byPlayerWeapon = false,
+                           std::int32_t weaponSourceTile = -1) noexcept;
     void FixedUpdate(double deltaSeconds, Duke3DPlayerController &player);
     void SetConRuntime(Duke3DConRuntime *runtime) noexcept { conRuntime_ = runtime; }
 
@@ -185,6 +187,7 @@ private:
         Duke3DActorEffect effect = Duke3DActorEffect::None;
         bool alive = true;
         bool wasHitByWeapon = false;
+        std::int32_t lastWeaponSourceTile = -1;
         bool lastMoveHitWall = false;
         bool conFallActiveThisTick = false;
         BuildVector3 homePosition{};

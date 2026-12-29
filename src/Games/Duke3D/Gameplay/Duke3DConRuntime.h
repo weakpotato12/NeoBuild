@@ -57,7 +57,8 @@ public:
     bool RunActor(std::size_t spriteIndex, std::int32_t tile,
                   double playerDistance, bool canSeePlayer = false,
                   bool hitByWeapon = false, std::int32_t actorHealth = 0,
-                  bool *ownsActorUpdate = nullptr);
+                  bool *ownsActorUpdate = nullptr,
+                  std::int32_t weaponSourceTile = -1);
     bool GetActorActionTile(std::size_t spriteIndex, std::int32_t baseTile,
                             std::int32_t *tile) const noexcept;
     bool GetActorMotion(std::size_t spriteIndex,
@@ -173,6 +174,7 @@ private:
         Respawn,
         IsSquished,
         HitByWeapon,
+        WeaponSourceTileEquals,
         AIEquals,
         ActionEquals,
         MoveEquals,
@@ -220,6 +222,7 @@ private:
         bool canSeeTarget = false;
         bool canShootTarget = false;
         bool hitByWeapon = false;
+        std::int32_t weaponSourceTile = -1;
         std::int32_t actorHealth = 0;
         std::int16_t sectorLotag = 0;
         std::uint16_t ceilingFlags = 0;

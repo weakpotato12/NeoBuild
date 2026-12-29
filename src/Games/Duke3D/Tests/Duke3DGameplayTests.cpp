@@ -3156,6 +3156,9 @@ static void TestScriptRuntime()
             "missing optional audio assets do not force the actor script onto fallback AI");
 
     const std::string nativeActorSource =
+        "define RPG 2605\n"
+        "define KNEE 2521\n"
+        "gamevar weapon_result 0 2\n"
         "gamevar actor_result 0 0\n"
         "gamevar actor_ticks 7 2\n"
         "gamevar actor_initialized 0 2\n"
@@ -3165,6 +3168,9 @@ static void TestScriptRuntime()
         "actor 1680 42\n"
         "    strength 30\n"
         "    addstrength 5\n"
+        "    setvar weapon_result 0\n"
+        "    ifwasweapon RPG addvar weapon_result 1\n"
+        "    ifwasweapon KNEE addvar weapon_result 2\n"
         "    ifvare actor_initialized 0\n"
         "    {\n"
         "        ai ai_chase\n"
@@ -3203,18 +3209,20 @@ static void TestScriptRuntime()
             "non-weapon actor damage is accepted");
     Require(!actors.ConsumeWasHitByWeapon(conActorIndex),
             "non-weapon damage does not set the CON ifhitweapon flag");
-    Require(actors.ApplyDamage(conActorIndex, 1, true),
-            "player weapon damage is accepted");
+    Require(actors.ApplyDamage(conActorIndex, 1, true, 2605),
+            "player weapon damage records its RPG source tile");
     const bool wasHitByWeapon = actors.ConsumeWasHitByWeapon(conActorIndex);
     Require(wasHitByWeapon && !actors.ConsumeWasHitByWeapon(conActorIndex),
             "player weapon hit state is a one-shot actor-tic flag");
     bool nativeActorOwnsUpdate = true;
     Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
                                     true, wasHitByWeapon, 42,
-                                    &nativeActorOwnsUpdate),
+                                    &nativeActorOwnsUpdate, 2605),
             "native actor context executes with geometry visibility and weapon-hit inputs");
     Require(nativeActorOwnsUpdate,
             "compiled action, AI and move definitions execute as one actor-owned update");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "weapon_result") == 1,
+            "ifwasweapon matches the tile recorded by the RPG player hit");
     Duke3DActorMotion nativeActorMotion;
     Require(nativeActorCon.GetActorMotion(conActorIndex, &nativeActorMotion) &&
                 nativeActorMotion.horizontalSpeed == 48 &&
@@ -3234,6 +3242,17 @@ static void TestScriptRuntime()
             "actor-local variables persist across calls for the same sprite");
     Require(nativeActorCon.GetVariables().at("actor_result") == 743419,
             "false visibility and hit predicates skip only their own branches");
+    Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
+                                    false, false, 35, nullptr, 2605) &&
+                nativeActorCon.GetActorVariable(conActorIndex, "weapon_result") == 1,
+            "ifwasweapon retains the last source tile after ifhitweapon is consumed");
+    Require(actors.ApplyDamage(conActorIndex, 1, true, 2521) &&
+                actors.ConsumeWasHitByWeapon(conActorIndex),
+            "a later kick hit replaces the recorded weapon source tile");
+    Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
+                                    false, false, 35, nullptr, 2521) &&
+                nativeActorCon.GetActorVariable(conActorIndex, "weapon_result") == 2,
+            "ifwasweapon distinguishes a later KNEE source from the earlier RPG source");
 
     const std::string actorActionSource =
         "gamevar action_started 0 2\n"

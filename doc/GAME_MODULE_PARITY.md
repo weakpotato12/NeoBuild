@@ -42,7 +42,8 @@ Keep edition data separate. Never claim that shareware testing validates registe
 `pshrunk`/`pkicking` remain unsupported), `ifpdistl`/`ifpdistg`, floor/ceiling-distance,
 `ifawayfromwall` and previous-wall-hit `ifnotmoving` predicates,
 geometry-backed `ifcansee`, bounded randomized-height `ifcanseetarget` and
-three-ray `ifcanshoottarget`, player-weapon-only `ifhitweapon`, read-only
+three-ray `ifcanshoottarget`, player-weapon-only `ifhitweapon` and
+persistent source-tile `ifwasweapon`, read-only
 projectile-near and actor-owned-no-sound checks, respawn/inventory/palette/
 angle/space predicates, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifinwater`/`ifoutside` and
 `ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, sequential single-view action definitions and relative frame playback, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned

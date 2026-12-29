@@ -465,11 +465,13 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
     {
     case Duke3DWeapon::Kick:
         profile.damage = 12;
+        profile.weaponSourceTile = 2521;
         profile.fireInterval = 0.45;
         profile.range = 160.0;
         profile.supported = true;
         break;
     case Duke3DWeapon::Pistol:
+        profile.weaponSourceTile = 2595;
         profile.ammo = Duke3DAmmo::Bullets;
         profile.ammoCost = 1;
         profile.damage = 20;
@@ -478,6 +480,7 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
         profile.supported = true;
         break;
     case Duke3DWeapon::Shotgun:
+        profile.weaponSourceTile = 2595;
         profile.ammo = Duke3DAmmo::Shells;
         profile.ammoCost = 1;
         profile.damage = 8;
@@ -487,6 +490,7 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
         profile.supported = true;
         break;
     case Duke3DWeapon::Chaingun:
+        profile.weaponSourceTile = 2595;
         profile.ammo = Duke3DAmmo::Bullets;
         profile.ammoCost = 1;
         profile.damage = 10;
@@ -495,6 +499,7 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
         profile.supported = true;
         break;
     case Duke3DWeapon::RPG:
+        profile.weaponSourceTile = 2605;
         profile.ammo = Duke3DAmmo::Rockets;
         profile.ammoCost = 1;
         profile.damage = 100;
@@ -505,6 +510,7 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
         profile.supported = true;
         break;
     case Duke3DWeapon::PipeBomb:
+        profile.weaponSourceTile = 1670;
         profile.ammo = Duke3DAmmo::PipeBombs;
         profile.ammoCost = 1;
         profile.damage = 120;
@@ -517,6 +523,7 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
         profile.supported = true;
         break;
     case Duke3DWeapon::Shrinker:
+        profile.weaponSourceTile = 1646;
         profile.ammo = Duke3DAmmo::ShrinkerCells;
         profile.ammoCost = 1;
         profile.damage = 4;
@@ -527,6 +534,7 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
         profile.supported = true;
         break;
     case Duke3DWeapon::Devastator:
+        profile.weaponSourceTile = 1642;
         profile.ammo = Duke3DAmmo::DevastatorRounds;
         profile.ammoCost = 2;
         profile.damage = 60;
@@ -538,6 +546,7 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
         profile.supported = true;
         break;
     case Duke3DWeapon::TripMine:
+        profile.weaponSourceTile = 1670;
         profile.ammo = Duke3DAmmo::TripMines;
         profile.ammoCost = 1;
         profile.damage = 150;
@@ -550,6 +559,7 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
         profile.supported = true;
         break;
     case Duke3DWeapon::FreezeRay:
+        profile.weaponSourceTile = 1641;
         profile.ammo = Duke3DAmmo::FreezerCells;
         profile.ammoCost = 1;
         profile.damage = 5;
@@ -560,6 +570,7 @@ Duke3DWeaponSystem::WeaponProfile Duke3DWeaponSystem::GetProfile(
         profile.supported = true;
         break;
     case Duke3DWeapon::Expander:
+        profile.weaponSourceTile = 1360;
         profile.ammo = Duke3DAmmo::ExpanderCells;
         profile.ammoCost = 1;
         profile.damage = 8;
@@ -702,7 +713,8 @@ void Duke3DWeaponSystem::FireHitscan(const WeaponProfile &profile)
         if (profile.effect != Duke3DActorEffect::None)
             actors_->ApplyEffect(spriteIndex, profile.effect, profile.effectDuration);
         if (profile.damage > 0 &&
-            !actors_->ApplyDamage(spriteIndex, profile.damage, true) && worldObjects_)
+            !actors_->ApplyDamage(spriteIndex, profile.damage, true,
+                                  profile.weaponSourceTile) && worldObjects_)
             worldObjects_->ApplyDamage(spriteIndex, profile.damage);
     }
 }
@@ -730,6 +742,7 @@ void Duke3DWeaponSystem::LaunchProjectile(const WeaponProfile &profile,
     projectile.triggerRadius = profile.mineTriggerRadius;
     projectile.proximityMine = profile.proximityMine;
     projectile.impactTile = impactTile;
+    projectile.weaponSourceTile = profile.weaponSourceTile;
 
     if (projectile.proximityMine)
     {
@@ -804,7 +817,8 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
             else if (hit.type == BuildRayHit::Type::Sprite && hit.sprite >= 0)
             {
                 const std::size_t spriteIndex = static_cast<std::size_t>(hit.sprite);
-                if (!actors_->ApplyDamage(spriteIndex, projectile.damage, true) && worldObjects_)
+                if (!actors_->ApplyDamage(spriteIndex, projectile.damage, true,
+                                          projectile.weaponSourceTile) && worldObjects_)
                     worldObjects_->ApplyDamage(spriteIndex, projectile.damage);
             }
             ShowImpact(projectile, projectile.position, projectile.sector);
@@ -857,7 +871,8 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
 void Duke3DWeaponSystem::Explode(const Projectile &projectile)
 {
     actors_->ApplyRadiusDamage(projectile.position, projectile.sector,
-        projectile.explosionRadius, projectile.damage, true);
+        projectile.explosionRadius, projectile.damage, true,
+        projectile.weaponSourceTile);
     PlaySound("explosion", &projectile.position, projectile.sector);
 }
 
