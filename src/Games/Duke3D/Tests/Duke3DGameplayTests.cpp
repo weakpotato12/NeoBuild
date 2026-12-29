@@ -1592,6 +1592,62 @@ static void TestConDebrisAndGuts()
     engine.Shutdown();
 }
 
+static void TestConOperate()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless CON operate test disables rendering");
+    Require(engine.Initialize(), "engine initializes for CON operate test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite sprite;
+    sprite.position = { 512.0, 0.0, 8192.0 };
+    sprite.sector = 0;
+    sprite.status = 1;
+    sprite.texture = 32041;
+    sprite.flags = 1;
+    sprite.xRepeat = 16;
+    sprite.yRepeat = 32;
+    sprite.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(sprite);
+    Require(actorIndex >= 0, "CON operate actor sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for CON operate test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON operate test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON operate test");
+
+    const std::string source =
+        "gamevar operate_ran 0 2\n"
+        "actor 32041 32\n"
+        "    operate\n"
+        "    setvar operate_ran 1\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
+            "stock operate command compiles without operands");
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32041, 100.0),
+            "actor operate command executes in a valid untagged sector");
+    Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex), "operate_ran") == 1,
+            "operate with no matching nearby sector continues the actor body without a false failure");
+    Require(!interactions.HasActiveMotion(),
+            "operate without a near operator does not activate unrelated world sectors");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestConAddKills()
 {
     BuildEngine engine;
@@ -6044,6 +6100,7 @@ int RunDuke3DGameplayTests()
     TestActorStateMachine();
     TestConDebrisAndGuts();
     TestConAddKills();
+    TestConOperate();
     TestConActorSpawn();
     TestHolodukeLifecycle();
     TestBuiltInActorTileMappings();

@@ -257,6 +257,12 @@ Actor-body native commands currently include:
   and clip distance values are checked against the sprite byte range; cstat
   values are checked against the sprite bitfield. These commands leave the
   actor's stable source tile unchanged.
+- `operate` performs the stock actor-centered sector-near-tag check at 768
+  map units, only from an actor in a sector with lotag zero. It accepts the
+  stock near-operator lotag family, excludes the locked/flagged cases and
+  sectors containing an `ACTIVATOR` sprite, then dispatches only a registered
+  NeoBuild world-interaction rule. Unregistered sector operations and the
+  broader original `operatesectors` behavior remain unsupported.
 - `addkills VALUE` adjusts the current episode's kill tally by the signed
   operand (clamped to 0–1,000,000) and clears the executing actor's stay-put
   sector restriction. It does not synthesize an actor death, a kill event or

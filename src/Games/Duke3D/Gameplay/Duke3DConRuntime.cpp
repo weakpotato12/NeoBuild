@@ -658,6 +658,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 (!episode_ || !actors_ ||
                  !actors_->CanClearActorStayPutMarker(spriteIndex)))
                 return false;
+            if (instruction.operation == Operation::OperateFromActor &&
+                (!interactions_ || !actors_ || !actors_->IsActor(spriteIndex)))
+                return false;
             if (instruction.operation == Operation::SpawnConSprite)
             {
                 if (instruction.value < 0 || instruction.value > INT16_MAX ||
@@ -1737,6 +1740,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "addstrength" ? Operation::AddActorStrength
                                               : Operation::AddEpisodeKillCredit;
             cursor += 2;
+        } else if (operation == "operate")
+        {
+            instruction.operation = Operation::OperateFromActor;
+            ++cursor;
         } else if (operation == "fall")
         {
             instruction.operation = Operation::ApplyActorFall;
@@ -2530,6 +2537,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::ApplyActorFall:
             if (actors_ && actorContext)
                 (void)actors_->ApplyConFall(actorContext->spriteIndex, gravity_);
+            break;
+        case Operation::OperateFromActor:
+            if (interactions_ && actorContext)
+                (void)interactions_->OperateFromActor(actorContext->spriteIndex);
             break;
         case Operation::SetVariable:
             if (!writeVariable(instruction.name, instruction.value)) return false;

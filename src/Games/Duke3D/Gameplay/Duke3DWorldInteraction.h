@@ -25,6 +25,7 @@ public:
     bool RegisterRule(std::int16_t lotag, std::int16_t hitag,
                       bool moveCeiling, double openPosition, double speed);
     bool Interact();
+    bool OperateFromActor(std::size_t spriteIndex);
     bool ActivateByTag(std::int16_t lotag, std::int16_t hitag);
     void FixedUpdate(double deltaSeconds);
     bool HasActiveMotion() const noexcept;

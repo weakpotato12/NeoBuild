@@ -103,6 +103,64 @@ bool Duke3DWorldInteraction::Interact()
     return ActivateTag(tag);
 }
 
+bool Duke3DWorldInteraction::OperateFromActor(std::size_t spriteIndex)
+{
+    if (!imports_ || !imports_->world || !imports_->geometry || !imports_->sprites)
+        return false;
+
+    const BuildSprite *actor = imports_->sprites->Get(spriteIndex);
+    if (!actor || actor->sector < 0 ||
+        static_cast<std::size_t>(actor->sector) >= imports_->world->sectors.size())
+        return false;
+
+    const BuildWorld &world = *imports_->world;
+    if (world.sectors[static_cast<std::size_t>(actor->sector)].lotag != 0)
+        return false;
+
+    BuildVector3 nearTagOrigin = actor->position;
+    nearTagOrigin.z -= 32.0 * 256.0;
+    const BuildNearTagResult tag = imports_->geometry->FindNearTag(
+        nearTagOrigin, actor->sector, actor->angle, 768.0, 0x01u);
+    if (!tag.found || tag.sector < 0 ||
+        static_cast<std::size_t>(tag.sector) >= world.sectors.size())
+        return false;
+
+    const BuildSector &target = world.sectors[static_cast<std::size_t>(tag.sector)];
+    const std::uint16_t lotag = static_cast<std::uint16_t>(target.lotag);
+    const std::uint8_t operatorTag = static_cast<std::uint8_t>(lotag & 0xffu);
+    switch (operatorTag)
+    {
+    case 9:
+    case 15:
+    case 16:
+    case 17:
+    case 18:
+    case 19:
+    case 20:
+    case 21:
+    case 22:
+    case 23:
+    case 25:
+    case 26:
+    case 29:
+        break;
+    default:
+        return false;
+    }
+
+    if ((operatorTag != 23 && target.floorZ != target.ceilingZ) ||
+        (lotag & 0x4000u) != 0 || (lotag & 0x8000u) != 0)
+        return false;
+
+    // An ACTIVATOR sprite owns this sector operation and prevents direct
+    // operatesectors() dispatch in the stock runtime.
+    for (const BuildSprite &candidate : world.sprites)
+        if (candidate.sector == tag.sector && candidate.texture == 2)
+            return false;
+
+    return ActivateTag(tag);
+}
+
 bool Duke3DWorldInteraction::ActivateByTag(std::int16_t lotag, std::int16_t hitag)
 {
     if (!imports_ || !imports_->world) return false;

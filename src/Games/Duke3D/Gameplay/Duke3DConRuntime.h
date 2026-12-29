@@ -100,6 +100,7 @@ private:
         NoOp,
         Conditional,
         BreakActorScript,
+        OperateFromActor,
         ApplyActorFall,
         SetVariable,
         AddVariable,
