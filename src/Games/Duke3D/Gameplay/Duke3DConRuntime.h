@@ -106,6 +106,7 @@ private:
         BreakActorScript,
         OperateFromActor,
         RespawnTaggedActors,
+        TossCurrentWeapon,
         ApplyActorFall,
         ApplyActorHitRadius,
         SetVariable,

@@ -11,6 +11,7 @@
 
 class Duke3DPlayerController;
 class Duke3DConRuntime;
+class Duke3DPickupSystem;
 
 enum class Duke3DActorState : std::uint8_t
 {
@@ -107,6 +108,9 @@ public:
     bool WasActorBlockedByWall(std::size_t spriteIndex) const noexcept;
     bool CanRespawnTaggedActors(std::size_t spriteIndex) const noexcept;
     bool RespawnTaggedActors(std::size_t spriteIndex);
+    bool CanTossCurrentWeapon(std::size_t playerSpriteIndex) const noexcept;
+    bool TossCurrentWeapon(std::size_t playerSpriteIndex, Duke3DWeapon weapon,
+                           const Duke3DPickupSystem &pickups);
     bool CanSpawnConSprite(std::size_t parentSpriteIndex,
                            std::int32_t tile) const noexcept;
     std::int32_t SpawnConSprite(std::size_t parentSpriteIndex,
@@ -284,6 +288,7 @@ private:
     std::vector<ConEffectParticle> conEffectParticles_;
     std::uint32_t conEffectRandomSeed_ = 0x9e3779b9u;
     std::uint32_t conHitRadiusRandomSeed_ = 0x85ebca6bu;
+    std::uint32_t conWeaponDropRandomSeed_ = 0x243f6a88u;
     std::vector<std::int32_t> conSpawnedSprites_;
     std::int32_t holodukeSpriteIndex_ = -1;
     double holodukeAnimationTicAccumulator_ = 0.0;

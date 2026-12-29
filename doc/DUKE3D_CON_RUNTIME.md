@@ -383,6 +383,8 @@ be loaded; it does not prove original runtime behavior.
 
 ## Actor lifecycle commands
 
+`tossweapon` takes no operands and invokes the bounded single-player equivalent of the original `checkweapons` path. It uses a deterministic local random stream: one branch creates a normal persistent pickup sprite for the current pistol, shotgun, chaingun, RPG, pipe-bomb, shrinker, devastator, trip-mine or freezer weapon; the alternate branch creates the original `EXPLOSION2` effect for RPG and pipe-bomb only. Kick and Expander are left unchanged: the original Grow/Expander slot shares a sprite tile with Shrinker, but the module does not model that original shared pickup meaning, and the original HandRemote slot is absent. This is not original shared-`TRAND` parity.
+
 `respawnhitag` takes no operands. It reads the executing actor's `hitag` (or `yvel` for the original female/statue respawn classes) and activates hidden map `RESPAWN` sprites whose `lotag` matches. Each activated marker advances for 12 actor tics, then creates its `hitag` tile at the marker position. Registered actor tiles join the actor system with their configured health; registered pickup tiles are restored as ordinary persistent pickup sprites. The consumed marker retains tile 9 and a terminal counter as a hidden persistent tombstone, preserving owner-tile metadata, stable sprite indexes and save ordering. The single-player module ignores palette-1 multiplayer-only markers. This bounded path does not reproduce the original transporter-star presentation or monster-off filtering.
 
 `money COUNT`, `mail COUNT` and `paper COUNT` create between zero and 64

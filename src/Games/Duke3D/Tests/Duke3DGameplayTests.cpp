@@ -1781,6 +1781,105 @@ static void TestConRespawnHitag()
     engine.Shutdown();
 }
 
+static void TestConTossWeapon()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON tossweapon test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON tossweapon test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for CON tossweapon test");
+    player.GetMutableState().UnlockWeapon(Duke3DWeapon::RPG);
+    Require(player.GetMutableState().SelectWeapon(Duke3DWeapon::RPG),
+            "RPG is selected for CON tossweapon test");
+
+    Duke3DPickupSystem pickups;
+    Require(pickups.Initialize(imports),
+            "pickup system initializes for CON tossweapon test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON tossweapon test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON tossweapon test");
+
+    BuildSprite actor;
+    actor.position = { 512.0, 0.0, 8192.0 };
+    actor.sector = 0;
+    actor.status = 1;
+    actor.texture = 32050;
+    actor.flags = 1;
+    actor.xRepeat = 16;
+    actor.yRepeat = 32;
+    actor.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(actor);
+    Require(actorIndex >= 0, "tossweapon source actor is created");
+
+    std::string source = "gamevar tossweapon_next 0 2\nactor 32050 20\n";
+    constexpr std::size_t TossCount = 8;
+    for (std::size_t index = 0; index < TossCount; ++index)
+        source += "    tossweapon\n";
+    source += "    setvar tossweapon_next 1\nenda\n";
+
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 source, &error),
+            "tossweapon parses as a native zero-operand CON command");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "tossweapon does not increase unsupported-command accounting");
+    runtime.SetPickupSystem(&pickups);
+    actors.SetConRuntime(&runtime);
+
+    const std::size_t playerSpriteIndex =
+        static_cast<std::size_t>(player.GetPlayerSpriteIndex());
+    Require(player.GetPlayerSpriteIndex() >= 0,
+            "player sprite exists for checkweapons drop ownership");
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32050, 128.0),
+            "tossweapon executes from the actor script");
+    Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                     "tossweapon_next") == 1,
+            "tossweapon consumes no operands and continues to the following statement");
+
+    const std::size_t weaponDrops = static_cast<std::size_t>(std::count_if(
+        world.sprites.begin(), world.sprites.end(),
+        [playerSpriteIndex](const BuildSprite &sprite)
+        {
+            return sprite.texture == 23 && sprite.owner ==
+                static_cast<std::int16_t>(playerSpriteIndex) &&
+                sprite.extra != INT16_MIN && (sprite.flags & 0x8000u) == 0;
+        }));
+    const std::size_t explosionEffects = static_cast<std::size_t>(std::count_if(
+        world.sprites.begin(), world.sprites.end(),
+        [playerSpriteIndex](const BuildSprite &sprite)
+        {
+            return sprite.texture == 1890 && sprite.owner ==
+                static_cast<std::int16_t>(playerSpriteIndex) &&
+                sprite.status == 99 && sprite.extra == INT16_MIN &&
+                (sprite.flags & 0x8000u) == 0;
+        }));
+    Require(weaponDrops + explosionEffects == TossCount,
+            "each tossweapon RNG result creates an RPG pickup or the original RPG explosion effect");
+    Require(weaponDrops > 0 && explosionEffects > 0,
+            "the deterministic tossweapon regression covers both checkweapons branches");
+    Require(pickups.IsPickupTile(23),
+            "dropped RPG sprites use the normal collectible pickup definition");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    pickups.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestConOperate()
 {
     BuildEngine engine;
@@ -6719,6 +6818,7 @@ int RunDuke3DGameplayTests()
     TestConAddKills();
     TestConNestedConditionParsing();
     TestConRespawnHitag();
+    TestConTossWeapon();
     TestConOperate();
     TestConActorSpawn();
     TestHolodukeLifecycle();

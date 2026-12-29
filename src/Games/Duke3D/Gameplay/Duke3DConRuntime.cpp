@@ -683,6 +683,10 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::RespawnTaggedActors &&
                 (!actors_ || !actors_->CanRespawnTaggedActors(spriteIndex)))
                 return false;
+            if (instruction.operation == Operation::TossCurrentWeapon &&
+                (!actors_ || !player_ || !pickups_ ||
+                 !actors_->CanTossCurrentWeapon(player_->GetPlayerSpriteIndex())))
+                return false;
             if (instruction.operation == Operation::SpawnConSprite)
             {
                 if (instruction.value < 0 || instruction.value > INT16_MAX ||
@@ -1798,6 +1802,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         {
             instruction.operation = Operation::RespawnTaggedActors;
             ++cursor;
+        } else if (operation == "tossweapon")
+        {
+            instruction.operation = Operation::TossCurrentWeapon;
+            ++cursor;
         } else if (operation == "nullop")
         {
             instruction.operation = Operation::NullOperation;
@@ -2719,6 +2727,12 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::RespawnTaggedActors:
             if (actors_ && actorContext)
                 (void)actors_->RespawnTaggedActors(actorContext->spriteIndex);
+            break;
+        case Operation::TossCurrentWeapon:
+            if (actors_ && player_ && pickups_)
+                (void)actors_->TossCurrentWeapon(
+                    player_->GetPlayerSpriteIndex(),
+                    player_->GetState().GetCurrentWeapon(), *pickups_);
             break;
         case Operation::SetVariable:
             if (!writeVariable(instruction.name, instruction.value)) return false;

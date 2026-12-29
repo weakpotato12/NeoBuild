@@ -3,6 +3,7 @@
 #include "Duke3DDataFile.h"
 #include "Duke3DSpawnRules.h"
 #include "Duke3DPlayerController.h"
+#include "Duke3DPickupSystem.h"
 #include "Duke3DConRuntime.h"
 
 #include <Core/BuildWorld.h>
@@ -45,6 +46,7 @@ constexpr std::int16_t RespawnMarkerSpawnCount = 66;
 constexpr std::int16_t RespawnMarkerConsumedCount = 67;
 constexpr double ConEffectLifetime = 4.0;
 constexpr double ConEffectGravity = 176.0;
+constexpr std::int32_t ConWeaponDropExplosionTile = 1890;
 
 std::uint32_t NextConEffectRandom(std::uint32_t &seed) noexcept
 {
@@ -133,6 +135,7 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
     conEffectParticles_.clear();
     conEffectRandomSeed_ = 0x9e3779b9u;
     conHitRadiusRandomSeed_ = 0x85ebca6bu;
+    conWeaponDropRandomSeed_ = 0x243f6a88u;
     definitions_.clear();
     killCount_ = 0;
     difficulty_ = 1;
@@ -299,6 +302,7 @@ void Duke3DActorSystem::Shutdown() noexcept
     conSpawnedSprites_.clear();
     conEffectRandomSeed_ = 0x9e3779b9u;
     conHitRadiusRandomSeed_ = 0x85ebca6bu;
+    conWeaponDropRandomSeed_ = 0x243f6a88u;
     killCount_ = 0;
     mapActorsBuilt_ = false;
 }
@@ -567,6 +571,119 @@ bool Duke3DActorSystem::RespawnTaggedActors(std::size_t spriteIndex)
             continue;
 
         marker.extra = RespawnMarkerStartCount;
+    }
+
+    return true;
+}
+
+bool Duke3DActorSystem::CanTossCurrentWeapon(
+    std::size_t playerSpriteIndex) const noexcept
+{
+    if (!imports_ || !imports_->world || !imports_->sprites ||
+        playerSpriteIndex > static_cast<std::size_t>(INT16_MAX) ||
+        playerSpriteIndex >= imports_->world->sprites.size() ||
+        imports_->world->sprites.size() >= BuildMaxSprites)
+        return false;
+
+    const BuildSprite *playerSprite = imports_->sprites->Get(playerSpriteIndex);
+    return playerSprite && playerSprite->sector >= 0 &&
+        static_cast<std::size_t>(playerSprite->sector) < imports_->world->sectors.size();
+}
+
+bool Duke3DActorSystem::TossCurrentWeapon(
+    std::size_t playerSpriteIndex, Duke3DWeapon weapon,
+    const Duke3DPickupSystem &pickups)
+{
+    if (!CanTossCurrentWeapon(playerSpriteIndex))
+        return false;
+
+    std::int32_t pickupTile = -1;
+    switch (weapon)
+    {
+    case Duke3DWeapon::Pistol: pickupTile = 21; break;       // FIRSTGUNSPRITE
+    case Duke3DWeapon::Shotgun: pickupTile = 28; break;      // SHOTGUNSPRITE
+    case Duke3DWeapon::Chaingun: pickupTile = 22; break;     // CHAINGUNSPRITE
+    case Duke3DWeapon::RPG: pickupTile = 23; break;          // RPGSPRITE
+    case Duke3DWeapon::PipeBomb: pickupTile = 26; break;     // HEAVYHBOMB
+    case Duke3DWeapon::Shrinker: pickupTile = 25; break;     // SHRINKERSPRITE
+    case Duke3DWeapon::Devastator: pickupTile = 29; break;   // DEVISTATORSPRITE
+    case Duke3DWeapon::TripMine: pickupTile = 27; break;     // TRIPBOMBSPRITE
+    case Duke3DWeapon::FreezeRay: pickupTile = 24; break;    // FREEZESPRITE
+    case Duke3DWeapon::Kick:
+    case Duke3DWeapon::Expander:
+        // KNEE is not dropped. The original GROW/EXPANDER sprite resolves
+        // through the shared SHRINKER tile, whose pickup meaning is not
+        // represented independently by this module.
+        return true;
+    case Duke3DWeapon::Count:
+    default:
+        return false;
+    }
+
+    const std::uint32_t randomValue = NextConEffectRandom(conWeaponDropRandomSeed_);
+    if ((randomValue & 1u) != 0)
+    {
+        if (!pickups.IsPickupTile(pickupTile) ||
+            imports_->world->sprites.size() >= BuildMaxSprites)
+            return false;
+
+        const BuildSprite *playerSource = imports_->sprites->Get(playerSpriteIndex);
+        if (!playerSource) return false;
+        BuildSprite dropped = *playerSource;
+        dropped.texture = static_cast<std::int16_t>(pickupTile);
+        dropped.status = 1;
+        dropped.owner = static_cast<std::int16_t>(playerSpriteIndex);
+        dropped.flags = static_cast<std::uint16_t>(
+            (dropped.flags & ~HiddenSpriteFlag) | 1u);
+        dropped.extra = 0;
+        dropped.xVelocity = 0;
+        dropped.yVelocity = 0;
+        dropped.zVelocity = 0;
+        dropped.voxelAsset = -1;
+        dropped.voxelScale = 32.0;
+
+        auto &worldSprites = imports_->world->sprites;
+        const auto firstTransient = std::find_if(
+            worldSprites.begin(), worldSprites.end(),
+            [](const BuildSprite &sprite)
+            { return sprite.extra == TransientSpriteExtra; });
+        const std::size_t createdIndex = static_cast<std::size_t>(
+            std::distance(worldSprites.begin(), firstTransient));
+        if (playerSpriteIndex >= createdIndex)
+            return false;
+
+        worldSprites.insert(firstTransient, dropped);
+
+        const auto shiftTransientIndex = [createdIndex](std::int32_t &index)
+        {
+            if (index >= 0 && static_cast<std::size_t>(index) >= createdIndex)
+                ++index;
+        };
+        for (Projectile &projectile : projectiles_)
+            shiftTransientIndex(projectile.spriteIndex);
+        for (ImpactEffect &impact : impacts_)
+            shiftTransientIndex(impact.spriteIndex);
+        for (ConEffectParticle &particle : conEffectParticles_)
+            shiftTransientIndex(particle.spriteIndex);
+        for (std::int32_t &index : conSpawnedSprites_)
+            shiftTransientIndex(index);
+        shiftTransientIndex(holodukeSpriteIndex_);
+        return true;
+    }
+
+    if (weapon == Duke3DWeapon::RPG || weapon == Duke3DWeapon::PipeBomb)
+    {
+        const BuildSprite *playerSprite = imports_->sprites->Get(playerSpriteIndex);
+        if (!playerSprite) return false;
+        const std::int32_t visualIndex = AcquireProjectileSprite(
+            ConWeaponDropExplosionTile, playerSprite->position, playerSprite->sector);
+        if (visualIndex < 0) return false;
+        BuildSprite *visual = imports_->sprites->Get(
+            static_cast<std::size_t>(visualIndex));
+        if (!visual) return false;
+        visual->status = ImpactSpriteStatus;
+        visual->owner = static_cast<std::int16_t>(playerSpriteIndex);
+        impacts_.push_back({ visualIndex, 0.18 });
     }
 
     return true;
@@ -2150,6 +2267,7 @@ std::size_t Duke3DActorSystem::GetActiveProjectileCount() const noexcept
 void Duke3DActorSystem::ResetTransientState() noexcept
 {
     conHitRadiusRandomSeed_ = 0x85ebca6bu;
+    conWeaponDropRandomSeed_ = 0x243f6a88u;
     for (const Projectile &projectile : projectiles_)
         HideProjectileSprite(projectile.spriteIndex);
     for (const ImpactEffect &impact : impacts_)
