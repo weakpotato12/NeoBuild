@@ -3309,8 +3309,14 @@ static void TestScriptRuntime()
         std::string source = "gamestartup";
         for (std::int32_t index = 0; index < 30; ++index)
         {
-            const std::int32_t value = index == 7 ? gravity
-                : index == 6 ? 53200 : index;
+            std::int32_t value = index;
+            if (index == 6) value = 53200;
+            else if (index == 7) value = gravity;
+            else if (index == 25) value = 1;       // camerashitable
+            else if (index == 26) value = 4;       // numfreezebounces
+            else if (index == 27) value = 1;       // freezerhurtowner
+            else if (index == 28) value = 2048;    // spriteqamount is clamped to 1024
+            else if (index == 29) value = 2;       // lasermode
             source += " " + std::to_string(value);
         }
         source += "\n";
@@ -3358,7 +3364,12 @@ static void TestScriptRuntime()
                 sharewareStartupRuntime.GetStartupSettings().runningFriction == 53200 &&
                 sharewareStartupRuntime.GetStartupSettings().maximumAmmo[0] == 200 &&
                 sharewareStartupRuntime.GetStartupSettings().maximumAmmo[1] == 50 &&
-                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[6] == 10,
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[6] == 10 &&
+                !sharewareStartupRuntime.GetStartupSettings().cameraShitable &&
+                sharewareStartupRuntime.GetStartupSettings().numFreezeBounces == 3 &&
+                !sharewareStartupRuntime.GetStartupSettings().freezerHurtsOwner &&
+                sharewareStartupRuntime.GetStartupSettings().spriteQueueAmount == 64 &&
+                sharewareStartupRuntime.GetStartupSettings().laserMode == 0,
             "the 22-value shareware gamestartup record maps player limits and keeps the default gravity");
 
     Duke3DConRuntime stockStartupRuntime;
@@ -3369,8 +3380,13 @@ static void TestScriptRuntime()
                 stockStartupRuntime.GetStartupSettings().maximumArmor == 3 &&
                 stockStartupRuntime.GetStartupSettings().startingArmor == 0 &&
                 stockStartupRuntime.GetStartupSettings().maximumAmmo[0] == 17 &&
-                stockStartupRuntime.GetStartupSettings().maximumAmmo[8] == 24,
-            "the 30-value Atomic gamestartup record supplies gravity, max armor and ammo caps");
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[8] == 24 &&
+                stockStartupRuntime.GetStartupSettings().cameraShitable &&
+                stockStartupRuntime.GetStartupSettings().numFreezeBounces == 4 &&
+                stockStartupRuntime.GetStartupSettings().freezerHurtsOwner &&
+                stockStartupRuntime.GetStartupSettings().spriteQueueAmount == 1024 &&
+                stockStartupRuntime.GetStartupSettings().laserMode == 2,
+            "the 30-value Atomic gamestartup record preserves all 30 settings fields");
     Duke3DConRuntime customStartupRuntime;
     Require(customStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 makeStartupSettings(312), &error) &&

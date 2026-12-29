@@ -33,6 +33,11 @@ struct Duke3DConStartupSettings
     std::int32_t respawnItemTime = 768;
     std::int32_t runningFriction = 53200;
     std::int32_t gravity = 176;
+    bool cameraShitable = false;
+    std::int32_t numFreezeBounces = 3;
+    bool freezerHurtsOwner = false;
+    std::int32_t spriteQueueAmount = 64;
+    std::int32_t laserMode = 0;
     std::array<std::int32_t, BlastRadiusCount> blastRadii = {
         1780, 2500, 2048, 3880, 2500, 2500, 2048
     };

@@ -2077,6 +2077,14 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 settings.maximumArmor = startupValues[3];
                 settings.startingArmor = 0;
                 settings.gravity = startupValues[7];
+                if (!inRange(26, 0, 32767) || !inRange(29, 0, 2))
+                    return fail(commandToken, "gamestartup freezer or laser settings are out of range");
+                settings.cameraShitable = startupValues[25] != 0;
+                settings.numFreezeBounces = startupValues[26];
+                settings.freezerHurtsOwner = startupValues[27] != 0;
+                settings.spriteQueueAmount = std::clamp<std::int32_t>(
+                    startupValues[28], 0, 1024);
+                settings.laserMode = startupValues[29];
                 for (std::size_t index = 15; index < 25; ++index)
                     if (!inRange(index, 0, 999))
                         return fail(commandToken, "gamestartup ammo limit is out of range");
