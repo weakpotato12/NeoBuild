@@ -92,6 +92,10 @@ bool Duke3DPlayerController::Initialize(const BuildGameImports &imports)
     paletteFlashRed_ = 0;
     paletteFlashGreen_ = 0;
     paletteFlashBlue_ = 0;
+    stompIncrements_ = 0;
+    stompTicAccumulator_ = 0.0;
+    stompTargetSpriteIndex_ = -1;
+    pendingStompTargetSpriteIndex_ = -1;
     actors_ = nullptr;
 
     BuildWorld &world = *imports.world;
@@ -109,6 +113,8 @@ bool Duke3DPlayerController::Initialize(const BuildGameImports &imports)
     player.sector = static_cast<std::int16_t>(world.camera.sector);
     player.status = PlayerSpriteStatus;
     player.texture = -1;
+    player.xRepeat = 42;
+    player.yRepeat = 36;
     player.clipDistance = static_cast<std::uint8_t>(PlayerClipRadius);
     player.owner = -1;
 
@@ -154,6 +160,7 @@ void Duke3DPlayerController::Shutdown() noexcept
     horizontalVelocityY_ = 0;
     movementTicAccumulator_ = 0.0;
     CancelQuickKick();
+    CancelStomp();
     tipIncrements_ = 0;
     tipTicAccumulator_ = 0.0;
     jumpingToggle_ = false;
@@ -224,6 +231,7 @@ bool Duke3DPlayerController::Respawn() noexcept
     horizontalVelocityY_ = 0;
     movementTicAccumulator_ = 0.0;
     CancelQuickKick();
+    CancelStomp();
     tipIncrements_ = 0;
     tipTicAccumulator_ = 0.0;
     jumpingToggle_ = false;
@@ -283,6 +291,7 @@ void Duke3DPlayerController::FixedUpdate(double deltaSeconds)
     if (step <= 0.0) return;
     UpdateTip(step);
     UpdatePaletteFlash(step);
+    UpdateStomp(step);
 
     if (state_.GetHealth() <= 0)
     {
@@ -377,6 +386,7 @@ void Duke3DPlayerController::ApplyDmoInput(const BuildDmoInput &input,
     {
         UpdateTip(deltaSeconds);
         UpdatePaletteFlash(deltaSeconds);
+        UpdateStomp(deltaSeconds);
         ClearInputState();
         CancelQuickKick();
         return;
@@ -387,6 +397,7 @@ void Duke3DPlayerController::ApplyDmoInput(const BuildDmoInput &input,
     UpdateTip(step);
     UpdateQuickKick(step);
     UpdatePaletteFlash(step);
+    UpdateStomp(step);
     constexpr double DmoTicsPerSecond = 26.0;
     const double ticScale = step * DmoTicsPerSecond;
 
@@ -450,6 +461,7 @@ void Duke3DPlayerController::ApplyLegacyDmoTic(const BuildDmoInput &input)
     {
         UpdateTip(1.0 / PlayerTipTicsPerSecond);
         UpdatePaletteFlash(1.0 / PlayerTipTicsPerSecond);
+        UpdateStomp(PlayerPhysicsTicSeconds);
         ClearInputState();
         CancelQuickKick();
         return;
@@ -458,6 +470,7 @@ void Duke3DPlayerController::ApplyLegacyDmoTic(const BuildDmoInput &input)
     UpdateTip(1.0 / PlayerTipTicsPerSecond);
     UpdateQuickKick(PlayerPhysicsTicSeconds);
     UpdatePaletteFlash(1.0 / PlayerTipTicsPerSecond);
+    UpdateStomp(PlayerPhysicsTicSeconds);
     ApplyDmoActionKeys(input.bits);
 
     BuildCamera &camera = imports_->world->camera;
@@ -569,9 +582,104 @@ void Duke3DPlayerController::UpdatePaletteFlash(double deltaSeconds) noexcept
         paletteFlashTicAccumulator_ = 0.0;
 }
 
+bool Duke3DPlayerController::StartStomp(std::size_t targetSpriteIndex) noexcept
+{
+    if (!imports_ || !imports_->world || !imports_->geometry || !imports_->sprites ||
+        state_.GetHealth() <= 0 || stompIncrements_ > 0 || quickKickTicks_ > 0 ||
+        pendingStompTargetSpriteIndex_ >= 0 || targetSpriteIndex > INT32_MAX)
+        return false;
+
+    const BuildSprite *playerSprite = imports_->sprites->Get(
+        static_cast<std::size_t>(playerSprite_));
+    const BuildSprite *targetSprite = imports_->sprites->Get(targetSpriteIndex);
+    if (!playerSprite || playerSprite->xRepeat < 40 || !targetSprite ||
+        targetSprite->texture < 0 || targetSprite->sector < 0 ||
+        imports_->world->camera.sector < 0)
+        return false;
+
+    BuildVector3 targetOrigin = targetSprite->position;
+    targetOrigin.z -= 4.0 * 256.0;
+    BuildVector3 playerTarget = imports_->world->camera.position;
+    playerTarget.z += 16.0 * 256.0;
+    if (!imports_->geometry->CanSee(targetOrigin, targetSprite->sector,
+                                    playerTarget, imports_->world->camera.sector))
+        return false;
+
+    stompTargetSpriteIndex_ = static_cast<std::int32_t>(targetSpriteIndex);
+    pendingStompTargetSpriteIndex_ = -1;
+    stompIncrements_ = 1;
+    stompTicAccumulator_ = 0.0;
+    return true;
+}
+
+bool Duke3DPlayerController::IsStomping() const noexcept
+{
+    return stompIncrements_ > 0;
+}
+
+std::int32_t Duke3DPlayerController::ConsumePendingStompTarget() noexcept
+{
+    const std::int32_t target = pendingStompTargetSpriteIndex_;
+    pendingStompTargetSpriteIndex_ = -1;
+    return target;
+}
+
+void Duke3DPlayerController::CancelStomp() noexcept
+{
+    stompIncrements_ = 0;
+    stompTicAccumulator_ = 0.0;
+    stompTargetSpriteIndex_ = -1;
+    pendingStompTargetSpriteIndex_ = -1;
+}
+
+void Duke3DPlayerController::UpdateStomp(double deltaSeconds) noexcept
+{
+    if (stompIncrements_ <= 0 || deltaSeconds <= 0.0)
+        return;
+    if (state_.GetHealth() <= 0 || !imports_ || !imports_->world ||
+        !imports_->geometry || !imports_->sprites || stompTargetSpriteIndex_ < 0)
+    {
+        CancelStomp();
+        return;
+    }
+
+    const BuildSprite *targetSprite = imports_->sprites->Get(
+        static_cast<std::size_t>(stompTargetSpriteIndex_));
+    if (!targetSprite || targetSprite->texture < 0 || targetSprite->sector < 0)
+    {
+        CancelStomp();
+        return;
+    }
+
+    stompTicAccumulator_ += std::min(deltaSeconds, 0.1) * 30.0;
+    while (stompTicAccumulator_ + 1.0e-9 >= 1.0 && stompIncrements_ > 0)
+    {
+        stompTicAccumulator_ -= 1.0;
+        ++stompIncrements_;
+        if (stompIncrements_ > 15)
+        {
+            pendingStompTargetSpriteIndex_ = stompTargetSpriteIndex_;
+            stompTargetSpriteIndex_ = -1;
+            stompIncrements_ = 0;
+            stompTicAccumulator_ = 0.0;
+            break;
+        }
+
+        BuildCamera &camera = imports_->world->camera;
+        const std::int32_t targetAngle = imports_->geometry->GetAngle(
+            static_cast<std::int32_t>(std::lround(
+                targetSprite->position.x - camera.position.x)),
+            static_cast<std::int32_t>(std::lround(
+                targetSprite->position.y - camera.position.y)));
+        std::int32_t angleDelta = (targetAngle - camera.angle) & 2047;
+        if (angleDelta > 1023) angleDelta -= 2048;
+        camera.angle = (camera.angle + angleDelta / 4) & 2047;
+    }
+}
+
 void Duke3DPlayerController::StartQuickKick() noexcept
 {
-    if (state_.GetHealth() <= 0 || quickKickTicks_ > 0)
+    if (state_.GetHealth() <= 0 || quickKickTicks_ > 0 || stompIncrements_ > 0)
         return;
     quickKickTicks_ = 14;
     quickKickTicAccumulator_ = 0.0;

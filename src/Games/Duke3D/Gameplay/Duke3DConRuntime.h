@@ -126,6 +126,7 @@ private:
         SetActorSleepTime,
         StartPlayerTip,
         StartPlayerQuickKick,
+        StartPlayerStomp,
         SpawnConDebris,
         SpawnConGuts,
         SpawnConGlass,

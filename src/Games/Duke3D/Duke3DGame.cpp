@@ -2045,6 +2045,10 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
     } else
         player_.FixedUpdate(deltaSeconds);
 
+    const std::int32_t stompTarget = player_.ConsumePendingStompTarget();
+    if (stompTarget >= 0)
+        (void)actors_.StompActor(static_cast<std::size_t>(stompTarget), player_);
+
     if (dmo_->GetMode() == BuildDemoSystem::Mode::Recording)
     {
         const BuildCamera &cameraAfter = imports_->world->camera;

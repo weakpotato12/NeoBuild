@@ -104,6 +104,8 @@ public:
     bool SetActorHealth(std::size_t spriteIndex, std::int32_t health) noexcept;
     bool AddActorHealth(std::size_t spriteIndex, std::int32_t amount) noexcept;
     bool KillActor(std::size_t spriteIndex) noexcept;
+    bool StompActor(std::size_t spriteIndex,
+                    const Duke3DPlayerController &player) noexcept;
     bool ConsumeWasHitByWeapon(std::size_t spriteIndex) noexcept;
     bool WasActorBlockedByWall(std::size_t spriteIndex) const noexcept;
     bool CanRespawnTaggedActors(std::size_t spriteIndex) const noexcept;

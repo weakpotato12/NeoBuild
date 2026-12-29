@@ -430,9 +430,17 @@ incomplete.
 `pkick` starts a 14-tic single-player quick-kick state when one is not already
 active. At eight remaining tics, the weapon system emits a KNEE hitscan hit
 using source tile 2521. `ifp pkicking` observes the active timer. The original
-weapon/camera animation and multiplayer ownership are not implemented;
-`pshrunk` remains unsupported because the player model does not expose the
-original player shrink state.
+weapon/camera animation and multiplayer ownership are not implemented.
+
+`pstomp` binds the executing actor sprite to a 15-tic player knee sequence when
+the player is alive, has normal-size sprite repeats and can see the target. The
+player turns toward the target during the sequence. At completion the actor
+system removes the bound registered actor only when it remains within 1400
+horizontal BUILD units. This uses the module's normal actor-kill accounting;
+original JIBS/BLOODPOOL effects, `SQUISHED` sound, player-on-player kills,
+female/statue respawn exceptions and exact knee camera animation remain
+incomplete. `pshrunk` remains unsupported because the player model does not
+expose the original player shrink state.
 
 ## Regression coverage
 

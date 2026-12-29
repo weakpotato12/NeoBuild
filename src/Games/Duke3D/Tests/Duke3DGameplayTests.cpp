@@ -1919,6 +1919,7 @@ static void TestConMikesnd()
         "gamevar mikesnd_next 0 2\n"
         "actor 32051 20\n"
         "    palfrom 24 16\n"
+        "    pstomp\n"
         "    endofgame 26\n"
         "    mikesnd\n"
         "    setvar mikesnd_next 1\n"
@@ -1929,7 +1930,7 @@ static void TestConMikesnd()
                                  source, &error),
             "mikesnd parses as a native zero-operand CON command");
     Require(runtime.GetUnsupportedCommandCount() == 0,
-            "palfrom, endofgame and mikesnd are counted as supported");
+            "palfrom, pstomp, endofgame and mikesnd are counted as supported");
     Duke3DEpisodeSystem episode;
     episode.BeginLevel("E1L1.MAP");
     runtime.SetEpisodeSystem(&episode);
@@ -1939,6 +1940,8 @@ static void TestConMikesnd()
     Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
                                      "mikesnd_next") == 1,
             "mikesnd reads the sprite yVelocity sound id and continues to the next statement");
+    Require(player.IsStomping(),
+            "pstomp binds the executing actor to a timed player knee sequence");
     Require(player.GetPaletteFlashRemainingTicks() == 24 &&
                 player.GetPaletteFlashRed() == 16 &&
                 player.GetPaletteFlashGreen() == 0 &&
@@ -1949,6 +1952,13 @@ static void TestConMikesnd()
     Require(player.GetPaletteFlashRemainingTicks() == 23 &&
                 player.GetPaletteFlashAlpha() < 1.0f,
             "palfrom timer advances at the native 26 Hz game tic");
+    for (int tick = 0; tick < 14; ++tick)
+        player.FixedUpdate(1.0 / 30.0);
+    const std::int32_t stompTarget = player.ConsumePendingStompTarget();
+    Require(stompTarget == actorIndex &&
+                actors.StompActor(static_cast<std::size_t>(stompTarget), player) &&
+                !actors.IsActor(static_cast<std::size_t>(stompTarget)),
+            "pstomp removes its still-near registered actor at the end of the knee sequence");
     Require(episode.GetStage() == Duke3DEpisodeSystem::Stage::Ending,
             "endofgame starts a delayed ending state");
     episode.FixedUpdate(1.0);

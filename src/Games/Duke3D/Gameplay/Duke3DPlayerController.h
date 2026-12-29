@@ -89,6 +89,9 @@ public:
     bool IsQuickKicking() const noexcept;
     bool ConsumeQuickKickAttack() noexcept;
     void CancelQuickKick() noexcept;
+    bool StartStomp(std::size_t targetSpriteIndex) noexcept;
+    bool IsStomping() const noexcept;
+    std::int32_t ConsumePendingStompTarget() noexcept;
 
 private:
     bool IsDown(BuildKey key) const noexcept;
@@ -102,6 +105,8 @@ private:
     void UpdateTip(double deltaSeconds) noexcept;
     void UpdateQuickKick(double deltaSeconds) noexcept;
     void UpdatePaletteFlash(double deltaSeconds) noexcept;
+    void UpdateStomp(double deltaSeconds) noexcept;
+    void CancelStomp() noexcept;
     bool IsOnSpriteBridge(const BuildVerticalRange &range) const noexcept;
     bool IsShallowWaterSurface(const BuildVerticalRange &range,
                                const BuildSector &sector,
@@ -148,6 +153,10 @@ private:
     std::uint8_t paletteFlashRed_ = 0;
     std::uint8_t paletteFlashGreen_ = 0;
     std::uint8_t paletteFlashBlue_ = 0;
+    std::int32_t stompIncrements_ = 0;
+    double stompTicAccumulator_ = 0.0;
+    std::int32_t stompTargetSpriteIndex_ = -1;
+    std::int32_t pendingStompTargetSpriteIndex_ = -1;
     bool alwaysRun_ = false;
     bool invertMouse_ = false;
     double mouseSensitivity_ = 2.0;

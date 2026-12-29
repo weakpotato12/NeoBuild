@@ -710,7 +710,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 (!actors_ || !actors_->CanSetActorSleepTime(spriteIndex, instruction.value)))
                 return false;
             if ((instruction.operation == Operation::StartPlayerTip ||
-                 instruction.operation == Operation::StartPlayerQuickKick) && !player_)
+                 instruction.operation == Operation::StartPlayerQuickKick ||
+                 instruction.operation == Operation::StartPlayerStomp) && !player_)
                 return false;
             if (instruction.operation == Operation::SpawnConDebris ||
                 instruction.operation == Operation::SpawnConGuts)
@@ -1321,7 +1322,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "operate" || operation == "randomangle" ||
             operation == "wackplayer" ||
             operation == "resetplayer" || operation == "headaspl" ||
-            operation == "nullop" || operation == "pstomp" ||
+            operation == "nullop" ||
             operation == "tip")
             return 0;
         if (operation == "strength" || operation == "shoot" ||
@@ -1832,6 +1833,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         } else if (operation == "pkick")
         {
             instruction.operation = Operation::StartPlayerQuickKick;
+            ++cursor;
+        } else if (operation == "pstomp")
+        {
+            instruction.operation = Operation::StartPlayerStomp;
             ++cursor;
         } else if (operation == "sleeptime")
         {
@@ -2910,6 +2915,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             break;
         case Operation::StartPlayerQuickKick:
             if (player_) player_->StartQuickKick();
+            break;
+        case Operation::StartPlayerStomp:
+            if (player_ && actorContext)
+                (void)player_->StartStomp(actorContext->spriteIndex);
             break;
         case Operation::SpawnConDebris:
         case Operation::SpawnConGuts:

@@ -522,6 +522,29 @@ bool Duke3DActorSystem::KillActor(std::size_t spriteIndex) noexcept
     return true;
 }
 
+bool Duke3DActorSystem::StompActor(std::size_t spriteIndex,
+                                   const Duke3DPlayerController &player) noexcept
+{
+    if (!IsActor(spriteIndex) || !imports_ || !imports_->sprites)
+        return false;
+
+    const BuildSprite *target = imports_->sprites->Get(spriteIndex);
+    const std::int32_t playerSpriteIndex = player.GetPlayerSpriteIndex();
+    const BuildSprite *playerSprite = playerSpriteIndex >= 0
+        ? imports_->sprites->Get(static_cast<std::size_t>(playerSpriteIndex)) : nullptr;
+    if (!target || !playerSprite || target->sector < 0 || playerSprite->sector < 0)
+        return false;
+
+    // Original pstomp completes only while the bound target is within 1400
+    // horizontal BUILD units. Its initial visibility check is performed by
+    // Duke3DPlayerController::StartStomp.
+    if (std::hypot(target->position.x - playerSprite->position.x,
+                   target->position.y - playerSprite->position.y) >= 1400.0)
+        return false;
+
+    return KillActor(spriteIndex);
+}
+
 bool Duke3DActorSystem::ConsumeWasHitByWeapon(std::size_t spriteIndex) noexcept
 {
     Actor *actor = FindActor(spriteIndex);
