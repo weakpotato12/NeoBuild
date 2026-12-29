@@ -3366,11 +3366,11 @@ static void TestScriptRuntime()
                 makeStartupSettings(176), &error) &&
                 stockStartupRuntime.GetGravity() == 176 &&
                 stockStartupRuntime.GetStartupSettings().atomicLayout &&
-                stockStartupRuntime.GetStartupSettings().maximumArmor == 100 &&
-                stockStartupRuntime.GetStartupSettings().startingArmor == 3 &&
+                stockStartupRuntime.GetStartupSettings().maximumArmor == 3 &&
+                stockStartupRuntime.GetStartupSettings().startingArmor == 0 &&
                 stockStartupRuntime.GetStartupSettings().maximumAmmo[0] == 17 &&
                 stockStartupRuntime.GetStartupSettings().maximumAmmo[8] == 24,
-            "the 30-value Atomic gamestartup record supplies gravity, starting armor and ammo caps");
+            "the 30-value Atomic gamestartup record supplies gravity, max armor and ammo caps");
     Duke3DConRuntime customStartupRuntime;
     Require(customStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 makeStartupSettings(312), &error) &&

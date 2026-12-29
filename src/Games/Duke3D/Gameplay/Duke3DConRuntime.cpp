@@ -2071,11 +2071,11 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             if (atomicLayout)
             {
                 if (!inRange(3, 0, 100) || !inRange(7, 0, 1000000))
-                    return fail(commandToken, "gamestartup starting armor or gravity is out of range");
-                // Both stock layouts place STARTARMORHEALTH in slot four;
-                // the engine maximum armor cap remains its default of 100.
-                settings.maximumArmor = 100;
-                settings.startingArmor = startupValues[3];
+                    return fail(commandToken, "gamestartup maximum armor or gravity is out of range");
+                // Atomic slot four is max_armour_amount; only shareware uses
+                // STARTARMORHEALTH in that position.
+                settings.maximumArmor = startupValues[3];
+                settings.startingArmor = 0;
                 settings.gravity = startupValues[7];
                 for (std::size_t index = 15; index < 25; ++index)
                     if (!inRange(index, 0, 999))

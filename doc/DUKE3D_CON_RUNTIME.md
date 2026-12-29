@@ -50,9 +50,9 @@ USER/DEFS sound-definition loader.
   the current actor context.
 - `gamestartup` accepts the bundled shareware 22-value settings record and
   the later Atomic 30-value record. Both layouts apply the player health
-  maximum, starting armor, represented ammo caps and running friction (the
-  default 100-point armor cap is retained); RPG, pipe-bomb, trip-mine and
-  Devastator blast radii also update
+  maximum, represented ammo caps and running friction. Shareware slot four
+  sets starting armor; Atomic slot four sets maximum armor. RPG, pipe-bomb,
+  trip-mine and Devastator blast radii also update
   their supported weapon profiles. Only the 30-value Atomic layout provides
   gravity in slot eight; the 22-value shareware slot is the RPG blast radius.
   The multiplayer item-respawn timer now drives an in-place red/yellow/green
