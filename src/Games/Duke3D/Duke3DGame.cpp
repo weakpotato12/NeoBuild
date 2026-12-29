@@ -990,8 +990,8 @@ bool Duke3DGame::StartGameplaySystems()
                 startup.startingArmor, ammoLimits);
             player_.SetStartupFriction(startup.runningFriction);
             weapons_.SetStartupBlastRadii(startup.blastRadii);
-            pickups_.SetRespawnOptions(settings_.respawnItems, startup.respawnItemTime);
         }
+        pickups_.SetRespawnOptions(settings_.respawnItems, startup.respawnItemTime);
         conRuntime_.SetRespawnOptions(settings_.respawnMonsters,
                                       settings_.respawnItems,
                                       settings_.respawnInventory);

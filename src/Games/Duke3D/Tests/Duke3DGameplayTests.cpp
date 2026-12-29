@@ -1270,6 +1270,7 @@ static void TestActorsWeaponsAndPickups()
                 respawnMarker->owner == respawningPickupIndex &&
                 respawnMarker->extra == respawningPickup.zVelocity,
             "expired item marker restores the original pickup in the same sprite slot");
+    respawnMarker->sector = -1;
 
     const auto createDefaultPickup = [&](std::int32_t tile, std::uint8_t palette,
                                          double x)

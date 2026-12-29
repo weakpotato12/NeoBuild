@@ -283,7 +283,7 @@ bool Duke3DPickupSystem::RegisterDefinition(const Duke3DPickupDefinition &defini
         for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
         {
             BuildSprite *sprite = imports_->sprites->Get(index);
-            if (sprite && sprite->texture == definition.tile && sprite->owner < 0)
+            if (sprite && sprite->texture == definition.tile)
                 sprite->owner = static_cast<std::int16_t>(index);
         }
     }
@@ -504,7 +504,8 @@ void Duke3DPickupSystem::HideSprite(std::size_t index) noexcept
     // enter the original multiplayer item-respawn path.
     if (respawnItems_ && respawnItemTimeTicks_ > 0 &&
         sprite->owner == static_cast<std::int32_t>(index) &&
-        sprite->zVelocity == 0 && (sprite->flags & HiddenSpriteFlag) == 0)
+        sprite->zVelocity == 0 && sprite->extra != INT16_MIN &&
+        (sprite->flags & HiddenSpriteFlag) == 0)
     {
         constexpr std::int16_t RespawnMarkerRed = 3190;
         // Keep the original tile in owner and the original extra value in
