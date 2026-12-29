@@ -59,7 +59,7 @@ single-player `resetplayer` current-map restart request, native player `wackplay
 signed episode kill
 credit plus actorstayput clearing via `addkills`, nearest-scope actor-script
 `break`,
-stock `gamestartup` gravity settings (gravity value only) and registered-actor
+22-value shareware and 30-value Atomic `gamestartup` layouts (Atomic gravity value only) and registered-actor
 `fall` physics, actor counters, health/death/strength checks, bounded `ifrnd`, actor-local gamevars and commands for strength, count and counter resets, `killit`, `addammo`, `addweapon`, supported `addinventory` mappings (including palette keycards) and signed `addphealth`. Actor bodies are preflighted all-or-nothing with an existing simplified-AI fallback. | **Partial implementation, not compatible.** The runtime is independently written and does not implement the Atomic CON preprocessor, full grammar/expressions, full variable flags/scopes, directional action view selection, complete original AI function flags, Holoduke/last-shot seek targets and
 exact movement/tic-counter semantics, original weapon hitscan effects, hitradius wall/prop damage, SHRINKSPARK's special shrink effect, knockback and shared RNG ordering, unrestricted projectile and actor construction,
 original tile-specific spawn initialization, complete `respawnhitag` transporter-star visuals and monster-off filtering, original shared-TRAND weapon-drop ordering and HandRemote/Grow shared-slot pickup behavior, and setup for effects, pickups and

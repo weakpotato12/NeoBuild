@@ -48,10 +48,11 @@ USER/DEFS sound-definition loader.
   implemented.
 - `state NAME ... ends` defines a callable state. Nested state calls preserve
   the current actor context.
-- The original `gamestartup` 30-number settings record is parsed at load;
-  its eighth value supplies the actor gravity (the stock `USER.CON` value is
-  176). Only gravity is currently applied; the other 29 settings are parsed
-  but are not yet connected to their corresponding game systems. The old
+- `gamestartup` accepts the bundled shareware 22-value settings record and
+  the later Atomic 30-value record. The eighth value supplies actor gravity
+  only in the 30-value layout; the 22-value shareware layout has no separate
+  gravity slot and retains the default. Other startup values are parsed but
+  are not yet connected to their gameplay systems. The old
   `gamestartup ... enda` script block remains a NeoBuild map-start extension,
   not the original Atomic settings-record syntax.
 - `onevent EVENT_INIT`, `EVENT_GAME`, `EVENT_KILL` and `EVENT_PICKUP`

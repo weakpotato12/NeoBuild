@@ -3242,11 +3242,48 @@ static void TestScriptRuntime()
         source += "\n";
         return source;
     };
+    const std::string sharewareStartup =
+        "define DEFAULTVISIBILITY 512\n"
+        "define GENERICIMPACTDAMAGE 10\n"
+        "define MAXPLAYERHEALTH 100\n"
+        "define STARTARMORHEALTH 0\n"
+        "define RESPAWNACTORTIME 768\n"
+        "define RESPAWNITEMTIME 768\n"
+        "define RUNNINGSPEED 53200\n"
+        "define RPGBLASTRADIUS 1780\n"
+        "define PIPEBOMBRADIUS 2500\n"
+        "define SHRINKERBLASTRADIUS 2048\n"
+        "define TRIPBOMBBLASTRADIUS 3880\n"
+        "define MORTERBLASTRADIUS 2500\n"
+        "define BOUNCEMINEBLASTRADIUS 2500\n"
+        "define SEENINEBLASTRADIUS 2048\n"
+        "define MAXPISTOLAMMO 200\n"
+        "define MAXSHOTGUNAMMO 50\n"
+        "define MAXCHAINGUNAMMO 200\n"
+        "define MAXRPGAMMO 50\n"
+        "define MAXHANDBOMBAMMO 50\n"
+        "define MAXSHRINKERAMMO 50\n"
+        "define MAXFLAMETHROWERAMMO 99\n"
+        "define MAXTRIPBOMBAMMO 10\n"
+        "gamestartup DEFAULTVISIBILITY GENERICIMPACTDAMAGE MAXPLAYERHEALTH "
+        "STARTARMORHEALTH RESPAWNACTORTIME RESPAWNITEMTIME RUNNINGSPEED "
+        "RPGBLASTRADIUS PIPEBOMBRADIUS SHRINKERBLASTRADIUS TRIPBOMBBLASTRADIUS "
+        "MORTERBLASTRADIUS BOUNCEMINEBLASTRADIUS SEENINEBLASTRADIUS "
+        "MAXPISTOLAMMO MAXSHOTGUNAMMO MAXCHAINGUNAMMO MAXRPGAMMO "
+        "MAXHANDBOMBAMMO MAXSHRINKERAMMO MAXFLAMETHROWERAMMO MAXTRIPBOMBAMMO\n"
+        "define AFTER_STARTUP 123\n";
+    Duke3DConRuntime sharewareStartupRuntime;
+    Require(sharewareStartupRuntime.LoadFromText(imports, player, interactions, actors,
+                sharewareStartup, &error) &&
+                sharewareStartupRuntime.GetGravity() == 176 &&
+                sharewareStartupRuntime.GetUnsupportedCommandCount() == 0,
+            "the 22-value shareware gamestartup record leaves default gravity and parses the following define");
+
     Duke3DConRuntime stockStartupRuntime;
     Require(stockStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 makeStartupSettings(176), &error) &&
                 stockStartupRuntime.GetGravity() == 176,
-            "the stock 30-value gamestartup record supplies gravity 176");
+            "the full 30-value Atomic gamestartup record supplies gravity 176");
     Duke3DConRuntime customStartupRuntime;
     Require(customStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 makeStartupSettings(312), &error) &&
@@ -3260,7 +3297,7 @@ static void TestScriptRuntime()
     Duke3DConRuntime truncatedStartupRuntime;
     Require(!truncatedStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 "gamestartup 0 1 2 3 4 5 6 176\n", &error),
-            "numeric gamestartup records reject missing settings instead of becoming script blocks");
+            "numeric gamestartup records reject fewer than 22 settings instead of becoming script blocks");
 
     const std::string unsupportedCondition =
         "gamevar guarded_value 0 0\n"

@@ -2013,24 +2013,38 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             command == "else" || command == "ends" || command == "enda")
             return fail(commandToken, "unexpected top-level " + command);
 
-        // Atomic GAMEDEF.C consumes exactly thirty numeric settings here;
-        // the eighth value is the gravitational constant used by actor fall.
-        // Retain the old script-block spelling below as a NeoBuild extension.
-        std::int32_t firstStartupValue = 0;
+        // The bundled shareware USER.CON uses 22 named settings, while later
+        // Atomic scripts may provide the full 30-value settings record. Consume
+        // values only while they parse as constants/numbers, leaving the next
+        // top-level declaration untouched.
+        std::int32_t startupValue = 0;
         if (command == "gamestartup" && cursor + 1 < tokens.size() &&
-            parseValue(tokens[cursor + 1], firstStartupValue))
+            parseValue(tokens[cursor + 1], startupValue))
         {
-            if (cursor + 30 >= tokens.size())
-                return fail(commandToken, "gamestartup requires exactly 30 numeric settings");
-            std::int32_t startupValues[30]{};
-            startupValues[0] = firstStartupValue;
-            for (std::size_t index = 1; index < 30; ++index)
-                if (!parseValue(tokens[cursor + 1 + index], startupValues[index]))
-                    return fail(commandToken, "invalid gamestartup settings record");
-            if (startupValues[7] < 0 || startupValues[7] > 1000000)
-                return fail(commandToken, "gamestartup gravity is out of range");
-            gravity_ = startupValues[7];
-            cursor += 31;
+            constexpr std::size_t SharewareStartupValueCount = 22;
+            constexpr std::size_t AtomicStartupValueCount = 30;
+            std::array<std::int32_t, AtomicStartupValueCount> startupValues{};
+            std::size_t startupValueCount = 0;
+            while (startupValueCount < AtomicStartupValueCount &&
+                   cursor + 1 < tokens.size() &&
+                   parseValue(tokens[cursor + 1], startupValue))
+            {
+                startupValues[startupValueCount++] = startupValue;
+                ++cursor;
+            }
+            if (startupValueCount != SharewareStartupValueCount &&
+                startupValueCount != AtomicStartupValueCount)
+                return fail(commandToken,
+                    "gamestartup requires either 22 shareware or 30 Atomic settings");
+            // The eighth slot is gravity only in the 30-value Atomic layout.
+            // In the 22-value shareware layout it is the RPG blast-radius value.
+            if (startupValueCount == AtomicStartupValueCount)
+            {
+                if (startupValues[7] < 0 || startupValues[7] > 1000000)
+                    return fail(commandToken, "gamestartup gravity is out of range");
+                gravity_ = startupValues[7];
+            }
+            ++cursor;
             continue;
         }
 
