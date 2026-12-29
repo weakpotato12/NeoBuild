@@ -1236,12 +1236,13 @@ static void TestActorsWeaponsAndPickups()
     Require(imports.sprites->Get(static_cast<std::size_t>(pickupIndex))->texture == -1,
             "collected pickup is hidden without moving sprite indexes");
 
-    player.Damage(20, 0.0);
+    player.Damage(20);
     BuildSprite respawningPickup;
     respawningPickup.position = { 80.0, 0.0, 8192.0 };
     respawningPickup.sector = 0;
     respawningPickup.status = 1;
     respawningPickup.texture = 51;
+    respawningPickup.extra = 17;
     respawningPickup.xRepeat = 16;
     respawningPickup.yRepeat = 16;
     const std::int32_t respawningPickupIndex = imports.sprites->Create(respawningPickup);
@@ -1268,9 +1269,21 @@ static void TestActorsWeaponsAndPickups()
     pickups.FixedUpdate(player, 1.0 / 26.0);
     Require(respawnMarker->texture == 51 &&
                 respawnMarker->owner == respawningPickupIndex &&
-                respawnMarker->extra == respawningPickup.zVelocity,
-            "expired item marker restores the original pickup in the same sprite slot");
+                respawnMarker->extra == respawningPickup.extra &&
+                respawnMarker->zVelocity == 0,
+            "expired item marker restores the original tile, extra data and same sprite slot");
     respawnMarker->sector = -1;
+
+    BuildSprite droppedPickup = respawningPickup;
+    droppedPickup.position.x = 700.0;
+    droppedPickup.owner = 0;
+    const std::int32_t droppedPickupIndex = imports.sprites->Create(droppedPickup);
+    Require(droppedPickupIndex >= 0, "player-owned dropped pickup is created");
+    pickups.SetRespawnOptions(true, 4);
+    pickups.FixedUpdate(player, 0.0);
+    BuildSprite *dropped = imports.sprites->Get(static_cast<std::size_t>(droppedPickupIndex));
+    Require(dropped && dropped->texture == 51 && dropped->owner == 0,
+            "player-owned dropped pickup does not enter the map-item respawn marker lifecycle");
 
     const auto createDefaultPickup = [&](std::int32_t tile, std::uint8_t palette,
                                          double x)

@@ -278,15 +278,6 @@ bool Duke3DPickupSystem::RegisterDefinition(const Duke3DPickupDefinition &defini
         return false;
 
     definitions_[definition.tile] = definition;
-    if (imports_ && imports_->world && imports_->sprites)
-    {
-        for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
-        {
-            BuildSprite *sprite = imports_->sprites->Get(index);
-            if (sprite && sprite->texture == definition.tile)
-                sprite->owner = static_cast<std::int16_t>(index);
-        }
-    }
     return true;
 }
 
