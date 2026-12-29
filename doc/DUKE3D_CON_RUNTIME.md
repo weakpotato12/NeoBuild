@@ -371,7 +371,9 @@ expanded source to 4 MiB, include files to 32, include depth to 8, tokens to
 131,072, lines to 16,384, token length to 4,096 bytes, definitions to 2,048,
 quotes to 512, gamevars to 256, event handlers to 64 and compiled instructions
 to 65,536. Execution is bounded to 2,048 instructions per invocation and
-combined control-flow/state nesting of 8. Include cycles, unsafe include paths,
+combined control-flow/state/include nesting of 32. The nesting limit is shared
+by parsing, actor preflight, state execution and include expansion; this allows
+the deep stock `if`/`else if` chains while keeping recursive work bounded. Include cycles, unsafe include paths,
 missing includes, unterminated strings/comments, malformed recognized
 declarations, unmatched braces and unclosed actor/state/event blocks reject
 the CON load.

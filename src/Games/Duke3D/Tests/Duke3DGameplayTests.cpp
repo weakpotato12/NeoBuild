@@ -1627,7 +1627,7 @@ static void TestConNestedConditionParsing()
             "actor system initializes for nested-CON parsing test");
 
     std::string source = "gamevar nested_seen 0 2\nactor 32042 20\n";
-    constexpr std::size_t NestedConditions = 10;
+    constexpr std::size_t NestedConditions = 20;
     for (std::size_t depth = 0; depth < NestedConditions; ++depth)
         source += "    ifp palive {\n";
     source += "        setvar nested_seen 1\n";
@@ -1639,12 +1639,12 @@ static void TestConNestedConditionParsing()
     Duke3DConRuntime runtime;
     Require(runtime.LoadFromText(imports, player, interactions, actors,
                                  source, &error),
-            "ten nested CON conditional branches compile without false depth overflow");
+            "twenty nested CON conditional branches compile without false depth overflow");
     Require(runtime.GetUnsupportedCommandCount() == 0,
-            "nested CON branches remain in the supported native subset");
+            "twenty-level CON nesting remains in the supported native subset");
     actors.SetConRuntime(&runtime);
     Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32042, 100.0),
-            "nested CON conditional branches execute through actor preflight");
+            "twenty-level CON conditional branches execute through actor preflight");
     Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
                                      "nested_seen") == 1,
             "the innermost command executes after all nested player predicates pass");

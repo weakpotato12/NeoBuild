@@ -32,7 +32,9 @@ constexpr std::size_t MaximumHandlers = 64;
 constexpr std::size_t MaximumInstructions = 65536;
 constexpr std::size_t MaximumVariables = 256;
 constexpr std::size_t MaximumDefinitions = 2048;
-constexpr std::size_t MaximumNesting = 16;
+// Stock Atomic CON contains long else-if chains; keep the parser, preflight,
+// execution and include bounds aligned at a 32-level maximum.
+constexpr std::size_t MaximumNesting = 32;
 constexpr std::size_t MaximumExecutionSteps = 2048;
 constexpr std::uint32_t Duke3DHitscanClipMask = 0x01000040u;
 constexpr std::size_t MaximumMessageLength = 160;
