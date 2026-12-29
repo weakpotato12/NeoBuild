@@ -13,6 +13,7 @@ public:
     {
         Playing,
         Ending,
+        LevelEnding,
         Intermission,
         Complete
     };
@@ -54,6 +55,7 @@ public:
     bool RequestPlayerRestart() noexcept;
     bool ConsumePlayerRestartRequest() noexcept;
     bool EndGame(std::int32_t timeBeforeExitTicks) noexcept;
+    bool EndLevel(std::int32_t timeBeforeExitTicks) noexcept;
     void AddKill() noexcept;
     void AddKills(std::int32_t amount) noexcept;
     void AddPickup() noexcept;
@@ -85,6 +87,7 @@ private:
 
     const Level *FindLevel(const std::string &mapName) const noexcept;
     bool Parse(const std::string &source, std::string *error);
+    void LinkConsecutiveConLevels() noexcept;
 
     const BuildGameImports *imports_ = nullptr;
     std::vector<Level> levels_;
@@ -96,5 +99,6 @@ private:
     Stage stage_ = Stage::Playing;
     bool transitionPending_ = false;
     double endGameSecondsRemaining_ = 0.0;
+    double levelEndSecondsRemaining_ = 0.0;
     bool playerRestartRequested_ = false;
 };

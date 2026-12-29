@@ -16,6 +16,11 @@ it is not a compatibility claim.
   persistence semantics are not implemented. Global variables remain shared
   by the CON runtime.
 - `definequote INTEGER "text"` registers a HUD message up to 160 bytes.
+- `endoflevel TICKS` starts a delayed level-ending phase. When its 26 Hz
+  countdown expires, the existing intermission/Enter flow continues to the
+  next map. Consecutive `definelevelname` entries in one volume provide a
+  fallback route only when that level has no explicit `DUKE3D.EPISODE`
+  next-map target. `endofgame TICKS` remains whole-episode completion.
 Top-level CON metadata is read separately from executable actor code. Volume, skill,
 and level declarations supply menu labels, map titles, par times, designer times,
 and volume/level indexes. Explicit DUKE3D.EPISODE titles, par times and exit routes

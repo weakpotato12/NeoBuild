@@ -1861,7 +1861,8 @@ void Duke3DGame::ProcessInput(const BuildInputEvent &event)
 
     if (!sessionStarted_) return;
 
-    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending)
+    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending ||
+        episode_.GetStage() == Duke3DEpisodeSystem::Stage::LevelEnding)
         return;
 
     if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Intermission)
@@ -2038,6 +2039,16 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
             StopDmoPlayback();
             OpenMainMenu();
         }
+        return;
+    }
+
+    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::LevelEnding)
+    {
+        episode_.FixedUpdate(deltaSeconds);
+        sounds_.StopAllSounds();
+        player_.ClearInputState();
+        weapons_.ClearFireInput();
+        imports_->view->SetMouseCapture(false);
         return;
     }
 

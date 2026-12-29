@@ -55,6 +55,7 @@ bool Duke3DEpisodeSystem::Initialize(const BuildGameImports &imports, std::strin
     stage_ = Stage::Playing;
     transitionPending_ = false;
     endGameSecondsRemaining_ = 0.0;
+    levelEndSecondsRemaining_ = 0.0;
     playerRestartRequested_ = false;
 
     std::string source;
@@ -73,6 +74,7 @@ bool Duke3DEpisodeSystem::LoadFromText(const std::string &source, std::string *e
     stage_ = Stage::Playing;
     transitionPending_ = false;
     endGameSecondsRemaining_ = 0.0;
+    levelEndSecondsRemaining_ = 0.0;
     playerRestartRequested_ = false;
     return Parse(source, error);
 }
@@ -89,6 +91,7 @@ void Duke3DEpisodeSystem::Shutdown() noexcept
     stage_ = Stage::Playing;
     transitionPending_ = false;
     endGameSecondsRemaining_ = 0.0;
+    levelEndSecondsRemaining_ = 0.0;
     playerRestartRequested_ = false;
 }
 
@@ -100,6 +103,7 @@ void Duke3DEpisodeSystem::BeginLevel(const std::string &mapName) noexcept
     stats_ = {};
     stage_ = Stage::Playing;
     endGameSecondsRemaining_ = 0.0;
+    levelEndSecondsRemaining_ = 0.0;
     playerRestartRequested_ = false;
 }
 
@@ -125,6 +129,7 @@ bool Duke3DEpisodeSystem::ApplyConLevelMetadata(
         found->designerSeconds = designerSeconds;
         if (found->volumeIndex < 0) found->volumeIndex = volumeIndex;
         if (found->levelIndex < 0) found->levelIndex = levelIndex;
+        LinkConsecutiveConLevels();
         return true;
     }
 
@@ -150,7 +155,31 @@ bool Duke3DEpisodeSystem::ApplyConLevelMetadata(
     levels_.push_back(std::move(level));
     if (startMap_.empty() && volumeIndex == 0 && levelIndex == 0)
         startMap_ = normalized;
+    LinkConsecutiveConLevels();
     return true;
+}
+
+void Duke3DEpisodeSystem::LinkConsecutiveConLevels() noexcept
+{
+    // CON level indexes define the normal order inside each volume. Keep any
+    // explicit DUKE3D.EPISODE nextMap; only fill a route that is still missing.
+    for (Level &level : levels_)
+    {
+        if (level.volumeIndex < 0 || level.levelIndex < 0 ||
+            level.levelIndex >= 10 || !level.nextMap.empty())
+            continue;
+
+        const std::int32_t nextIndex = level.levelIndex + 1;
+        const auto next = std::find_if(levels_.begin(), levels_.end(),
+            [&level, nextIndex](const Level &candidate)
+            {
+                return candidate.volumeIndex == level.volumeIndex &&
+                    candidate.levelIndex == nextIndex &&
+                    candidate.mapName != level.mapName;
+            });
+        if (next != levels_.end())
+            level.nextMap = next->mapName;
+    }
 }
 
 void Duke3DEpisodeSystem::FixedUpdate(double deltaSeconds) noexcept
@@ -164,6 +193,13 @@ void Duke3DEpisodeSystem::FixedUpdate(double deltaSeconds) noexcept
         endGameSecondsRemaining_ = std::max(0.0, endGameSecondsRemaining_ - step);
         if (endGameSecondsRemaining_ <= 0.0)
             stage_ = Stage::Complete;
+        return;
+    }
+    if (stage_ == Stage::LevelEnding)
+    {
+        levelEndSecondsRemaining_ = std::max(0.0, levelEndSecondsRemaining_ - step);
+        if (levelEndSecondsRemaining_ <= 0.0)
+            stage_ = Stage::Intermission;
         return;
     }
     if (stage_ != Stage::Playing)
@@ -184,6 +220,21 @@ bool Duke3DEpisodeSystem::ConsumePlayerRestartRequest() noexcept
     const bool requested = playerRestartRequested_;
     playerRestartRequested_ = false;
     return requested;
+}
+
+bool Duke3DEpisodeSystem::EndLevel(std::int32_t timeBeforeExitTicks) noexcept
+{
+    if (stage_ != Stage::Playing || timeBeforeExitTicks < 0 ||
+        timeBeforeExitTicks > 93600)
+        return false;
+
+    const Level *level = FindLevel(currentMap_);
+    pendingMap_ = level ? level->nextMap : std::string{};
+    transitionPending_ = false;
+    playerRestartRequested_ = false;
+    levelEndSecondsRemaining_ = static_cast<double>(timeBeforeExitTicks) / 26.0;
+    stage_ = levelEndSecondsRemaining_ > 0.0 ? Stage::LevelEnding : Stage::Intermission;
+    return true;
 }
 
 bool Duke3DEpisodeSystem::EndGame(std::int32_t timeBeforeExitTicks) noexcept

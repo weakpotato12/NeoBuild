@@ -152,6 +152,7 @@ private:
         AddPlayerWeapon,
         AddPlayerInventory,
         EndEpisode,
+        EndLevel,
         DebugConsoleOutput,
         RestartPlayer,
         WackPlayer,

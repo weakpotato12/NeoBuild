@@ -2080,6 +2080,32 @@ static void TestConMikesnd()
     Require(episode.GetStage() == Duke3DEpisodeSystem::Stage::Complete,
             "endofgame countdown enters the episode-complete state");
 
+    Duke3DEpisodeSystem levelEpisode;
+    Require(levelEpisode.LoadFromText(
+                "start E1L1.MAP\n"
+                "level E1L1.MAP \"One\" 10 E1L2.MAP -\n"
+                "level E1L2.MAP \"Two\" 20 - -\n", &error),
+            "endoflevel runtime fixture provides a configured next map");
+    levelEpisode.BeginLevel("E1L1.MAP");
+    Duke3DConRuntime levelRuntime;
+    const std::string levelEndScript =
+        "actor 32051 20\n"
+        "    endoflevel 52\n"
+        "    setvar level_end_after 1\n"
+        "enda\n";
+    Require(levelRuntime.LoadFromText(imports, player, interactions, actors,
+                                      levelEndScript, &error) &&
+                levelRuntime.GetUnsupportedCommandCount() == 0,
+            "endoflevel compiles as a native one-operand command");
+    levelRuntime.SetEpisodeSystem(&levelEpisode);
+    actors.SetConRuntime(&levelRuntime);
+    Require(levelRuntime.RunActor(static_cast<std::size_t>(actorIndex), 32051, 128.0) &&
+                levelEpisode.GetStage() == Duke3DEpisodeSystem::Stage::LevelEnding,
+            "endoflevel requests the level transition without ending the episode");
+    Require(levelRuntime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                          "level_end_after") == 1,
+            "endoflevel returns control to the next instruction");
+    
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
     interactions.Shutdown();
@@ -5210,6 +5236,42 @@ static void TestEpisodeProgression()
     Require(episode.TryExit(100, 0), "last level exit starts intermission");
     Require(!episode.Continue() && episode.GetStage() == Duke3DEpisodeSystem::Stage::Complete,
             "episode ends when the last level has no next map");
+
+    Duke3DEpisodeSystem conEpisode;
+    const std::string conLevels =
+        "start E1L1.MAP\n"
+        "level E1L1.MAP \"Hollywood Holocaust\" 105 - -\n"
+        "level E1L2.MAP \"Red Light District\" 90 - -\n";
+    Require(conEpisode.LoadFromText(conLevels, &error),
+            "CON route test episode loads with manifest level entries");
+    Require(conEpisode.ApplyConLevelMetadata("E1L1.MAP", "Hollywood Holocaust", 105, 53, 0, 0) &&
+                conEpisode.ApplyConLevelMetadata("E1L2.MAP", "Red Light District", 90, 48, 0, 1),
+            "CON metadata associates volume and sequential level indexes");
+    conEpisode.BeginLevel("E1L1.MAP");
+    Require(conEpisode.EndLevel(52) &&
+                conEpisode.GetStage() == Duke3DEpisodeSystem::Stage::LevelEnding,
+            "endoflevel enters a separate delayed level-ending stage");
+    conEpisode.FixedUpdate(1.0);
+    Require(conEpisode.GetStage() == Duke3DEpisodeSystem::Stage::LevelEnding,
+            "endoflevel honours the first half of its 52-tic countdown");
+    conEpisode.FixedUpdate(1.0);
+    Require(conEpisode.GetStage() == Duke3DEpisodeSystem::Stage::Intermission,
+            "endoflevel countdown enters the existing intermission stage");
+    Require(conEpisode.Continue() && conEpisode.ConsumeTransition(nextMap) &&
+                nextMap == "E1L2.MAP",
+            "CON levels without explicit routes advance to the next map in their volume");
+
+    Duke3DEpisodeSystem finalConEpisode;
+    Require(finalConEpisode.LoadFromText(
+                "start E1L1.MAP\nlevel E1L1.MAP \"Finale\" 60 - -\n", &error) &&
+                finalConEpisode.ApplyConLevelMetadata("E1L1.MAP", "Finale", 60, 30, 0, 0),
+            "final CON-only level receives its volume metadata");
+    finalConEpisode.BeginLevel("E1L1.MAP");
+    Require(finalConEpisode.EndLevel(0) &&
+                finalConEpisode.GetStage() == Duke3DEpisodeSystem::Stage::Intermission &&
+                !finalConEpisode.Continue() &&
+                finalConEpisode.GetStage() == Duke3DEpisodeSystem::Stage::Complete,
+            "endoflevel without a following volume level completes after intermission");
 
     Require(!episode.LoadFromText("start MISSING.MAP\nlevel E1L1.MAP \"Bad\" 20 - -\n", &error),
             "episode rejects a start map with no level entry");

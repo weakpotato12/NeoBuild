@@ -652,7 +652,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::SetActorTile &&
                 (!actors_ || !actors_->CanSetActorTile(spriteIndex, instruction.value)))
                 return false;
-            if (instruction.operation == Operation::EndEpisode &&
+            if ((instruction.operation == Operation::EndEpisode ||
+                 instruction.operation == Operation::EndLevel) &&
                 (!episode_ || instruction.value < 0 || instruction.value > 93600))
                 return false;
             if (instruction.operation == Operation::RestartPlayer && !episode_)
@@ -1238,7 +1239,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "music" || operation == "money" ||
             operation == "mail" || operation == "paper" || operation == "tip" ||
             operation == "nullop" ||
-            operation == "endofgame" || operation == "respawnhitag" ||
+            operation == "endofgame" || operation == "endoflevel" ||
+            operation == "respawnhitag" ||
             operation == "runningspeed" || operation == "startarmorhealth" ||
             operation == "clipdist" || operation == "pstomp" ||
             operation == "seekplayer" || operation == "resetplayer")
@@ -1914,13 +1916,14 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return fail(commandToken, "debug requires one numeric operand");
             instruction.operation = Operation::DebugConsoleOutput;
             cursor += 2;
-        } else if (operation == "endofgame")
+        } else if (operation == "endofgame" || operation == "endoflevel")
         {
             if (cursor + 1 >= tokens.size() ||
                 !parseValue(tokens[cursor + 1], instruction.value) ||
                 instruction.value < 0 || instruction.value > 93600)
-                return fail(commandToken, "endofgame requires a delay from 0 to 93600 tics");
-            instruction.operation = Operation::EndEpisode;
+                return fail(commandToken, operation + " requires a delay from 0 to 93600 tics");
+            instruction.operation = operation == "endofgame"
+                ? Operation::EndEpisode : Operation::EndLevel;
             cursor += 2;
         } else if (operation == "operate")
         {
@@ -2909,6 +2912,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::EndEpisode:
             if (episode_)
                 (void)episode_->EndGame(instruction.value);
+            break;
+        case Operation::EndLevel:
+            if (episode_)
+                (void)episode_->EndLevel(instruction.value);
             break;
         case Operation::DebugConsoleOutput:
             if (imports_ && imports_->console)
