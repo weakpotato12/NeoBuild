@@ -197,6 +197,11 @@ void Duke3DHud::Render(const BuildGameImports &imports,
             throw std::runtime_error("Duke3D HUD requires the weapon system");
     }
 
+    std::uint32_t tipTileToDraw = TipTile;
+    float tipX = 0.0f;
+    float tipY = 0.0f;
+    std::uint8_t tipPalette = 0;
+    std::int8_t tipShade = 0;
     const std::int32_t tipIncrements = playerController
         ? playerController->GetTipIncrements() : 0;
     const bool showTip = tipIncrements > 0 && player.GetHealth() > 0;
@@ -218,25 +223,22 @@ void Duke3DHud::Render(const BuildGameImports &imports,
             static_cast<float>(TipYOffset[offsetIndex]) * 0.5f +
             lookingArc - horizonOffset;
 
-        std::uint8_t palette = 0;
-        std::int8_t shade = 0;
+        tipTileToDraw = TipTile + static_cast<std::uint32_t>(frame);
+        tipX = offsetX + 170.0f * scale;
+        tipY = offsetY + logicalY * scale;
         const std::int32_t playerSpriteIndex = playerController->GetPlayerSpriteIndex();
         const BuildSprite *playerSprite = imports.sprites && playerSpriteIndex >= 0
             ? imports.sprites->Get(static_cast<std::size_t>(playerSpriteIndex)) : nullptr;
         if (playerSprite)
         {
-            shade = static_cast<std::int8_t>(std::min<int>(24, playerSprite->shade));
+            tipShade = static_cast<std::int8_t>(std::min<int>(24, playerSprite->shade));
             if (playerSprite->palette == 1)
-                palette = 1;
+                tipPalette = 1;
             else if (world.camera.sector >= 0 &&
                      static_cast<std::size_t>(world.camera.sector) < world.sectors.size())
-                palette = world.sectors[static_cast<std::size_t>(
+                tipPalette = world.sectors[static_cast<std::size_t>(
                     world.camera.sector)].floorPalette;
         }
-
-        DrawTile(view, assets, TipTile + static_cast<std::uint32_t>(frame),
-                 offsetX + 170.0f * scale, offsetY + logicalY * scale,
-                 scale, palette, shade);
     }
 
     if (weapons && !showTip)
@@ -367,6 +369,10 @@ void Duke3DHud::Render(const BuildGameImports &imports,
     drawKey(player.HasKeycard(Duke3DKeycard::Red), 23, StatusBarTop + 16.0f);
     drawKey(player.HasKeycard(Duke3DKeycard::Blue), 21, StatusBarTop + 23.0f);
     drawKey(player.HasKeycard(Duke3DKeycard::Yellow), 0, StatusBarTop + 30.0f);
+
+    if (showTip)
+        DrawTile(view, assets, tipTileToDraw, tipX, tipY, scale,
+                 tipPalette, tipShade);
 
     if (!message.empty())
         view.DrawText(12.0f, 12.0f, message, 31, false);
