@@ -161,7 +161,14 @@ bool Duke3DWorldInteraction::OperateFromActor(std::size_t spriteIndex)
         if (candidate.sector == tag.sector && candidate.texture == 2)
             return false;
 
-    return ActivateTag(tag);
+    // ActivateTag normally resolves a wall's nextSector for player use.
+    // The CON operate command targets neartagsector itself.
+    BuildNearTagResult sectorOperation = tag;
+    sectorOperation.wall = -1;
+    sectorOperation.sprite = -1;
+    sectorOperation.lotag = target.lotag;
+    sectorOperation.hitag = target.hitag;
+    return ActivateTag(sectorOperation);
 }
 
 bool Duke3DWorldInteraction::ActivateByTag(std::int16_t lotag, std::int16_t hitag)
