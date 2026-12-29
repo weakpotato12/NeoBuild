@@ -2138,13 +2138,19 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                         !actors_->IsActorSoundPlaying(actorContext->spriteIndex);
                     break;
                 case NativeCondition::Respawn:
+                {
+                    const std::int32_t currentTile = imports_ && imports_->world &&
+                        actorContext->spriteIndex < imports_->world->sprites.size()
+                        ? imports_->world->sprites[actorContext->spriteIndex].texture
+                        : actorContext->tile;
                     if (actors_ && actors_->IsBadGuy(actorContext->spriteIndex))
                         condition = respawnMonsters_;
-                    else if (pickups_ && pickups_->IsInventoryPickupTile(actorContext->tile))
+                    else if (pickups_ && pickups_->IsInventoryPickupTile(currentTile))
                         condition = respawnInventory_;
                     else
                         condition = respawnItems_;
                     break;
+                }
                 case NativeCondition::IsSquished:
                     condition = actorContext->verticalGapZ < 12 &&
                         actorContext->sectorLotag != 2 &&

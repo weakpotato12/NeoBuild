@@ -2491,8 +2491,10 @@ static void TestScriptRuntime()
     world.sectors[0] = squishSectorBefore;
 
     const std::string cactorSource =
+        "gamevar cactor_seen 0 2\n"
         "actor 1680 42\n"
         "    cactor 1681\n"
+        "    ifactor 1681 setvar cactor_seen 1\n"
         "enda\n";
     Duke3DConRuntime cactorRuntime;
     Require(cactorRuntime.LoadFromText(imports, player, interactions, actors,
@@ -2500,8 +2502,9 @@ static void TestScriptRuntime()
             "cactor declarations compile through the native actor parser");
     Require(cactorRuntime.RunActor(conActorIndex, 1680, 100.0) &&
                 world.sprites[conActorIndex].texture == 1681 &&
+                cactorRuntime.GetActorVariable(conActorIndex, "cactor_seen") == 1 &&
                 actors.CanSetActorTile(conActorIndex, 1680),
-            "cactor changes both live sprite texture and actor source tile");
+            "cactor changes the live tile and later predicates observe the new texture");
     Require(actors.SetActorTile(conActorIndex, 1680),
             "cactor regression restores the actor source tile after verification");
 
