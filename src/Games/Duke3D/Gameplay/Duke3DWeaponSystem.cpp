@@ -1045,7 +1045,10 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
                         if ((sector.ceilingFlags & 1u) != 0 &&
                             sector.ceilingPalette == 0)
                         {
-                            ShowImpact(projectile, hit.position, hit.sector);
+                            // The original kills a FREEZEBLAST on an
+                            // unpaletted parallax ceiling without a star.
+                            HideProjectileSprite(projectile.spriteIndex);
+                            projectile.spriteIndex = -1;
                             projectile.active = false;
                             continue;
                         }
@@ -1215,6 +1218,13 @@ void Duke3DWeaponSystem::ShowImpact(Projectile &projectile,
     sprite->sector = static_cast<std::int16_t>(sector);
     sprite->texture = static_cast<std::int16_t>(projectile.impactTile);
     sprite->status = ImpactSpriteStatus;
+    if (projectile.freezeRay)
+    {
+        // The stock FREEZEBLAST terminates in the palette-1 transporter star.
+        sprite->palette = 1;
+        sprite->xRepeat = 32;
+        sprite->yRepeat = 32;
+    }
     projectile.age = 0.0;
     impacts_.push_back(projectile);
     projectile.spriteIndex = -1;

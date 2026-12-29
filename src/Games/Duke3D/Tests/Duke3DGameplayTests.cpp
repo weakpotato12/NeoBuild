@@ -2966,6 +2966,34 @@ static void TestWeaponAndInventoryFramework()
     weapons.FixedUpdate(0.01);
     Require(weapons.GetActiveProjectileCount() == 0,
             "numfreezebounces zero terminates the blast on its first update");
+    const auto freezeStar = std::find_if(world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        {
+            return sprite.texture == 1630 && sprite.status == 97 &&
+                sprite.palette == 1 && sprite.xRepeat == 32 && sprite.yRepeat == 32;
+        });
+    Require(freezeStar != world.sprites.end(),
+            "an exhausted FREEZEBLAST uses the stock palette-1 transporter star");
+
+    weapons.SetStartupFreezeOptions(1, false);
+    world.walls[1].texture = -1;
+    state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
+    fire(BuildKey::Digit0);
+    for (int tic = 0; tic < 15; ++tic)
+        weapons.FixedUpdate(0.02);
+    Require(weapons.GetActiveProjectileCount() == 0,
+            "an ordinary wall consumes the configured last freeze bounce");
+
+    weapons.ResetTransientState();
+    world.walls[1].texture = 560;
+    state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
+    fire(BuildKey::Digit0);
+    for (int tic = 0; tic < 15; ++tic)
+        weapons.FixedUpdate(0.02);
+    Require(weapons.GetActiveProjectileCount() == 1,
+            "a mirror wall reflects the freeze blast without consuming its bounce");
+    weapons.ResetTransientState();
+    world.walls[1].texture = -1;
 
     const std::int32_t playerSpriteIndex = player.GetPlayerSpriteIndex();
     BuildSprite *playerSprite = imports.sprites->Get(
