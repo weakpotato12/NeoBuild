@@ -125,7 +125,7 @@ bool AddActorMoveFlag(const std::string &name, Duke3DActorMotion &motion)
     else if (name == "seekplayer") motion.seekPlayer = true;
     else if (name == "fleeenemy") motion.fleeEnemy = true;
     else if (name == "furthestdir") motion.furthestDirection = true;
-    else if (name == "dodgebullet") motion.supported = false;
+    else if (name == "dodgebullet") motion.dodgeBullet = true;
     return true;
 }
 
@@ -741,6 +741,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     state.terminated = false;
     std::int16_t sectorLotag = 0;
     std::uint16_t ceilingFlags = 0;
+    std::uint16_t floorFlags = 0;
     std::uint8_t spritePalette = 0;
     std::int32_t verticalGapZ = 0;
     double floorDistanceZ = 0.0;
@@ -763,6 +764,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 static_cast<std::size_t>(sprite.sector)];
             sectorLotag = sector.lotag;
             ceilingFlags = sector.ceilingFlags;
+            floorFlags = sector.floorFlags;
             spritePalette = sprite.palette;
             if (sprite.owner >= 0 &&
                 static_cast<std::size_t>(sprite.owner) < imports_->world->sprites.size())
@@ -822,6 +824,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
         actorHealth,
         sectorLotag,
         ceilingFlags,
+        floorFlags,
         spritePalette,
         verticalGapZ,
         floorDistanceZ,
@@ -909,6 +912,15 @@ bool Duke3DConRuntime::GetActorMotion(std::size_t spriteIndex,
         motion->facePlayer || motion->facePlayerSlow || motion->facePlayerSmart ||
         motion->jumpToPlayer || motion->spin || motion->seekPlayer ||
         motion->fleeEnemy || motion->furthestDirection || motion->randomAngle;
+}
+
+std::uint32_t Duke3DConRuntime::ConsumeActorRandomValue(
+    std::size_t spriteIndex) noexcept
+{
+    const auto actor = actorStates_.find(spriteIndex);
+    if (actor == actorStates_.end()) return 0;
+    actor->second.randomSeed = actor->second.randomSeed * 1664525u + 1013904223u;
+    return (actor->second.randomSeed >> 16) & 0xffffu;
 }
 
 bool Duke3DConRuntime::ConsumeActorRandomAngle(std::size_t spriteIndex,
@@ -2069,7 +2081,12 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                         : actorContext->actorHealth) <= 0;
                     break;
                 case NativeCondition::ActorTileEquals:
-                    condition = actorContext->tile == instruction.compareValue;
+                    if (imports_ && imports_->world &&
+                        actorContext->spriteIndex < imports_->world->sprites.size())
+                        condition = imports_->world->sprites[
+                            actorContext->spriteIndex].texture == instruction.compareValue;
+                    else
+                        condition = actorContext->tile == instruction.compareValue;
                     break;
                 case NativeCondition::OnWater:
                     condition = actorContext->sectorLotag == 1;

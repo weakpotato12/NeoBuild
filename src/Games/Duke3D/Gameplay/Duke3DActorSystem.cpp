@@ -966,7 +966,8 @@ bool Duke3DActorSystem::SetActorTile(std::size_t spriteIndex,
             replacement.attackRange = 0.0;
             replacement.detectionRange = 0.0;
         }
-        definitions_[tile] = replacement;
+        try { definitions_.emplace(tile, replacement); }
+        catch (...) { return false; }
     }
     const Duke3DActorDefinition *definition = FindDefinition(tile);
     actor->baseTile = tile;
