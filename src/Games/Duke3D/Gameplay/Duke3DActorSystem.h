@@ -12,6 +12,7 @@
 class Duke3DPlayerController;
 class Duke3DConRuntime;
 class Duke3DPickupSystem;
+class Duke3DWorldObjectSystem;
 
 enum class Duke3DActorState : std::uint8_t
 {
@@ -177,6 +178,10 @@ public:
                            Duke3DPlayerController &player);
     void FixedUpdate(double deltaSeconds, Duke3DPlayerController &player);
     void SetConRuntime(Duke3DConRuntime *runtime) noexcept { conRuntime_ = runtime; }
+    void SetWorldObjectSystem(Duke3DWorldObjectSystem *objects) noexcept
+    {
+        worldObjects_ = objects;
+    }
 
     bool IsActor(std::size_t spriteIndex) const noexcept;
     bool IsBadGuy(std::size_t spriteIndex) const noexcept;
@@ -286,6 +291,7 @@ private:
     const BuildGameImports *imports_ = nullptr;
     Duke3DSoundBank *sounds_ = nullptr;
     Duke3DConRuntime *conRuntime_ = nullptr;
+    Duke3DWorldObjectSystem *worldObjects_ = nullptr;
     std::unordered_map<std::int32_t, Duke3DActorDefinition> definitions_;
     std::vector<Actor> actors_;
     std::vector<Actor> pendingActors_;

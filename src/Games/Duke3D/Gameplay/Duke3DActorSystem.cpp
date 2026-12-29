@@ -5,6 +5,7 @@
 #include "Duke3DPlayerController.h"
 #include "Duke3DPickupSystem.h"
 #include "Duke3DConRuntime.h"
+#include "Duke3DWorldObjectSystem.h"
 
 #include <Core/BuildWorld.h>
 #include <Geometry/BuildGeometry.h>
@@ -125,6 +126,7 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
 
     imports_ = &imports;
     sounds_ = sounds;
+    worldObjects_ = nullptr;
     holodukeSpriteIndex_ = -1;
     holodukeAnimationTicAccumulator_ = 0.0;
     actors_.clear();
@@ -293,6 +295,7 @@ void Duke3DActorSystem::Shutdown() noexcept
     imports_ = nullptr;
     sounds_ = nullptr;
     conRuntime_ = nullptr;
+    worldObjects_ = nullptr;
     definitions_.clear();
     actors_.clear();
     pendingActors_.clear();
@@ -1655,6 +1658,38 @@ bool Duke3DActorSystem::ApplyConHitRadius(
 
         const std::int32_t damage = damageAtDistance(distance);
         (void)ApplyDamage(targetActor.spriteIndex, damage, false, damageSourceTile);
+    }
+
+    // Registered breakables and explosives take the same damage path as
+    // direct weapon hits, preserving broken tiles, save state and chain blasts.
+    // Unregistered decorative sprites are deliberately not treated as props.
+    if (worldObjects_)
+    {
+        for (std::size_t index = 0; index < world.sprites.size(); ++index)
+        {
+            if (index == sourceSpriteIndex || FindActor(index) ||
+                !worldObjects_->CanDamage(index))
+                continue;
+            const BuildSprite *target = imports_->sprites->Get(index);
+            if (!target || target->texture < 0 || target->status < 0 ||
+                (target->flags & 0x8000u) != 0 || target->sector < 0 ||
+                static_cast<std::size_t>(target->sector) >= world.sectors.size())
+                continue;
+
+            const double distance = std::hypot(
+                target->position.x - source->position.x,
+                target->position.y - source->position.y);
+            if (distance >= static_cast<double>(radius))
+                continue;
+
+            BuildVector3 targetPosition = target->position;
+            targetPosition.z -= 8.0 * 256.0;
+            if (!imports_->geometry->CanSee(sourceOrigin, source->sector,
+                                            targetPosition, target->sector))
+                continue;
+
+            (void)worldObjects_->ApplyDamage(index, damageAtDistance(distance));
+        }
     }
     return true;
 }

@@ -237,6 +237,19 @@ bool Duke3DWorldObjectSystem::ActivateByTag(std::int16_t lotag,
     return false;
 }
 
+bool Duke3DWorldObjectSystem::CanDamage(std::size_t spriteIndex) const noexcept
+{
+    const auto explosive = std::find_if(explosives_.begin(), explosives_.end(),
+        [spriteIndex](const Explosive &entry)
+        { return entry.spriteIndex == spriteIndex && !entry.exploded; });
+    if (explosive != explosives_.end()) return true;
+
+    const auto breakable = std::find_if(breakables_.begin(), breakables_.end(),
+        [spriteIndex](const Breakable &entry)
+        { return entry.spriteIndex == spriteIndex && !entry.destroyed; });
+    return breakable != breakables_.end();
+}
+
 bool Duke3DWorldObjectSystem::ApplyDamage(std::size_t spriteIndex,
                                           std::int32_t damage) noexcept
 {

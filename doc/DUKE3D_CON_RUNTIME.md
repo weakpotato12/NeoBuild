@@ -379,8 +379,11 @@ views, complete AI flag semantics, native actor-local physics outside the
 registered-actor fall path, broad projectile/weapon scripting, actor
 unrestricted actor construction and tile-specific spawn initialization,
 advanced audio routing, native wall glass/colour helpers, inventory types other than the
-documented subset, wall/ceiling and breakable-prop effects from `hitradius`,
-sector/wall mutation,
+documented subset, native wall/ceiling break helpers from `hitradius`,
+sector mutation. Registered breakable and explosive map sprites are included
+in CON `hitradius` when within radius and line of sight; they use the existing
+world-object health, broken-tile, save-state and explosive-chain lifecycle.
+Unregistered decorative sprites remain unaffected.
 rendering, file or native calls,
 multiplayer synchronization, or complete event sequencing. The additional
 predicates listed below are executable within their stated approximations;

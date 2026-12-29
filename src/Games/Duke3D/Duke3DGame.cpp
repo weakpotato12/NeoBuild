@@ -978,6 +978,7 @@ bool Duke3DGame::StartGameplaySystems()
         std::cerr << "Duke3D: map-event initialization failed\n";
     else
     {
+        actors_.SetWorldObjectSystem(&worldObjects_);
         conRuntime_.SetPickupSystem(&pickups_);
         conRuntime_.SetEpisodeSystem(&episode_);
         const Duke3DConStartupSettings &startup = conRuntime_.GetStartupSettings();
@@ -1028,6 +1029,7 @@ void Duke3DGame::ShutdownGameplaySystems() noexcept
     weapons_.Shutdown();
     traversal_.Shutdown();
     actors_.SetConRuntime(nullptr);
+    actors_.SetWorldObjectSystem(nullptr);
     conRuntime_.Shutdown();
     shownConMessageSerial_ = 0;
     scripts_.Shutdown();

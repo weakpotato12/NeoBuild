@@ -5066,6 +5066,109 @@ static void TestWorldSimulation()
 }
 
 
+static void TestConHitRadiusWorldObjects()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON radius-prop test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON radius-prop test");
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite source;
+    source.position = { 0.0, 0.0, 8192.0 };
+    source.sector = 0;
+    source.status = 1;
+    source.texture = 32080;
+    source.flags = 1;
+    source.xRepeat = 16;
+    source.yRepeat = 32;
+    source.clipDistance = 32;
+    const std::int32_t sourceIndex = imports.sprites->Create(source);
+    Require(sourceIndex >= 0, "CON radius source actor is created");
+
+    BuildSprite nearProp;
+    nearProp.position = { 256.0, 0.0, 8192.0 };
+    nearProp.sector = 0;
+    nearProp.status = 1;
+    nearProp.texture = 32081;
+    nearProp.flags = 1;
+    nearProp.xRepeat = 16;
+    nearProp.yRepeat = 16;
+    const std::int32_t nearPropIndex = imports.sprites->Create(nearProp);
+    Require(nearPropIndex >= 0, "near breakable prop is created");
+
+    BuildSprite farProp = nearProp;
+    farProp.position.x = 1536.0;
+    const std::int32_t farPropIndex = imports.sprites->Create(farProp);
+    Require(farPropIndex >= 0, "out-of-radius breakable prop is created");
+
+    BuildSprite decorative = nearProp;
+    decorative.position.x = 512.0;
+    decorative.texture = 32083;
+    const std::int32_t decorativeIndex = imports.sprites->Create(decorative);
+    Require(decorativeIndex >= 0, "unregistered decorative prop is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for CON radius-prop test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "interactions initialize for CON radius-prop test");
+    Duke3DWorldSimulation simulation;
+    Require(simulation.Initialize(imports, player, interactions),
+            "world simulation initializes for CON radius-prop test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON radius-prop test");
+    Require(actors.EnsureConActorDefinition(32080, 40) &&
+                actors.RegisterConActorSprites() &&
+                actors.IsActor(static_cast<std::size_t>(sourceIndex)),
+            "CON radius source is registered as a live actor");
+
+    Duke3DWorldObjectSystem objects;
+    Require(objects.Initialize(imports, player, simulation, actors),
+            "world-object system initializes for CON radius-prop test");
+    Require(objects.RegisterBreakableTile(32081, 10, 32082),
+            "both test props register as breakable world objects");
+    actors.SetWorldObjectSystem(&objects);
+
+    const std::string sourceText =
+        "actor 32080 40\n"
+        "    hitradius 1024 10 10 10 10\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 sourceText, &error),
+            "CON hitradius script compiles for world-object integration");
+    actors.SetConRuntime(&runtime);
+    actors.FixedUpdate(1.0 / 30.0, player);
+
+    Require(world.sprites[static_cast<std::size_t>(nearPropIndex)].texture == 32082,
+            "hitradius destroys a registered breakable prop inside its radius");
+    Require(world.sprites[static_cast<std::size_t>(farPropIndex)].texture == 32081,
+            "hitradius leaves a registered breakable prop outside its radius unchanged");
+    Require(world.sprites[static_cast<std::size_t>(decorativeIndex)].texture == 32083,
+            "hitradius does not damage unregistered decorative sprites");
+    const Duke3DWorldObjectSystem::SaveState saved = objects.CaptureSaveState();
+    Require(saved.breakables.size() == 2 &&
+                saved.breakables[0].destroyed && saved.breakables[0].health == 0 &&
+                !saved.breakables[1].destroyed && saved.breakables[1].health == 10,
+            "CON hitradius updates persistent world-object damage state");
+
+    actors.SetConRuntime(nullptr);
+    actors.SetWorldObjectSystem(nullptr);
+    objects.Shutdown();
+    actors.Shutdown();
+    simulation.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestWorldObjectsAndKeycards()
 {
     BuildEngine engine;
@@ -7451,6 +7554,7 @@ int RunDuke3DGameplayTests()
     TestScriptRuntime();
     TestWorldSimulation();
     TestWorldObjectsAndKeycards();
+    TestConHitRadiusWorldObjects();
     TestConMetadata();
     TestEpisodeProgression();
     TestPlayerSettingsControls();

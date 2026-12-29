@@ -55,6 +55,7 @@ public:
 
     bool ActivateByTag(std::int16_t lotag, std::int16_t hitag,
                        std::string *message = nullptr);
+    bool CanDamage(std::size_t spriteIndex) const noexcept;
     bool ApplyDamage(std::size_t spriteIndex, std::int32_t damage) noexcept;
     void DetonateExplosive(std::size_t explosiveIndex) noexcept;
 
