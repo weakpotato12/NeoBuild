@@ -24,6 +24,9 @@ constexpr double MovementClipHeight = 4.0 * 256.0;
 constexpr std::uint32_t ActorClipMask = 0x00010001u;
 constexpr std::uint16_t HiddenSpriteFlag = 0x8000u;
 constexpr std::int16_t TransientSpriteExtra = INT16_MIN;
+constexpr std::int16_t HolodukeSpriteStatus = 101;
+constexpr std::int32_t HolodukeTile = 1348;
+constexpr double HolodukeEyeHeight = 38.0 * 256.0;
 constexpr double ShrunkMoveScale = 0.5;
 constexpr double ExpandedDamageScale = 1.5;
 constexpr std::int16_t ProjectileSpriteStatus = 98;
@@ -77,6 +80,8 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
 
     imports_ = &imports;
     sounds_ = sounds;
+    holodukeSpriteIndex_ = -1;
+    holodukeAnimationTicAccumulator_ = 0.0;
     actors_.clear();
     projectiles_.clear();
     impacts_.clear();
@@ -230,6 +235,7 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
 
 void Duke3DActorSystem::Shutdown() noexcept
 {
+    HideHolodukeSprite();
     imports_ = nullptr;
     sounds_ = nullptr;
     conRuntime_ = nullptr;
@@ -885,6 +891,132 @@ void Duke3DActorSystem::ApplyRadiusDamage(const BuildVector3 &position,
     }
 }
 
+const BuildSprite *Duke3DActorSystem::GetHolodukeSprite() const noexcept
+{
+    if (!imports_ || !imports_->sprites || holodukeSpriteIndex_ < 0)
+        return nullptr;
+    const BuildSprite *sprite = imports_->sprites->Get(
+        static_cast<std::size_t>(holodukeSpriteIndex_));
+    if (!sprite || sprite->texture != HolodukeTile ||
+        sprite->extra != TransientSpriteExtra ||
+        (sprite->flags & HiddenSpriteFlag) != 0)
+        return nullptr;
+    return sprite;
+}
+
+void Duke3DActorSystem::HideHolodukeSprite() noexcept
+{
+    if (imports_ && imports_->sprites && holodukeSpriteIndex_ >= 0)
+    {
+        BuildSprite *sprite = imports_->sprites->Get(
+            static_cast<std::size_t>(holodukeSpriteIndex_));
+        if (sprite)
+        {
+            sprite->texture = -1;
+            sprite->flags = static_cast<std::uint16_t>(
+                sprite->flags | HiddenSpriteFlag);
+            sprite->extra = TransientSpriteExtra;
+            sprite->status = HolodukeSpriteStatus;
+        }
+    }
+    holodukeSpriteIndex_ = -1;
+    holodukeAnimationTicAccumulator_ = 0.0;
+}
+
+void Duke3DActorSystem::UpdateHoloduke(const Duke3DPlayerController &player,
+                                       double deltaSeconds)
+{
+    if (!imports_ || !imports_->world || !imports_->sprites)
+        return;
+    const Duke3DPlayerState &playerState = player.GetState();
+    if (!playerState.IsHolodukeDeployed() ||
+        playerState.GetInventoryCount(Duke3DInventoryItem::Holoduke) <= 0)
+    {
+        HideHolodukeSprite();
+        return;
+    }
+
+    BuildSprite *sprite = holodukeSpriteIndex_ >= 0
+        ? imports_->sprites->Get(static_cast<std::size_t>(holodukeSpriteIndex_))
+        : nullptr;
+    if (!sprite)
+    {
+        holodukeSpriteIndex_ = -1;
+        for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
+        {
+            BuildSprite &candidate = imports_->world->sprites[index];
+            if (candidate.status == HolodukeSpriteStatus &&
+                candidate.extra == TransientSpriteExtra &&
+                (candidate.flags & HiddenSpriteFlag) != 0)
+            {
+                holodukeSpriteIndex_ = static_cast<std::int32_t>(index);
+                sprite = &candidate;
+                break;
+            }
+        }
+    }
+
+    if (!sprite)
+    {
+        BuildSprite decoy;
+        decoy.position = {
+            playerState.GetHolodukePositionX(),
+            playerState.GetHolodukePositionY(),
+            playerState.GetHolodukePositionZ()
+        };
+        decoy.sector = static_cast<std::int16_t>(playerState.GetHolodukeSector());
+        decoy.angle = static_cast<std::int16_t>(playerState.GetHolodukeAngle());
+        decoy.status = HolodukeSpriteStatus;
+        decoy.texture = static_cast<std::int16_t>(HolodukeTile);
+        decoy.owner = -1;
+        decoy.flags = 1u;
+        decoy.extra = TransientSpriteExtra;
+        decoy.shade = -12;
+        decoy.clipDistance = 64;
+        decoy.xRepeat = 4;
+        decoy.yRepeat = 4;
+        holodukeSpriteIndex_ = imports_->sprites->Create(decoy);
+        sprite = holodukeSpriteIndex_ >= 0
+            ? imports_->sprites->Get(static_cast<std::size_t>(holodukeSpriteIndex_))
+            : nullptr;
+    }
+
+    if (!sprite) return;
+    if (sprite->texture < 0 || (sprite->flags & HiddenSpriteFlag) != 0)
+    {
+        sprite->position = {
+            playerState.GetHolodukePositionX(),
+            playerState.GetHolodukePositionY(),
+            playerState.GetHolodukePositionZ()
+        };
+        sprite->sector = static_cast<std::int16_t>(playerState.GetHolodukeSector());
+        sprite->angle = static_cast<std::int16_t>(playerState.GetHolodukeAngle());
+        sprite->texture = static_cast<std::int16_t>(HolodukeTile);
+        sprite->owner = -1;
+        sprite->flags = 1u;
+        sprite->extra = TransientSpriteExtra;
+        sprite->shade = -12;
+        sprite->clipDistance = 64;
+        sprite->xRepeat = 4;
+        sprite->yRepeat = 4;
+    }
+
+    if (std::isfinite(deltaSeconds) && deltaSeconds > 0.0)
+    {
+        holodukeAnimationTicAccumulator_ += std::min(deltaSeconds, 0.1) * 30.0;
+        const std::int32_t animationTics = static_cast<std::int32_t>(
+            std::floor(holodukeAnimationTicAccumulator_));
+        if (animationTics > 0)
+        {
+            sprite->xRepeat = static_cast<std::uint8_t>(std::min(
+                42, static_cast<std::int32_t>(sprite->xRepeat) + animationTics * 4));
+            sprite->yRepeat = static_cast<std::uint8_t>(std::min(
+                36, static_cast<std::int32_t>(sprite->yRepeat) + animationTics * 4));
+            holodukeAnimationTicAccumulator_ -= animationTics;
+        }
+    }
+}
+
 void Duke3DActorSystem::FixedUpdate(double deltaSeconds,
                                     Duke3DPlayerController &player)
 {
@@ -892,6 +1024,7 @@ void Duke3DActorSystem::FixedUpdate(double deltaSeconds,
         return;
 
     const double step = std::clamp(deltaSeconds, 0.0, 0.1);
+    UpdateHoloduke(player, step);
     for (Actor &actor : actors_)
         if (actor.alive) UpdateActor(actor, step, player);
     UpdateProjectiles(step, player);
@@ -1118,6 +1251,7 @@ void Duke3DActorSystem::ResetTransientState() noexcept
     projectiles_.clear();
     impacts_.clear();
     conSpawnedSprites_.clear();
+    HideHolodukeSprite();
 }
 
 std::vector<Duke3DActorSaveState> Duke3DActorSystem::CaptureSaveState() const
@@ -1277,11 +1411,35 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
     }
 
     const BuildCamera &camera = imports_->world->camera;
-    const auto angleToPlayer = [&](double targetX, double targetY)
+    double targetX = camera.position.x;
+    double targetY = camera.position.y;
+    const BuildVector3 actorEye{
+        sprite.position.x, sprite.position.y, sprite.position.z - HolodukeEyeHeight
+    };
+    if (const BuildSprite *holoduke = GetHolodukeSprite())
+    {
+        const BuildVector3 holodukeEye{
+            holoduke->position.x, holoduke->position.y,
+            holoduke->position.z - HolodukeEyeHeight
+        };
+        const double playerDx = camera.position.x - sprite.position.x;
+        const double playerDy = camera.position.y - sprite.position.y;
+        const double holodukeDx = holodukeEye.x - sprite.position.x;
+        const double holodukeDy = holodukeEye.y - sprite.position.y;
+        if (holodukeDx * holodukeDx + holodukeDy * holodukeDy <
+                playerDx * playerDx + playerDy * playerDy &&
+            imports_->geometry->CanSee(actorEye, sprite.sector,
+                                       holodukeEye, holoduke->sector))
+        {
+            targetX = holodukeEye.x;
+            targetY = holodukeEye.y;
+        }
+    }
+    const auto angleToPlayer = [&](double targetXValue, double targetYValue)
     {
         return imports_->geometry->GetAngle(
-            static_cast<std::int32_t>(targetX - sprite.position.x),
-            static_cast<std::int32_t>(targetY - sprite.position.y)) & 2047;
+            static_cast<std::int32_t>(targetXValue - sprite.position.x),
+            static_cast<std::int32_t>(targetYValue - sprite.position.y)) & 2047;
     };
     const auto angleDifference = [](std::int32_t current, std::int32_t target)
     {
@@ -1300,7 +1458,7 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
     // Atomic move() handles the flags independently, rather than collapsing
     // all player-facing modes into one direct angle assignment.
     if (motion.facePlayer)
-        turnQuarter(angleToPlayer(camera.position.x, camera.position.y));
+        turnQuarter(angleToPlayer(targetX, targetY));
 
     if (motion.spin)
     {
@@ -1315,7 +1473,7 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
     {
         const std::int32_t current = sprite.angle & 2047;
         const std::int32_t difference = angleDifference(
-            current, angleToPlayer(camera.position.x, camera.position.y));
+            current, angleToPlayer(targetX, targetY));
         const std::int32_t turn = difference == 0 ? 0 : (difference > 0 ? 32 : -32);
         sprite.angle = static_cast<std::int16_t>(
             (current + static_cast<std::int32_t>(std::lround(turn * ticScale))) & 2047);
@@ -1332,8 +1490,8 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
     {
         const BuildVector2 velocity = player.GetHorizontalVelocity();
         turnQuarter(angleToPlayer(
-            camera.position.x + velocity.x / 768.0,
-            camera.position.y + velocity.y / 768.0));
+            targetX + velocity.x / 768.0,
+            targetY + velocity.y / 768.0));
     }
 
     // geth/getv add the faster half-delta convergence first. alterang() then
@@ -1365,8 +1523,7 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
     if (motion.seekPlayer)
     {
         const std::int32_t seekTic = motion.moveCounter & 31;
-        const std::int32_t targetAngle = angleToPlayer(
-            camera.position.x, camera.position.y);
+        const std::int32_t targetAngle = angleToPlayer(targetX, targetY);
         if (std::abs(actor.horizontalVelocity) < 1.0)
             sprite.angle = static_cast<std::int16_t>(targetAngle);
         else if (seekTic > 18 && seekTic < 26)
@@ -1532,17 +1689,39 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
         actor.effect = Duke3DActorEffect::None;
 
     const BuildCamera &camera = imports_->world->camera;
-    const double dx = camera.position.x - sprite->position.x;
-    const double dy = camera.position.y - sprite->position.y;
-    const double distance = std::sqrt(dx * dx + dy * dy);
+    BuildVector3 targetPosition = camera.position;
+    double dx = targetPosition.x - sprite->position.x;
+    double dy = targetPosition.y - sprite->position.y;
+    double distance = std::sqrt(dx * dx + dy * dy);
 
     const BuildVector3 actorEye{
         sprite->position.x,
         sprite->position.y,
-        sprite->position.z - 38.0 * 256.0
+        sprite->position.z - HolodukeEyeHeight
     };
-    const bool canSeePlayer = imports_->geometry->CanSee(
+    bool canSeePlayer = imports_->geometry->CanSee(
         actorEye, sprite->sector, camera.position, camera.sector);
+    bool holodukeTarget = false;
+    if (const BuildSprite *holoduke = GetHolodukeSprite())
+    {
+        BuildVector3 holodukeEye = holoduke->position;
+        holodukeEye.z -= HolodukeEyeHeight;
+        const double holodukeDx = holodukeEye.x - sprite->position.x;
+        const double holodukeDy = holodukeEye.y - sprite->position.y;
+        const double holodukeDistance = std::sqrt(
+            holodukeDx * holodukeDx + holodukeDy * holodukeDy);
+        if (holodukeDistance < distance &&
+            imports_->geometry->CanSee(actorEye, sprite->sector,
+                                       holodukeEye, holoduke->sector))
+        {
+            targetPosition = holodukeEye;
+            dx = holodukeDx;
+            dy = holodukeDy;
+            distance = holodukeDistance;
+            canSeePlayer = true;
+            holodukeTarget = true;
+        }
+    }
 
     // A supported actor CON body owns this update. Visibility and the one-tick
     // weapon-hit flag are sampled before the script; unsupported bodies remain
@@ -1647,12 +1826,14 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
             if (definition->attackType == Duke3DActorAttackType::Ranged &&
                 definition->projectileSpeed > 0.0)
             {
-                LaunchProjectile(actor, *sprite, *definition, camera);
+                LaunchProjectile(actor, *sprite, *definition, targetPosition);
                 const bool enragedBoss = definition->role == Duke3DActorRole::Boss &&
                     actor.health * 2 <= definition->health;
                 actor.attackCooldown = definition->attackInterval *
                     (enragedBoss ? 0.65 : 1.0);
-            } else if (definition->contactDamage > 0)
+            } else if (holodukeTarget)
+                actor.attackCooldown = definition->attackInterval;
+            else if (definition->contactDamage > 0)
             {
                 static constexpr double DamageScale[] = { 0.65, 1.0, 1.25, 1.5 };
                 const std::int32_t damage = std::max(1, static_cast<std::int32_t>(
@@ -1687,16 +1868,16 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
 void Duke3DActorSystem::LaunchProjectile(const Actor &actor,
                                             const BuildSprite &sprite,
                                             const Duke3DActorDefinition &definition,
-                                            const BuildCamera &camera)
+                                            const BuildVector3 &targetPosition)
 {
     const BuildVector3 origin{
         sprite.position.x,
         sprite.position.y,
-        sprite.position.z - 38.0 * 256.0
+        sprite.position.z - HolodukeEyeHeight
     };
-    const double dx = camera.position.x - origin.x;
-    const double dy = camera.position.y - origin.y;
-    const double dz = camera.position.z - origin.z;
+    const double dx = targetPosition.x - origin.x;
+    const double dy = targetPosition.y - origin.y;
+    const double dz = targetPosition.z - origin.z;
     const double length = std::sqrt(dx * dx + dy * dy + dz * dz);
     if (length <= 1.0) return;
 

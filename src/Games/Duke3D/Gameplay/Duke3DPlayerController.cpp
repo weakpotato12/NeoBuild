@@ -275,7 +275,11 @@ void Duke3DPlayerController::FixedUpdate(double deltaSeconds)
         return;
     }
 
+    const bool hadHoloduke = state_.HasInventoryItem(Duke3DInventoryItem::Holoduke);
     state_.UpdateTimedEffects(step, false);
+    if (hadHoloduke && !state_.HasInventoryItem(Duke3DInventoryItem::Holoduke) &&
+        selectedInventoryItem_ == Duke3DInventoryItem::Holoduke)
+        CycleInventoryItem();
     damageFlashRemaining_ = std::max(0.0, damageFlashRemaining_ - step);
     UpdateLook(step);
 
@@ -380,7 +384,11 @@ void Duke3DPlayerController::ApplyDmoInput(const BuildDmoInput &input,
         camera.sector = pushed.sector;
     }
 
+    const bool hadHoloduke = state_.HasInventoryItem(Duke3DInventoryItem::Holoduke);
     state_.UpdateTimedEffects(step);
+    if (hadHoloduke && !state_.HasInventoryItem(Duke3DInventoryItem::Holoduke) &&
+        selectedInventoryItem_ == Duke3DInventoryItem::Holoduke)
+        CycleInventoryItem();
     damageFlashRemaining_ = std::max(0.0, damageFlashRemaining_ - step);
     UpdateVerticalMovement(step);
     UpdatePlayerSprite();
@@ -425,7 +433,11 @@ void Duke3DPlayerController::ApplyLegacyDmoTic(const BuildDmoInput &input)
     camera.horizon = std::clamp(camera.horizon + (static_cast<std::int32_t>(input.horizon) >> 1),
                                 20, 180);
 
+    const bool hadHoloduke = state_.HasInventoryItem(Duke3DInventoryItem::Holoduke);
     state_.UpdateTimedEffects(PlayerPhysicsTicSeconds);
+    if (hadHoloduke && !state_.HasInventoryItem(Duke3DInventoryItem::Holoduke) &&
+        selectedInventoryItem_ == Duke3DInventoryItem::Holoduke)
+        CycleInventoryItem();
     damageFlashRemaining_ = std::max(0.0, damageFlashRemaining_ - PlayerPhysicsTicSeconds);
     UpdateVerticalMovement(PlayerPhysicsTicSeconds);
     if (state_.GetHealth() > 0 && !IsHorizontalMovementSuppressed())
@@ -561,8 +573,23 @@ bool Duke3DPlayerController::CycleInventoryItem(bool reverse) noexcept
 
 bool Duke3DPlayerController::UseSelectedInventoryItem() noexcept
 {
-    const bool used = state_.UseInventoryItem(selectedInventoryItem_);
-    if (used && !state_.HasInventoryItem(selectedInventoryItem_))
+    const Duke3DInventoryItem item = selectedInventoryItem_;
+    const bool wasHolodukeDeployed =
+        item == Duke3DInventoryItem::Holoduke && state_.IsHolodukeDeployed();
+    const bool used = state_.UseInventoryItem(item);
+    if (used && item == Duke3DInventoryItem::Holoduke &&
+        !wasHolodukeDeployed && state_.IsHolodukeDeployed() &&
+        imports_ && imports_->sprites && imports_->world && playerSprite_ >= 0)
+    {
+        const BuildSprite *playerSprite = imports_->sprites->Get(
+            static_cast<std::size_t>(playerSprite_));
+        if (playerSprite)
+            (void)state_.SetHolodukeDeploymentPosition(
+                playerSprite->position.x, playerSprite->position.y,
+                playerSprite->position.z, playerSprite->sector,
+                imports_->world->camera.angle);
+    }
+    if (used && !state_.HasInventoryItem(item))
         CycleInventoryItem();
     return used;
 }

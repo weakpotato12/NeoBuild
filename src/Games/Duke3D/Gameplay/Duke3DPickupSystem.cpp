@@ -89,7 +89,8 @@ bool Duke3DPickupSystem::Initialize(const BuildGameImports &imports)
     RegisterDefinition({ 52, Duke3DPickupKind::Health, 30, 0 }); // Six-pack
     RegisterDefinition({ 53, Duke3DPickupKind::Inventory, 1,
                          static_cast<std::int32_t>(Duke3DInventoryItem::Medkit) });
-    RegisterDefinition({ 1348, Duke3DPickupKind::Inventory, 1,
+    RegisterDefinition({ 1348, Duke3DPickupKind::Inventory,
+                         Duke3DPlayerState::MaximumHolodukeTicks,
                          static_cast<std::int32_t>(Duke3DInventoryItem::Holoduke) });
     RegisterDefinition({ 54, Duke3DPickupKind::Armor, 50, 0 }); // Shield
 
@@ -282,6 +283,7 @@ std::size_t Duke3DPickupSystem::FixedUpdate(Duke3DPlayerController &player)
     {
         BuildSprite *sprite = imports_->sprites->Get(index);
         if (!sprite || sprite->texture < 0 || sprite->sector != camera.sector ||
+            sprite->extra == INT16_MIN ||
             (sprite->flags & HiddenSpriteFlag) != 0)
             continue;
 

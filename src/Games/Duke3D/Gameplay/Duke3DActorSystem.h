@@ -211,8 +211,11 @@ private:
                           double deltaSeconds);
     void LaunchProjectile(const Actor &actor, const BuildSprite &sprite,
                           const Duke3DActorDefinition &definition,
-                          const BuildCamera &camera);
+                          const BuildVector3 &targetPosition);
     void UpdateProjectiles(double deltaSeconds, Duke3DPlayerController &player);
+    void UpdateHoloduke(const Duke3DPlayerController &player, double deltaSeconds);
+    const BuildSprite *GetHolodukeSprite() const noexcept;
+    void HideHolodukeSprite() noexcept;
     void HideProjectileSprite(std::int32_t spriteIndex) noexcept;
     std::int32_t AcquireProjectileSprite(std::int32_t tile,
                                          const BuildVector3 &position,
@@ -228,6 +231,8 @@ private:
     std::vector<Projectile> projectiles_;
     std::vector<ImpactEffect> impacts_;
     std::vector<std::int32_t> conSpawnedSprites_;
+    std::int32_t holodukeSpriteIndex_ = -1;
+    double holodukeAnimationTicAccumulator_ = 0.0;
     std::size_t killCount_ = 0;
     std::uint8_t difficulty_ = 1;
     std::uint8_t spawnSkill_ = 1;

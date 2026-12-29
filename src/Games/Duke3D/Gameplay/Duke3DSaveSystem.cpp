@@ -23,7 +23,7 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 12;
+constexpr std::uint32_t SaveVersion = 13;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
 constexpr std::uint32_t MaximumVariableCount = 64;
 constexpr std::uint32_t MaximumActorCount = 4096;
@@ -387,6 +387,11 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     writer.U8(playerData.jetpackStartupTic);
     writer.U32(playerData.fallDamageRandomSeed);
     writer.U8(playerData.holodukeDeployed ? 1 : 0);
+    writer.Double(playerData.holodukePositionX);
+    writer.Double(playerData.holodukePositionY);
+    writer.Double(playerData.holodukePositionZ);
+    writer.I32(playerData.holodukeSector);
+    writer.I32(playerData.holodukeAngle);
 
     writer.U32(static_cast<std::uint32_t>(world.sectors.size()));
     for (const BuildSector &sector : world.sectors)
@@ -600,6 +605,29 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
             return Fail(error, "Holoduke deployment state is invalid");
         playerData.holodukeDeployed = deployed != 0;
     }
+    if (version >= 13)
+    {
+        if (!reader.Double(playerData.holodukePositionX) ||
+            !reader.Double(playerData.holodukePositionY) ||
+            !reader.Double(playerData.holodukePositionZ) ||
+            !reader.I32(playerData.holodukeSector) ||
+            !reader.I32(playerData.holodukeAngle))
+            return Fail(error, "Holoduke deployment location is incomplete");
+    } else if (playerData.holodukeDeployed)
+    {
+        playerData.holodukePositionX = camera.position.x;
+        playerData.holodukePositionY = camera.position.y;
+        playerData.holodukePositionZ = camera.position.z + 38.0 * 256.0;
+        playerData.holodukeSector = camera.sector;
+        playerData.holodukeAngle = camera.angle;
+        playerData.inventory[static_cast<std::size_t>(
+            Duke3DInventoryItem::Holoduke)] =
+                Duke3DPlayerState::MaximumHolodukeTicks;
+    }
+    if (playerData.holodukeDeployed &&
+        (playerData.holodukeSector < 0 ||
+         static_cast<std::size_t>(playerData.holodukeSector) >= imports.world->sectors.size()))
+        return Fail(error, "Holoduke deployment sector is invalid");
     Duke3DPlayerState playerCheck;
     if (!playerCheck.RestoreSaveData(playerData))
         return Fail(error, "player values are outside the allowed range");

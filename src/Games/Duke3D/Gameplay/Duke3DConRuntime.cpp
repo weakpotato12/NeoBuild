@@ -2563,7 +2563,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 (void)actors_->SetActorTile(actorContext->spriteIndex, instruction.value);
             break;
         case Operation::AddPlayerInventory:
-            if (player_ && instruction.value2 > 0)
+            if (player_ && instruction.value2 >= 0)
             {
                 Duke3DPlayerState &state = player_->GetMutableState();
                 switch (instruction.value)
