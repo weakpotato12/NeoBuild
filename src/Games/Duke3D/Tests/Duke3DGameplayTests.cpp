@@ -1499,15 +1499,15 @@ static void TestConDebrisAndGuts()
             "actor system initializes for CON debris test");
 
     const std::string source =
-        "gamevar effects_spawned 0 2\\n"
-        "actor 32015 42\\n"
-        "    ifvare effects_spawned 0\\n"
-        "    {\\n"
-        "        debris 32020 4\\n"
-        "        guts 32030 3\\n"
-        "        setvar effects_spawned 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar effects_spawned 0 2\n"
+        "actor 32015 42\n"
+        "    ifvare effects_spawned 0\n"
+        "    {\n"
+        "        debris 32020 4\n"
+        "        guts 32030 3\n"
+        "        setvar effects_spawned 1\n"
+        "    }\n"
+        "enda\n";
     std::string error;
     Duke3DConRuntime runtime;
     Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
@@ -1612,19 +1612,19 @@ static void TestConActorSpawn()
             "actor system initializes for CON actor-spawn test");
 
     const std::string source =
-        "gamevar child_spawned 0 2\\n"
-        "gamevar child_owner_matched 0 2\\n"
-        "actor 32005 42\\n"
-        "    ifvare child_spawned 0\\n"
-        "    {\\n"
-        "        spawn 32006\\n"
-        "        setvar child_spawned 1\\n"
-        "    }\\n"
-        "enda\\n"
-        "actor 32006 30\\n"
-        "    ifspawnedby 32005 setvar child_owner_matched 1\\n"
-        "    strength 12\\n"
-        "enda\\n";
+        "gamevar child_spawned 0 2\n"
+        "gamevar child_owner_matched 0 2\n"
+        "actor 32005 42\n"
+        "    ifvare child_spawned 0\n"
+        "    {\n"
+        "        spawn 32006\n"
+        "        setvar child_spawned 1\n"
+        "    }\n"
+        "enda\n"
+        "actor 32006 30\n"
+        "    ifspawnedby 32005 setvar child_owner_matched 1\n"
+        "    strength 12\n"
+        "enda\n";
     std::string error;
     Duke3DConRuntime runtime;
     Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
