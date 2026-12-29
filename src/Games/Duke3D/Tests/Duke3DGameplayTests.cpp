@@ -2764,8 +2764,11 @@ static void TestScriptRuntime()
     Require(unsupportedMoveCon.LoadFromText(imports, player, interactions, actors,
                                              unsupportedMoveSource, &error),
             "unsupported AI movement flags are retained as explicit unsupported metadata");
-    Require(!unsupportedMoveCon.RunActor(conActorIndex, 1680, 100.0),
-            "an actor script using dodgebullet remains fail-closed before side effects");
+    Duke3DActorMotion dodgeMotion;
+    Require(unsupportedMoveCon.RunActor(conActorIndex, 1680, 100.0) &&
+                unsupportedMoveCon.GetActorMotion(conActorIndex, &dodgeMotion) &&
+                dodgeMotion.dodgeBullet,
+            "dodgebullet is accepted by the actor motor and retained in runtime motion state");
 
     Duke3DConRuntime invalidMoveCon;
     Require(!invalidMoveCon.LoadFromText(imports, player, interactions, actors,
@@ -2828,9 +2831,29 @@ static void TestScriptRuntime()
             "unsupported Holoduke inventory command parses");
     const std::int32_t healthBeforeUnsupportedInventory =
         player.GetState().GetHealth();
-    Require(!unsupportedInventoryCon.RunActor(conActorIndex, 1680, 100.0) &&
-                player.GetState().GetHealth() == healthBeforeUnsupportedInventory,
-            "unsupported Holoduke inventory rejects the entire actor body before side effects");
+    Require(unsupportedInventoryCon.RunActor(conActorIndex, 1680, 100.0) &&
+                player.GetState().GetHealth() == healthBeforeUnsupportedInventory + 5 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke) == 1,
+            "Holoduke addinventory executes after preceding actor commands");
+
+    player.GetMutableState().SetInventoryCount(Duke3DInventoryItem::Steroids, 2);
+    const std::string inventoryPredicateSource =
+        "actor 1680 42\n"
+        "    ifpinventory 0 2\n"
+        "        addhealth 1\n"
+        "    enda\n"
+        "enda\n";
+    Duke3DConRuntime inventoryPredicateCon;
+    Require(inventoryPredicateCon.LoadFromText(imports, player, interactions, actors,
+                                                inventoryPredicateSource, &error) &&
+                inventoryPredicateCon.RunActor(conActorIndex, 1680, 100.0) &&
+                player.GetState().GetHealth() == healthBeforeUnsupportedInventory + 5,
+            "ifpinventory follows Atomic not-equal semantics when amounts match");
+    player.GetMutableState().SetInventoryCount(Duke3DInventoryItem::Steroids, 1);
+    Require(inventoryPredicateCon.RunActor(conActorIndex, 1680, 100.0) &&
+                player.GetState().GetHealth() == healthBeforeUnsupportedInventory + 6,
+            "ifpinventory executes when the live amount differs");
+
     Require(player.GetMutableState().RestoreSaveData(playerBeforeConPickups),
             "player state is restored after CON pickup tests");
 
@@ -3385,12 +3408,14 @@ static void TestGameFlowAndMenu()
     std::string error;
     Require(settings.LoadFromText(
         "mouse_sensitivity 3.5\ninvert_mouse 1\nalways_run 1\n"
+        "respawn_monsters 1\nrespawn_items 1\nrespawn_inventory 0\n"
         "detail_high 0\nshadows_enabled 0\nscreen_tilting 2\n"
         "screen_size 48\nbrightness 40\nsound_enabled 0\nmusic_enabled 0\n"
         "sound_volume 128\nmusic_volume 96\nduke_talk_enabled 0\n"
         "ambience_enabled 0\nreverse_stereo 1\nparental_lock 1\nparental_password hunter2\n", &error),
         "player and audio/video settings parse");
     Require(settings.mouseSensitivity == 3.5 && settings.invertMouse && settings.alwaysRun &&
+                settings.respawnMonsters && settings.respawnItems && !settings.respawnInventory &&
                 !settings.detailHigh && !settings.shadowsEnabled &&
                 settings.screenTilting == 2 && settings.screenSize == 48 &&
                 settings.brightness == 40 && !settings.soundEnabled &&
@@ -3409,6 +3434,9 @@ static void TestGameFlowAndMenu()
     Require(loadedSettings.mouseSensitivity == settings.mouseSensitivity &&
                 loadedSettings.invertMouse == settings.invertMouse &&
                 loadedSettings.alwaysRun == settings.alwaysRun &&
+                loadedSettings.respawnMonsters == settings.respawnMonsters &&
+                loadedSettings.respawnItems == settings.respawnItems &&
+                loadedSettings.respawnInventory == settings.respawnInventory &&
                 loadedSettings.detailHigh == settings.detailHigh &&
                 loadedSettings.shadowsEnabled == settings.shadowsEnabled &&
                 loadedSettings.screenTilting == settings.screenTilting &&

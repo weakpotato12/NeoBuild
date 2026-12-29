@@ -18,6 +18,9 @@ struct Duke3DSettings
     double mouseSensitivity = 2.0;
     bool invertMouse = false;
     bool alwaysRun = false;
+    bool respawnMonsters = false;
+    bool respawnItems = false;
+    bool respawnInventory = false;
 
     bool detailHigh = true;
     bool shadowsEnabled = true;

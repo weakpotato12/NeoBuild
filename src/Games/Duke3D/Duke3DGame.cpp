@@ -938,6 +938,10 @@ bool Duke3DGame::StartGameplaySystems()
         std::cerr << "Duke3D: map-event initialization failed\n";
     else
     {
+        conRuntime_.SetPickupSystem(&pickups_);
+        conRuntime_.SetRespawnOptions(settings_.respawnMonsters,
+                                      settings_.respawnItems,
+                                      settings_.respawnInventory);
         actors_.SetConRuntime(&conRuntime_);
         worldSimulation_.SetMapEventSystem(&mapEvents_);
         player_.SetActorSystem(&actors_);

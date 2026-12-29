@@ -127,7 +127,9 @@ bool Duke3DSettings::LoadFromText(const std::string &source, std::string *error)
                    key == "detail_high" || key == "shadows_enabled" ||
                    key == "sound_enabled" || key == "music_enabled" ||
                    key == "duke_talk_enabled" || key == "ambience_enabled" ||
-                   key == "reverse_stereo" || key == "parental_lock")
+                   key == "reverse_stereo" || key == "parental_lock" ||
+                   key == "respawn_monsters" || key == "respawn_items" ||
+                   key == "respawn_inventory")
         {
             if (!ReadBoolean(row, boolean))
             {
@@ -144,7 +146,10 @@ bool Duke3DSettings::LoadFromText(const std::string &source, std::string *error)
             else if (key == "duke_talk_enabled") parsed.dukeTalkEnabled = boolean;
             else if (key == "ambience_enabled") parsed.ambienceEnabled = boolean;
             else if (key == "reverse_stereo") parsed.reverseStereo = boolean;
-            else parsed.parentalLock = boolean;
+            else if (key == "parental_lock") parsed.parentalLock = boolean;
+            else if (key == "respawn_monsters") parsed.respawnMonsters = boolean;
+            else if (key == "respawn_items") parsed.respawnItems = boolean;
+            else parsed.respawnInventory = boolean;
         } else if (key == "screen_tilting")
         {
             if (!ReadInteger(row, 0, 2, integer))
@@ -201,6 +206,9 @@ bool Duke3DSettings::LoadFromText(const std::string &source, std::string *error)
     mouseSensitivity = parsed.mouseSensitivity;
     invertMouse = parsed.invertMouse;
     alwaysRun = parsed.alwaysRun;
+    respawnMonsters = parsed.respawnMonsters;
+    respawnItems = parsed.respawnItems;
+    respawnInventory = parsed.respawnInventory;
     detailHigh = parsed.detailHigh;
     shadowsEnabled = parsed.shadowsEnabled;
     screenTilting = parsed.screenTilting;
@@ -228,6 +236,9 @@ std::string Duke3DSettings::ToText() const
            << "mouse_sensitivity " << std::clamp(mouseSensitivity, 0.1, 10.0) << '\n'
            << "invert_mouse " << (invertMouse ? 1 : 0) << '\n'
            << "always_run " << (alwaysRun ? 1 : 0) << '\n'
+           << "respawn_monsters " << (respawnMonsters ? 1 : 0) << '\n'
+           << "respawn_items " << (respawnItems ? 1 : 0) << '\n'
+           << "respawn_inventory " << (respawnInventory ? 1 : 0) << '\n'
            << "detail_high " << (detailHigh ? 1 : 0) << '\n'
            << "shadows_enabled " << (shadowsEnabled ? 1 : 0) << '\n'
            << "screen_tilting " << static_cast<unsigned int>(std::min<std::uint8_t>(screenTilting, 2)) << '\n'
