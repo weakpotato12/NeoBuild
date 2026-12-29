@@ -267,8 +267,9 @@ bool GetPersistentSpriteCount(const BuildWorld &world, std::uint32_t &count)
             foundTransient = true;
             continue;
         }
-        // Runtime sprites are appended after the map's original sprite list.
-        // Refuse unexpected ordering rather than dropping a real map sprite.
+        // Persistent sprites, including spawned gameplay actors, precede
+        // the runtime-only transient tail. Refuse unexpected ordering rather
+        // than dropping a real saved sprite.
         if (foundTransient) return false;
         ++count;
     }
@@ -651,7 +652,7 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     std::uint32_t spriteCount = 0;
     std::uint32_t currentPersistentSpriteCount = 0;
     if (!GetPersistentSpriteCount(*imports.world, currentPersistentSpriteCount) ||
-        !reader.U32(spriteCount) || spriteCount != currentPersistentSpriteCount ||
+        !reader.U32(spriteCount) || spriteCount < currentPersistentSpriteCount ||
         spriteCount > BuildMaxSprites)
         return Fail(error, "save file does not match the current map sprites");
     std::vector<BuildSprite> spriteState(spriteCount);
@@ -666,11 +667,12 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     if (!reader.U32(collectedPickupCount) || collectedPickupCount > 1000000u)
         return Fail(error, "pickup count is invalid");
 
+    const auto currentActors = actors.CaptureSaveState();
     std::uint32_t actorCount = 0;
     if (!reader.U32(actorCount) || actorCount > MaximumActorCount ||
-        actorCount != actors.CaptureSaveState().size())
+        actorCount < currentActors.size() ||
+        (version < 10 && actorCount != currentActors.size()))
         return Fail(error, "save file actor list does not match the current map");
-    const auto currentActors = actors.CaptureSaveState();
     std::vector<Duke3DActorSaveState> actorState(actorCount);
     for (std::size_t actorOrdinal = 0; actorOrdinal < actorState.size(); ++actorOrdinal)
     {
@@ -720,11 +722,18 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         actor.effect = static_cast<Duke3DActorEffect>(effect);
         actor.alive = alive != 0;
     }
-    for (std::size_t index = 0; index < actorState.size(); ++index)
+    if (actorState.size() - currentActors.size() !=
+        spriteCount - currentPersistentSpriteCount)
+        return Fail(error, "save file contains unmatched persistent runtime sprites");
+    for (std::size_t index = 0; index < currentActors.size(); ++index)
         if (actorState[index].spriteIndex != currentActors[index].spriteIndex ||
             (version < 12 &&
              actorState[index].baseTile != currentActors[index].baseTile))
             return Fail(error, "save file actor order or source tiles do not match this map");
+    for (std::size_t index = currentActors.size(); index < actorState.size(); ++index)
+        if (actorState[index].spriteIndex != currentPersistentSpriteCount +
+                (index - currentActors.size()))
+            return Fail(error, "save file spawned actor order does not match persistent sprites");
 
     std::uint32_t motionCount = 0;
     if (!reader.U32(motionCount) || motionCount > MaximumMotionCount || motionCount > sectorCount)
@@ -842,9 +851,11 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         imports.world->walls[index].x = wallState[index][0];
         imports.world->walls[index].y = wallState[index][1];
     }
+    actors.ResetTransientState();
     imports.world->sprites = std::move(spriteState);
     pickups.RestoreCollectedCount(collectedPickupCount);
-    actors.RestoreSaveState(actorState);
+    if (!actors.RestoreSaveState(actorState))
+        return Fail(error, "saved actor state could not be restored");
     interactions.RestoreSaveState(motionState);
     if (!worldSimulation.RestoreSaveState(worldState))
         return Fail(error, "world simulation state does not match this map configuration");

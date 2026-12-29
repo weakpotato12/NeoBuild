@@ -1346,11 +1346,17 @@ std::vector<Duke3DActorSaveState> Duke3DActorSystem::CaptureSaveState() const
 bool Duke3DActorSystem::RestoreSaveState(
     const std::vector<Duke3DActorSaveState> &state) noexcept
 {
-    if (state.size() != actors_.size()) return false;
+    const std::size_t existingActorCount = actors_.size();
+    if (state.size() < existingActorCount || state.size() > BuildMaxSprites ||
+        (state.size() > existingActorCount &&
+         (!imports_ || !imports_->world || !imports_->sprites)))
+        return false;
+
     for (std::size_t index = 0; index < state.size(); ++index)
     {
         const Duke3DActorSaveState &saved = state[index];
-        if (saved.spriteIndex != actors_[index].spriteIndex ||
+        if ((index < existingActorCount &&
+             saved.spriteIndex != actors_[index].spriteIndex) ||
             saved.baseTile < 0 || saved.baseTile > INT16_MAX || saved.health < 0 ||
             !std::isfinite(saved.horizontalVelocity) ||
             !std::isfinite(saved.verticalVelocity) ||
@@ -1367,9 +1373,25 @@ bool Duke3DActorSystem::RestoreSaveState(
             (saved.effect == Duke3DActorEffect::None && saved.effectRemaining != 0.0) ||
             (saved.effect != Duke3DActorEffect::None && saved.effectRemaining <= 0.0))
             return false;
+
+        if (index >= existingActorCount)
+        {
+            if (saved.spriteIndex >= imports_->world->sprites.size() ||
+                FindDefinition(saved.baseTile) == nullptr ||
+                FindActor(saved.spriteIndex))
+                return false;
+            for (std::size_t previous = existingActorCount; previous < index; ++previous)
+                if (state[previous].spriteIndex == saved.spriteIndex)
+                    return false;
+            const BuildSprite *sprite = imports_->sprites->Get(saved.spriteIndex);
+            if (!sprite || sprite->sector < 0 ||
+                static_cast<std::size_t>(sprite->sector) >= imports_->world->sectors.size())
+                return false;
+        }
     }
 
     std::unordered_map<std::int32_t, Duke3DActorDefinition> replacementDefinitions;
+    std::vector<Actor> restoredActors;
     try
     {
         replacementDefinitions = definitions_;
@@ -1378,11 +1400,33 @@ bool Duke3DActorSystem::RestoreSaveState(
             const std::int32_t tile = state[index].baseTile;
             if (replacementDefinitions.find(tile) != replacementDefinitions.end())
                 continue;
+            if (index >= existingActorCount) return false;
             const auto original = replacementDefinitions.find(actors_[index].baseTile);
             if (original == replacementDefinitions.end()) return false;
             Duke3DActorDefinition definition = original->second;
             definition.tile = tile;
             replacementDefinitions.emplace(tile, definition);
+        }
+
+        restoredActors = actors_;
+        restoredActors.reserve(state.size());
+        for (std::size_t index = existingActorCount; index < state.size(); ++index)
+        {
+            const Duke3DActorSaveState &saved = state[index];
+            const BuildSprite *sprite = imports_->sprites->Get(saved.spriteIndex);
+            const auto definition = replacementDefinitions.find(saved.baseTile);
+            if (!sprite || definition == replacementDefinitions.end())
+                return false;
+
+            Actor actor;
+            actor.spriteIndex = saved.spriteIndex;
+            actor.baseTile = saved.baseTile;
+            actor.health = saved.health;
+            actor.maximumHealth = definition->second.health;
+            actor.homePosition = sprite->position;
+            actor.stayPutSector = definition->second.stayPut ? sprite->sector : -1;
+            actor.patrolOutbound = true;
+            restoredActors.push_back(actor);
         }
     }
     catch (...)
@@ -1390,6 +1434,7 @@ bool Duke3DActorSystem::RestoreSaveState(
         return false;
     }
     definitions_.swap(replacementDefinitions);
+    actors_.swap(restoredActors);
 
     killCount_ = 0;
     for (std::size_t index = 0; index < state.size(); ++index)

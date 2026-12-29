@@ -1558,6 +1558,17 @@ static void TestConActorSpawn()
     Require(updatedChild != afterChildUpdate.end() && updatedChild->health == 12,
             "spawned actor script health changes are retained by actor save-state capture");
 
+    const std::vector<BuildSprite> savedWorldSprites = world.sprites;
+    actors.ResetTransientState();
+    world.sprites.erase(world.sprites.begin() +
+                        static_cast<std::ptrdiff_t>(childIndex));
+    Require(actors.BuildActorsFromMap() == 1,
+            "map actor reconstruction excludes the runtime-spawned child");
+    world.sprites = savedWorldSprites;
+    Require(actors.RestoreSaveState(afterChildUpdate) &&
+                actors.IsActor(childIndex) && actors.GetHealth(childIndex) == 12,
+            "actor save restoration rebuilds spawned actor records from the saved persistent sprites");
+
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
     interactions.Shutdown();

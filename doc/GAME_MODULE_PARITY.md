@@ -45,8 +45,8 @@ projectile-near and actor-owned-no-sound checks, respawn/inventory/palette/
 angle/space predicates, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifinwater`/`ifoutside` and
 `ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, sequential single-view action definitions and relative frame playback, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned
 transient visual spawn plus registered-definition gameplay-actor creation with
-next-update script dispatch and save-state capture, configured ranged-projectile
-shoot, bounded projectile dodge,
+next-update script dispatch plus persistent save/load restoration, configured
+ranged-projectile shoot, bounded projectile dodge,
 numbered actor sound and
 live sprite size/cstat/palette commands, nearest-scope actor-script `break`,
 stock `gamestartup` gravity settings (gravity value only) and registered-actor

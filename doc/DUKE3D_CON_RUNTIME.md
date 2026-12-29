@@ -215,7 +215,8 @@ Actor-body native commands currently include:
   actor pass ends; the child is inserted before runtime-only transient sprites
   to preserve the save system's persistent-sprite ordering, and its CON body
   first runs on the next update. These actors are included in the normal world
-  and actor save state. Tiles without
+  and actor save state, and load reconstructs their actor records from the saved
+  sprite and actor lists. Tiles without
   actor definitions still use the bounded pool of up to 128 transient visual
   sprites, which are not saved. Original tile-specific initializers, complete
   status/action setup, specialized pickup or interaction registration and
