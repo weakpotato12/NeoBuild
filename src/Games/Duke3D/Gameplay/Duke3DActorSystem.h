@@ -78,6 +78,7 @@ struct Duke3DActorDefinition
     Duke3DActorAttackType attackType = Duke3DActorAttackType::Melee;
     Duke3DActorRole role = Duke3DActorRole::Chaser;
     double patrolRadius = 512.0;
+    bool stayPut = false;
 };
 
 class Duke3DActorSystem final

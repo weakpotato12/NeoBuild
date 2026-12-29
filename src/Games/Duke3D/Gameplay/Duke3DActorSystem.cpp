@@ -50,6 +50,24 @@ bool ParseActorRole(const std::string &name, Duke3DActorRole &role)
     else return false;
     return true;
 }
+
+bool IsBuiltInStayPutActorTile(std::int32_t tile) noexcept
+{
+    switch (tile)
+    {
+    case 1682: // LIZTROOPSTAYPUT
+    case 1821: // OCTABRAINSTAYPUT
+    case 1921: // COMMANDERSTAYPUT
+    case 2001: // PIGCOPSTAYPUT
+    case 2045: // PIGCOPDIVE
+    case 2121: // LIZMANSTAYPUT
+    case 2631: // BOSS1STAYPUT
+    case 4741: // BOSS4STAYPUT
+        return true;
+    default:
+        return false;
+    }
+}
 }
 
 bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundBank *sounds)
@@ -186,6 +204,17 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
                 continue;
             }
             row >> definition.patrolRadius;
+            std::int32_t stayPut = 0;
+            if (row >> stayPut)
+            {
+                if (stayPut != 0 && stayPut != 1)
+                {
+                    std::cerr << "Duke3D: invalid stay-put flag at line "
+                              << lineNumber << '\n';
+                    continue;
+                }
+                definition.stayPut = stayPut != 0;
+            }
 
             if (!RegisterDefinition(definition))
                 std::cerr << "Duke3D: ignored invalid actor definition at line "
@@ -250,7 +279,10 @@ bool Duke3DActorSystem::RegisterDefinition(const Duke3DActorDefinition &definiti
         definition.projectileTile > INT16_MAX || definition.impactTile > INT16_MAX)
         return false;
 
-    definitions_[definition.tile] = definition;
+    Duke3DActorDefinition registeredDefinition = definition;
+    registeredDefinition.stayPut =
+        registeredDefinition.stayPut || IsBuiltInStayPutActorTile(definition.tile);
+    definitions_[registeredDefinition.tile] = registeredDefinition;
     if (mapActorsBuilt_ && imports_ && imports_->world)
     {
         for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
@@ -262,9 +294,10 @@ bool Duke3DActorSystem::RegisterDefinition(const Duke3DActorDefinition &definiti
             Actor actor;
             actor.spriteIndex = index;
             actor.baseTile = sprite.texture;
-            actor.health = definition.health;
-            actor.maximumHealth = definition.health;
+            actor.health = registeredDefinition.health;
+            actor.maximumHealth = registeredDefinition.health;
             actor.homePosition = sprite.position;
+            actor.stayPutSector = registeredDefinition.stayPut ? sprite.sector : -1;
             actor.patrolOutbound = true;
             actors_.push_back(actor);
         }
@@ -324,6 +357,7 @@ std::size_t Duke3DActorSystem::BuildActorsFromMap()
         actor.health = definition->health;
         actor.maximumHealth = definition->health;
         actor.homePosition = sprite.position;
+        actor.stayPutSector = definition->stayPut ? sprite.sector : -1;
         actor.patrolOutbound = true;
         actors_.push_back(actor);
     }
@@ -929,6 +963,7 @@ bool Duke3DActorSystem::RegisterConActorSprites() noexcept
             actor.health = definition->health;
             actor.maximumHealth = definition->health;
             actor.homePosition = sprite.position;
+            actor.stayPutSector = definition->stayPut ? sprite.sector : -1;
             actor.patrolOutbound = true;
             actors_.push_back(actor);
         }
@@ -1208,6 +1243,18 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
         !motion.supported)
         return;
 
+    const auto applyMoveResult = [&actor, &sprite](const BuildMoveResult &moved)
+    {
+        if (actor.stayPutSector >= 0 && moved.sector != actor.stayPutSector)
+        {
+            actor.lastMoveHitWall = true;
+            return;
+        }
+        sprite.position = moved.position;
+        sprite.sector = static_cast<std::int16_t>(moved.sector);
+        actor.lastMoveHitWall = moved.hitWall >= 0;
+    };
+
     const double ticScale = std::clamp(deltaSeconds * 30.0, 0.0, 4.0);
     if (ticScale <= 0.0) return;
 
@@ -1375,9 +1422,7 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
         const BuildMoveResult moved = imports_->geometry->ClipMove(
             sprite.position, sprite.sector, delta, radius,
             ActorHeight, 0.0, ActorClipMask);
-        sprite.position = moved.position;
-        sprite.sector = static_cast<std::int16_t>(moved.sector);
-        actor.lastMoveHitWall = moved.hitWall >= 0;
+        applyMoveResult(moved);
     }
 
     if (actor.conFallActiveThisTick)
@@ -1467,6 +1512,18 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     const Duke3DActorDefinition *definition = FindDefinition(actor.baseTile);
     if (!definition) return;
 
+    const auto applyMoveResult = [&actor, sprite](const BuildMoveResult &moved)
+    {
+        if (actor.stayPutSector >= 0 && moved.sector != actor.stayPutSector)
+        {
+            actor.lastMoveHitWall = true;
+            return;
+        }
+        sprite->position = moved.position;
+        sprite->sector = static_cast<std::int16_t>(moved.sector);
+        actor.lastMoveHitWall = moved.hitWall >= 0;
+    };
+
     actor.conFallActiveThisTick = false;
     actor.attackCooldown = std::max(0.0, actor.attackCooldown - deltaSeconds);
     actor.stateTimer = std::max(0.0, actor.stateTimer - deltaSeconds);
@@ -1547,9 +1604,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
                     { patrolDx / patrolDistance * speed, patrolDy / patrolDistance * speed },
                     definition->collisionRadius, MovementClipHeight,
                     MovementClipHeight, ActorClipMask);
-                sprite->position = moved.position;
-                sprite->sector = static_cast<std::int16_t>(moved.sector);
-                actor.lastMoveHitWall = moved.hitWall >= 0;
+                applyMoveResult(moved);
                 sprite->angle = static_cast<std::int16_t>(imports_->geometry->GetAngle(
                     static_cast<std::int32_t>(patrolDx), static_cast<std::int32_t>(patrolDy)) & 2047);
             }
@@ -1566,9 +1621,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
                     { homeDx / homeDistance * speed, homeDy / homeDistance * speed },
                     definition->collisionRadius, MovementClipHeight,
                     MovementClipHeight, ActorClipMask);
-                sprite->position = moved.position;
-                sprite->sector = static_cast<std::int16_t>(moved.sector);
-                actor.lastMoveHitWall = moved.hitWall >= 0;
+                applyMoveResult(moved);
             }
         }
         return;
@@ -1626,9 +1679,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
         sprite->position, sprite->sector, { moveX, moveY },
         definition->collisionRadius, MovementClipHeight,
         MovementClipHeight, ActorClipMask);
-    sprite->position = moved.position;
-    sprite->sector = static_cast<std::int16_t>(moved.sector);
-    actor.lastMoveHitWall = moved.hitWall >= 0;
+    applyMoveResult(moved);
     sprite->angle = static_cast<std::int16_t>(imports_->geometry->GetAngle(
         static_cast<std::int32_t>(dx), static_cast<std::int32_t>(dy)) & 2047);
 }

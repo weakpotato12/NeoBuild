@@ -1914,6 +1914,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 ? Duke3DActorAttackType::Passive : Duke3DActorAttackType::Melee;
             definition.role = actorType == 2
                 ? Duke3DActorRole::Guard : Duke3DActorRole::Chaser;
+            definition.stayPut = (actorType & 2) != 0;
             definition.moveSpeed = 0.0;
             definition.contactDamage = 0;
             definition.projectileSpeed = 0.0;

@@ -161,12 +161,17 @@ Actor-body native conditions currently include:
 - `ifnotmoving` follows the original `hittype.movflag` wall-collision test:
   it is true when the previous actor movement attempt hit a wall. Sprite-only
   collisions do not set it. The result is sampled on the next actor update and
-  is transient; it is not persisted in save files. Sector-stay restrictions
-  and the full original BUILD movement-result bitfield are not represented.
-- `ifactornotstayput` checks the actor's stay-put sector marker. The current
-  actor model initializes that marker to -1 and does not yet populate it from
-  original actor/map initialization, so it currently returns true for every
-  living registered actor; non-default stay-put behavior remains unsupported.
+  is transient; it is not persisted in save files. The full original BUILD
+  movement-result bitfield is not represented.
+- `ifactornotstayput` is true only for living actors without a stay-put sector.
+  The marker is initialized from the map sprite's spawn sector for the stock
+  stay-put classes (`LIZTROOPSTAYPUT`, `OCTABRAINSTAYPUT`,
+  `COMMANDERSTAYPUT`, `PIGCOPSTAYPUT`, `PIGCOPDIVE`, `LIZMANSTAYPUT`,
+  `BOSS1STAYPUT` and `BOSS4STAYPUT`) and for CON `useractor` type 2
+  (`badguyjunk`). It remains attached to the actor when `cactor` changes its
+  script tile. CON-driven movement and the native AI clip-move paths reject a
+  result that leaves the recorded sector. Custom `DUKE3D.ACTORS` definitions
+  can set the optional final `stay_put` column to `1`; it defaults to `0`.
 - `ifstrength VALUE`: true when live actor health is less than or equal to
   `VALUE`. `ifdead` checks the engine actor's zero-health/dead state; the
   original bytecode tests a negative sprite extra, which this actor model does

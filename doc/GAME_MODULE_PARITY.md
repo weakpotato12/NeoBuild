@@ -63,7 +63,9 @@ original `dodge()` behavior, integer timing/physics and several original
 target-selection side effects remain open. `ifgotweaponce` remains false
 without co-op weapon-record state; `ifdeployed` only reads a saved deployment
 flag and does not manage a complete remote Holoduke actor. The stay-put marker
-used by `ifactornotstayput` is not populated from original map/actor state.
+used by `ifactornotstayput` is initialized from supported stock actor tiles,
+`useractor` type-2 metadata and the optional actor-definition flag; CON and
+native-AI clip movement enforce the sector restriction.
 Useractor type 0 is passive and types 1–2 are registered as hostile, but
 type-specific original AI and initialization are not reproduced. `addphealth` now bypasses armor, respects player god mode and supports the
 `ATOMICHEALTH` double-health cap when that tile is defined. `gamevar`

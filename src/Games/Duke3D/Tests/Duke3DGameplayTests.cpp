@@ -1460,7 +1460,12 @@ static void TestBuiltInActorTileMappings()
         BuildSprite{ { 1500.0, 0.0, 8192.0 }, 0, 1, 1975 });
     const std::int32_t turret = imports.sprites->Create(
         BuildSprite{ { 1900.0, 0.0, 8192.0 }, 0, 1, 2360 });
-    Require(shark >= 0 && recon >= 0 && tank >= 0 && turret >= 0,
+    const std::int32_t normalLizard = imports.sprites->Create(
+        BuildSprite{ { 2300.0, 0.0, 8192.0 }, 0, 1, 1680 });
+    const std::int32_t stayPutLizard = imports.sprites->Create(
+        BuildSprite{ { 2700.0, 0.0, 8192.0 }, 0, 1, 1682 });
+    Require(shark >= 0 && recon >= 0 && tank >= 0 && turret >= 0 &&
+                normalLizard >= 0 && stayPutLizard >= 0,
             "built-in enemy test sprites are created");
 
     Duke3DActorSystem actors;
@@ -1473,7 +1478,11 @@ static void TestBuiltInActorTileMappings()
             "Duke3D tank tile is recognized as an actor");
     Require(actors.IsActor(static_cast<std::size_t>(turret)),
             "Duke3D rotating gun tile is recognized as an actor");
-    Require(actors.GetLivingActorCount() == 4,
+    Require(actors.IsActorNotStayPut(static_cast<std::size_t>(normalLizard)),
+            "ordinary lizard actor tiles do not pin the actor to a sector");
+    Require(!actors.IsActorNotStayPut(static_cast<std::size_t>(stayPutLizard)),
+            "LIZTROOPSTAYPUT initializes the actor's spawn sector marker");
+    Require(actors.GetLivingActorCount() == 6,
             "all built-in enemy sprites enter the actor system");
 
     actors.Shutdown();
@@ -1796,6 +1805,11 @@ static void TestScriptRuntime()
     rejectedUserActorSprite.position.y += 512.0;
     world.sprites.push_back(rejectedUserActorSprite);
     const std::size_t rejectedUserActorIndex = world.sprites.size() - 1;
+    BuildSprite stayPutUserActorSprite = conActor;
+    stayPutUserActorSprite.texture = 32002;
+    stayPutUserActorSprite.position.y += 768.0;
+    world.sprites.push_back(stayPutUserActorSprite);
+    const std::size_t stayPutUserActorIndex = world.sprites.size() - 1;
     BuildSprite rangedConActor = conActor;
     rangedConActor.texture = 1820;
     rangedConActor.position.x += 16384.0;
@@ -3198,6 +3212,8 @@ static void TestScriptRuntime()
     const std::int32_t userActorHealth = player.GetState().GetHealth();
     Require(actors.IsActor(userActorIndex) && actors.GetHealth(userActorIndex) == 20,
             "useractor declaration registers its matching live map sprite");
+    Require(actors.IsActorNotStayPut(userActorIndex),
+            "useractor type 1 does not acquire the stay-put sector restriction");
     Require(userActorCon.RunActor(userActorIndex, 32000, 100.0),
             "useractor tile invokes its declared state program");
     std::int32_t userActorFrame = 0;
@@ -3215,6 +3231,24 @@ static void TestScriptRuntime()
             "ifaction and ifmove observe useractor header defaults on first dispatch");
     Require(player.GetState().GetHealth() == std::min(100, userActorHealth + 1),
             "useractor scripts execute their supported state commands");
+
+    const std::string stayPutUserActorSource =
+        "gamevar stayput_condition_result 0 2\n"
+        "useractor badguyjunk 32002 20\n"
+        "    ifactornotstayput setvar stayput_condition_result 1\n"
+        "    else setvar stayput_condition_result 2\n"
+        "enda\n";
+    Duke3DConRuntime stayPutUserActorCon;
+    Require(stayPutUserActorCon.LoadFromText(imports, player, interactions, actors,
+                                             stayPutUserActorSource, &error),
+            "type-2 useractor stay-put metadata parses");
+    Require(actors.IsActor(stayPutUserActorIndex) &&
+                !actors.IsActorNotStayPut(stayPutUserActorIndex),
+            "badguyjunk initializes its spawn sector as the stay-put sector");
+    Require(stayPutUserActorCon.RunActor(stayPutUserActorIndex, 32002, 100.0) &&
+                stayPutUserActorCon.GetActorVariable(stayPutUserActorIndex,
+                    "stayput_condition_result") == 2,
+            "ifactornotstayput is false for a type-2 useractor");
     Duke3DConRuntime invalidUserActorCon;
     Require(!invalidUserActorCon.LoadFromText(imports, player, interactions, actors,
                                               "useractor enemy 32001 20\\n"
