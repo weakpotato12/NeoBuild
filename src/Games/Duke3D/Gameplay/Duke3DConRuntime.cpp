@@ -1336,6 +1336,12 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 conditional.nativeCondition = operation == "iffloordistl"
                     ? NativeCondition::FloorDistanceLessOrEqual
                     : NativeCondition::CeilingDistanceLessOrEqual;
+            } else if (operation == "ifgotweaponce")
+            {
+                if (!parseValue(tokens[cursor], conditional.compareValue) ||
+                    conditional.compareValue < 0)
+                    return fail(commandToken, "invalid ifgotweaponce operand");
+                conditional.nativeCondition = NativeCondition::Multiplayer;
             } else if (operation == "ifpinventory")
             {
                 if (!parseValue(tokens[cursor], conditional.value) ||
@@ -1386,7 +1392,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 conditional.nativeCondition = NativeCondition::IsSquished;
             else if (operation == "ifhitspace")
                 conditional.nativeCondition = NativeCondition::PlayerHitSpace;
-            else if (operation == "ifmultiplayer" || operation == "ifgotweaponce")
+            else if (operation == "ifmultiplayer")
                 conditional.nativeCondition = NativeCondition::Multiplayer;
             else if (operation == "ifinspace")
                 conditional.nativeCondition = NativeCondition::InSpace;
