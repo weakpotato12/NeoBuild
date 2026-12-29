@@ -4975,6 +4975,12 @@ static void TestConMetadata()
                 metadata.GetLevels()[0].parSeconds == 105 &&
                 metadata.GetLevels()[0].designerSeconds == 53,
             "definelevelname records map title and both times");
+    std::string invalidClockError;
+    Require(metadata.LoadFromText(
+                "definelevelname 0 0 E1L1.MAP 01:45junk 00:53 HOLLYWOOD HOLOCAUST\n",
+                &invalidClockError) &&
+                metadata.GetLevels()[0].parSeconds == 0,
+            "invalid time tokens do not accept a valid numeric prefix");
     std::string track;
     Require(metadata.GetTitleMusicTrack() == "GRABBAG.MID" &&
                 metadata.GetEndMusicTrack() == "ITSGREEN.MID" &&

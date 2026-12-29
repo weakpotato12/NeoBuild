@@ -147,7 +147,13 @@ private:
             return 0;
         const std::string minutesText = value.substr(0, separator);
         const std::string secondsText = value.substr(separator + 1);
-        if (minutesText.empty() || minutesText.size() > 2 || secondsText.size() != 2)
+        const auto isDigits = [](const std::string &text)
+        {
+            return std::all_of(text.begin(), text.end(),
+                [](unsigned char ch) { return std::isdigit(ch) != 0; });
+        };
+        if (minutesText.empty() || minutesText.size() > 2 ||
+            secondsText.size() != 2 || !isDigits(minutesText) || !isDigits(secondsText))
             return 0;
         try
         {

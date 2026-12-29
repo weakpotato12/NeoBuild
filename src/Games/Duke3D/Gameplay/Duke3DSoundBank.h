@@ -481,7 +481,7 @@ public:
 
     void SetLegacyTitleMusicTrack(const std::string &track)
     {
-        if (track.empty() || !IsSafeAssetPath(track))
+        if (musicManifestRequired_ || track.empty() || !IsSafeAssetPath(track))
             return;
         std::vector<std::uint8_t> midi;
         if (!ReadAsset(track, midi) ||
