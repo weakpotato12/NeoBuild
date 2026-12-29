@@ -763,10 +763,13 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                     return false;
             }
             if (instruction.operation == Operation::SetActorPalette ||
-                instruction.operation == Operation::SetActorClipDistance)
+                instruction.operation == Operation::SetActorClipDistance ||
+                instruction.operation == Operation::RestoreActorPalette)
             {
-                if (!actors_ || !actors_->CanMutateActorSprite(spriteIndex) ||
-                    instruction.value < 0 || instruction.value > 255)
+                if (!actors_ || !actors_->CanMutateActorSprite(spriteIndex))
+                    return false;
+                if (instruction.operation != Operation::RestoreActorPalette &&
+                    (instruction.value < 0 || instruction.value > 255))
                     return false;
             }
             if (instruction.operation == Operation::SetActorAction &&
@@ -1833,6 +1836,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         } else if (operation == "pkick")
         {
             instruction.operation = Operation::StartPlayerQuickKick;
+            ++cursor;
+        } else if (operation == "getlastpal")
+        {
+            instruction.operation = Operation::RestoreActorPalette;
             ++cursor;
         } else if (operation == "pstomp")
         {
@@ -2984,6 +2991,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actors_ && actorContext)
                 (void)actors_->SetActorPalette(actorContext->spriteIndex,
                                                instruction.value);
+            break;
+        case Operation::RestoreActorPalette:
+            if (actors_ && actorContext)
+                (void)actors_->RestoreActorPalette(actorContext->spriteIndex);
             break;
         case Operation::SetActorClipDistance:
             if (actors_ && actorContext)

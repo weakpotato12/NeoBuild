@@ -387,6 +387,8 @@ be loaded; it does not prove original runtime behavior.
 
 `mikesnd` takes no operands and reads the current actor sprite's `yvel` as a numbered sound ID. It plays that sound at the actor only when no SoundBank voice with that number is already active; IDs outside 0–449 fail actor preflight. Missing or disabled audio backends leave playback silent without blocking subsequent CON statements.
 
+`getlastpal` takes no operands. For registered non-player actors, `spritepal VALUE` saves the current sprite palette in dedicated actor state before applying the new palette; `getlastpal` restores it and clears the saved value to zero. This does not reuse `tempang`, which the original AI also uses. The previous-palette byte is serialized in save version 16; versions 7–15 remain readable with a zero default. The original APLAYER-specific player-palookup path is not represented by this actor-only runtime.
+
 `palfrom TIME RED GREEN BLUE` consumes up to four numeric operands. Omitted trailing values default to zero, so the stock `palfrom 24 16` form means a 24-tic red flash of 16 with green and blue zero. TIME is limited to 0..32767 and each component to 0..63. The player stores and expires this RGB state at 26 Hz. The HUD approximates the effect with a palette-nearest-color screen-edge frame because `BuildGameView` has no full-screen palette blend/remap primitive; full-screen palette rendering remains incomplete.
 
 `endofgame TICS` accepts one delay operand from 0 to 93600 tics. It stops normal actor and input updates, advances a 26 Hz ending countdown, then enters the episode-complete state. The existing end screen is reused; original custom-exit sound behavior, `ud.eog` sequencing and the Atomic ending cinematic are not implemented.
@@ -408,7 +410,7 @@ scoring and collection are not implemented.
 actor. It decrements at 30 Hz; a value of 1 transitions to sleeping on the next
 actor tic. Sleeping actors skip CON and built-in AI execution until the
 distance-derived wake counter reaches its threshold and the player is visible.
-The sleep state and timer are included in save version 15; readers remain
+The sleep state and timer are included in save version 16; readers remain
 compatible with versions 7 through 14. This is a bounded single-player
 emulation of the original status-2 / `movefta` lifecycle, not an exact status
 linked-list or multiplayer implementation.

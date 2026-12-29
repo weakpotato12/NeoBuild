@@ -1911,6 +1911,7 @@ static void TestConMikesnd()
     actor.xRepeat = 16;
     actor.yRepeat = 32;
     actor.clipDistance = 32;
+    actor.palette = 23;
     actor.yVelocity = 17;
     const std::int32_t actorIndex = imports.sprites->Create(actor);
     Require(actorIndex >= 0, "mikesnd actor sprite is created");
@@ -1919,6 +1920,9 @@ static void TestConMikesnd()
         "gamevar mikesnd_next 0 2\n"
         "actor 32051 20\n"
         "    palfrom 24 16\n"
+        "    spritepal 17\n"
+        "    spritepal 19\n"
+        "    getlastpal\n"
         "    pstomp\n"
         "    endofgame 26\n"
         "    mikesnd\n"
@@ -1930,7 +1934,7 @@ static void TestConMikesnd()
                                  source, &error),
             "mikesnd parses as a native zero-operand CON command");
     Require(runtime.GetUnsupportedCommandCount() == 0,
-            "palfrom, pstomp, endofgame and mikesnd are counted as supported");
+            "palfrom, pstomp, getlastpal, endofgame and mikesnd are counted as supported");
     Duke3DEpisodeSystem episode;
     episode.BeginLevel("E1L1.MAP");
     runtime.SetEpisodeSystem(&episode);
@@ -1940,6 +1944,18 @@ static void TestConMikesnd()
     Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
                                      "mikesnd_next") == 1,
             "mikesnd reads the sprite yVelocity sound id and continues to the next statement");
+    BuildSprite *paletteActor = imports.sprites->Get(
+        static_cast<std::size_t>(actorIndex));
+    Require(paletteActor && paletteActor->palette == 17,
+            "getlastpal restores the palette saved by the preceding spritepal command");
+    Require(actors.SetActorPalette(static_cast<std::size_t>(actorIndex), 20),
+            "actor palette can be changed before snapshot");
+    const std::vector<Duke3DActorSaveState> paletteState = actors.CaptureSaveState();
+    Require(actors.SetActorPalette(static_cast<std::size_t>(actorIndex), 21) &&
+                actors.RestoreSaveState(paletteState) &&
+                actors.RestoreActorPalette(static_cast<std::size_t>(actorIndex)) &&
+                paletteActor->palette == 17,
+            "previous sprite palette survives actor snapshot restoration");
     Require(player.IsStomping(),
             "pstomp binds the executing actor to a timed player knee sequence");
     Require(player.GetPaletteFlashRemainingTicks() == 24 &&

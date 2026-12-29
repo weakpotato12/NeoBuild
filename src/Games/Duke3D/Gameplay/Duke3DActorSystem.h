@@ -63,6 +63,7 @@ struct Duke3DActorSaveState
     Duke3DActorState state = Duke3DActorState::Dormant;
     Duke3DActorEffect effect = Duke3DActorEffect::None;
     bool alive = false;
+    std::uint8_t previousPalette = 0;
 };
 
 struct Duke3DActorDefinition
@@ -157,6 +158,7 @@ public:
     bool SetActorCstat(std::size_t spriteIndex, std::int32_t flags) noexcept;
     bool AddActorCstat(std::size_t spriteIndex, std::int32_t flags) noexcept;
     bool SetActorPalette(std::size_t spriteIndex, std::int32_t palette) noexcept;
+    bool RestoreActorPalette(std::size_t spriteIndex) noexcept;
     bool SetActorClipDistance(std::size_t spriteIndex, std::int32_t distance) noexcept;
     bool ApplyEffect(std::size_t spriteIndex, Duke3DActorEffect effect,
                      double durationSeconds) noexcept;
@@ -218,6 +220,7 @@ private:
         Duke3DActorState state = Duke3DActorState::Dormant;
         Duke3DActorEffect effect = Duke3DActorEffect::None;
         bool alive = true;
+        std::uint8_t previousPalette = 0;
         bool wasHitByWeapon = false;
         std::int32_t lastDamageSourceTile = -1;
         bool lastMoveHitWall = false;

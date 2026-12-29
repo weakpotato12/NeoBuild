@@ -1423,8 +1423,25 @@ bool Duke3DActorSystem::SetActorPalette(std::size_t spriteIndex,
         return false;
 
     BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
-    if (!sprite) return false;
+    Actor *actor = FindActor(spriteIndex);
+    if (!sprite || !actor || !actor->alive) return false;
+    actor->previousPalette = sprite->palette;
     sprite->palette = static_cast<std::uint8_t>(palette);
+    return true;
+}
+
+bool Duke3DActorSystem::RestoreActorPalette(std::size_t spriteIndex) noexcept
+{
+    if (!CanMutateActorSprite(spriteIndex))
+        return false;
+
+    BuildSprite *sprite = imports_->sprites->Get(spriteIndex);
+    Actor *actor = FindActor(spriteIndex);
+    if (!sprite || !actor || !actor->alive)
+        return false;
+
+    sprite->palette = actor->previousPalette;
+    actor->previousPalette = 0;
     return true;
 }
 
@@ -2335,7 +2352,7 @@ std::vector<Duke3DActorSaveState> Duke3DActorSystem::CaptureSaveState() const
             actor.health, actor.horizontalVelocity, actor.verticalVelocity,
             actor.attackCooldown, actor.stateTimer, actor.effectRemaining,
             actor.sleepTimerTicks, actor.sleepTimerArmed, actor.sleeping,
-            actor.state, actor.effect, actor.alive });
+            actor.state, actor.effect, actor.alive, actor.previousPalette });
     }
     return state;
 }
@@ -2464,6 +2481,7 @@ bool Duke3DActorSystem::RestoreSaveState(
         actor.state = state[index].state;
         actor.effect = state[index].effect;
         actor.alive = state[index].alive;
+        actor.previousPalette = state[index].previousPalette;
         actor.lastMoveHitWall = false;
         if (actor.alive && imports_ && imports_->sprites)
         {

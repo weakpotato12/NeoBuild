@@ -23,7 +23,7 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 15;
+constexpr std::uint32_t SaveVersion = 16;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
 constexpr std::uint32_t MaximumVariableCount = 64;
 constexpr std::uint32_t MaximumActorCount = 4096;
@@ -432,6 +432,7 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
         writer.U8(static_cast<std::uint8_t>(actor.state));
         writer.U8(static_cast<std::uint8_t>(actor.effect));
         writer.U8(actor.alive ? 1 : 0);
+        writer.U8(actor.previousPalette);
     }
 
     const auto motionState = interactions.CaptureSaveState();
@@ -702,6 +703,7 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
                  sleepTimerArmed > 1 || sleeping > 1)) ||
             !reader.U8(state) ||
             !reader.U8(effect) || !reader.U8(alive) || alive > 1 ||
+            (version >= 16 && !reader.U8(actor.previousPalette)) ||
             spriteIndex >= spriteCount || actor.health < 0 ||
             (version >= 14 &&
              (actor.stayPutSector < -1 ||

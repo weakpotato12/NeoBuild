@@ -52,8 +52,8 @@ transient visual spawn plus registered-definition gameplay-actor creation with
 next-update script dispatch plus persistent save/load restoration, configured
 ranged-projectile shoot, bounded projectile dodge,
 numbered actor sound and
-live sprite size/cstat/palette/clip-distance commands, transient `money`,
-`mail` and `paper` scatter, per-actor `sleeptime` sleep/wake state with save-version-15
+live sprite size/cstat/palette/clip-distance plus `getlastpal` palette restoration commands, transient `money`,
+`mail` and `paper` scatter, per-actor `sleeptime` sleep/wake state with save-version-16
 persistence, native zero-operand `nullop`, timed single-player `pkick` with `ifp pkicking`, targeted 15-tic `pstomp` binding and near-target actor removal,
 actor-context nearby-sector `operate` through registered world rules, native bounded `mikesnd` actor-yvel sound playback, timed `palfrom` player RGB state and `tossweapon`/`checkweapons` pickup-or-explosion behavior for represented weapons, tagged `respawnhitag` activation and delayed persistent respawn of matching map-marker target tiles,
 signed episode kill
@@ -100,7 +100,7 @@ actor-local storage and `onevent` remain bounded NeoBuild extensions. Generated 
 | Music | Map-to-MIDI manifest and shareware Episode 1 map mapping; Standard MIDI through the engine's required FluidSynth backend | **Partial/unverified.** Map/track coverage, timing and SoundFont timbre/output have not been compared across editions. FluidSynth is separate from sound effects and has no fallback synthesizer. |
 | Intro animation (ANIMLIB.C) | Engine-owned bounded LPF/ANIM decoder/player; Duke3D selects registered/Atomic LOGO.ANM; shareware retains its ART-card sequence | **Implemented path; real-asset result unverified.** Tests use synthetic ANM fixtures. No commercial LOGO.ANM is bundled, so real palette, timing and visual output have not been compared. |
 | Demo recording/playback | Engine-owned single-player DMO service, Record menu path and console commands; native `.DMO` is the only replay format | **Partial.** The newer layout (version 117/28, packed 10-byte records) is tested with generated fixtures, and the supplied retail Atomic DEMO1/2/3 (headers name E3L11, E4L11 and E4L2; 2706/3936/3237 tics) decode and start playback from the console. The supplied shareware 1.0/1.1 DEMO1/2/3 files (9-byte header, 10-byte records) decode in the engine service (E1L2, E1L6, E1L1; 2933/1645/4090 tics). Legacy tics use camera-relative movement through the player momentum model at 30 Hz, with doubled turn and halved look units. `TestLegacyDmoFiles` covers decoded records, tic delivery and malformed/truncated/trailing stream rejection; `TestLegacyDmoPlayerSynchronization` covers camera-relative axes, action-bit press/release for jump/crouch/run, and turn/look scaling. Stock-demo visual determinism remains unverified and earlier stock DEMO3 inspection showed divergence from the original simulation. The custom `.D3D` format has no playback path. Multiplayer demos are unsupported. |
-| Save/load | Versioned NeoBuild save format v15, including spawned actors, actor sleep/wake state, Holoduke deployment state and actorstayput overrides; quick save/load, eight numbered slots and transactional restore | **Not original-compatible.** The project-specific format does not store every transient gameplay, CON-script, animation or input state. Original Duke3D save compatibility is not implemented. |
+| Save/load | Versioned NeoBuild save format v16, including spawned actors, actor sleep/wake state, Holoduke deployment state and actorstayput overrides; quick save/load, eight numbered slots and transactional restore | **Not original-compatible.** The project-specific format does not store every transient gameplay, CON-script, animation or input state. Original Duke3D save compatibility is not implemented. |
 | Multiplayer | No original-compatible game sessions or network gameplay | **Missing.** |
 
 ### KenBuild
