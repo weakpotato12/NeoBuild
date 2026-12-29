@@ -651,6 +651,9 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::SetActorTile &&
                 (!actors_ || !actors_->CanSetActorTile(spriteIndex, instruction.value)))
                 return false;
+            if (instruction.operation == Operation::EndEpisode &&
+                (!episode_ || instruction.value < 0 || instruction.value > 93600))
+                return false;
             if (instruction.operation == Operation::AddPlayerInventory)
             {
                 const bool supportedInventory = instruction.value == 0 ||
@@ -1863,6 +1866,14 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return fail(commandToken, "hitradius requires a positive radius and ordered positive damage bands");
             instruction.operation = Operation::ApplyActorHitRadius;
             cursor += 6;
+        } else if (operation == "endofgame")
+        {
+            if (cursor + 1 >= tokens.size() ||
+                !parseValue(tokens[cursor + 1], instruction.value) ||
+                instruction.value < 0 || instruction.value > 93600)
+                return fail(commandToken, "endofgame requires a delay from 0 to 93600 tics");
+            instruction.operation = Operation::EndEpisode;
+            cursor += 2;
         } else if (operation == "operate")
         {
             instruction.operation = Operation::OperateFromActor;
@@ -2743,6 +2754,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 (void)actors_->TossCurrentWeapon(
                     player_->GetPlayerSpriteIndex(),
                     player_->GetState().GetCurrentWeapon(), *pickups_);
+            break;
+        case Operation::EndEpisode:
+            if (episode_)
+                (void)episode_->EndGame(instruction.value);
             break;
         case Operation::SetVariable:
             if (!writeVariable(instruction.name, instruction.value)) return false;

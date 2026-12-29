@@ -1804,6 +1804,9 @@ void Duke3DGame::ProcessInput(const BuildInputEvent &event)
 
     if (!sessionStarted_) return;
 
+    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending)
+        return;
+
     if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Intermission)
     {
         if (event.type == BuildInputEventType::KeyDown && !event.repeat &&
@@ -1981,6 +1984,16 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
         return;
     }
 
+    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending)
+    {
+        episode_.FixedUpdate(deltaSeconds);
+        sounds_.StopAllSounds();
+        sounds_.PauseMusic();
+        player_.ClearInputState();
+        weapons_.ClearFireInput();
+        imports_->view->SetMouseCapture(false);
+        return;
+    }
     if (episode_.GetStage() != Duke3DEpisodeSystem::Stage::Playing) return;
 
     gameFlow_.FixedUpdate(deltaSeconds, player_.GetState().GetHealth(),
@@ -2185,7 +2198,8 @@ void Duke3DGame::Render(const BuildGameFrameContext &context)
                 "PRESS ENTER TO RESTART", 31, false);
         return;
     }
-    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Intermission ||
+    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending ||
+        episode_.GetStage() == Duke3DEpisodeSystem::Stage::Intermission ||
         episode_.GetStage() == Duke3DEpisodeSystem::Stage::Complete)
     {
         const BuildViewport &viewport = imports_->world->viewport;
@@ -2194,8 +2208,10 @@ void Duke3DGame::Render(const BuildGameFrameContext &context)
         const Duke3DEpisodeSystem::Level *level = episode_.GetCurrentLevel();
         const Duke3DEpisodeSystem::Stats &stats = episode_.GetStats();
         imports_->view->DrawText(centerX - 72.0f, centerY - 54.0f,
-            episode_.GetStage() == Duke3DEpisodeSystem::Stage::Complete
-                ? "EPISODE COMPLETE" : "LEVEL COMPLETE", 31, false);
+            episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending
+                ? "GAME ENDING" :
+                episode_.GetStage() == Duke3DEpisodeSystem::Stage::Complete
+                    ? "EPISODE COMPLETE" : "LEVEL COMPLETE", 31, false);
         if (level)
             imports_->view->DrawText(centerX - 90.0f, centerY - 30.0f,
                 level->title, 31, false);
@@ -2209,8 +2225,10 @@ void Duke3DGame::Render(const BuildGameFrameContext &context)
             imports_->view->DrawText(centerX - 90.0f, centerY + 42.0f,
                 "PAR " + std::to_string(level->parSeconds) + " SECONDS", 31, false);
         imports_->view->DrawText(centerX - 90.0f, centerY + 66.0f,
-            episode_.GetStage() == Duke3DEpisodeSystem::Stage::Complete
-                ? "ENTER TO START A NEW GAME" : "PRESS ENTER TO CONTINUE", 31, false);
+            episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending
+                ? "PLEASE WAIT" :
+                episode_.GetStage() == Duke3DEpisodeSystem::Stage::Complete
+                    ? "ENTER TO START A NEW GAME" : "PRESS ENTER TO CONTINUE", 31, false);
     }
 }
 

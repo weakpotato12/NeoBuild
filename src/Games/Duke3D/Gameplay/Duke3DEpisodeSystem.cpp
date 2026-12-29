@@ -54,6 +54,7 @@ bool Duke3DEpisodeSystem::Initialize(const BuildGameImports &imports, std::strin
     stats_ = {};
     stage_ = Stage::Playing;
     transitionPending_ = false;
+    endGameSecondsRemaining_ = 0.0;
 
     std::string source;
     if (!Duke3DReadTextFile(imports, "DUKE3D.EPISODE", source)) return true;
@@ -70,6 +71,7 @@ bool Duke3DEpisodeSystem::LoadFromText(const std::string &source, std::string *e
     stats_ = {};
     stage_ = Stage::Playing;
     transitionPending_ = false;
+    endGameSecondsRemaining_ = 0.0;
     return Parse(source, error);
 }
 
@@ -84,6 +86,7 @@ void Duke3DEpisodeSystem::Shutdown() noexcept
     stats_ = {};
     stage_ = Stage::Playing;
     transitionPending_ = false;
+    endGameSecondsRemaining_ = 0.0;
 }
 
 void Duke3DEpisodeSystem::BeginLevel(const std::string &mapName) noexcept
@@ -93,13 +96,38 @@ void Duke3DEpisodeSystem::BeginLevel(const std::string &mapName) noexcept
     transitionPending_ = false;
     stats_ = {};
     stage_ = Stage::Playing;
+    endGameSecondsRemaining_ = 0.0;
 }
 
 void Duke3DEpisodeSystem::FixedUpdate(double deltaSeconds) noexcept
 {
-    if (stage_ != Stage::Playing || !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0)
+    if (!std::isfinite(deltaSeconds) || deltaSeconds <= 0.0)
         return;
-    stats_.elapsedSeconds += std::min(deltaSeconds, 1.0);
+
+    const double step = std::min(deltaSeconds, 1.0);
+    if (stage_ == Stage::Ending)
+    {
+        endGameSecondsRemaining_ = std::max(0.0, endGameSecondsRemaining_ - step);
+        if (endGameSecondsRemaining_ <= 0.0)
+            stage_ = Stage::Complete;
+        return;
+    }
+    if (stage_ != Stage::Playing)
+        return;
+    stats_.elapsedSeconds += step;
+}
+
+bool Duke3DEpisodeSystem::EndGame(std::int32_t timeBeforeExitTicks) noexcept
+{
+    if (stage_ != Stage::Playing || timeBeforeExitTicks < 0 ||
+        timeBeforeExitTicks > 93600)
+        return false;
+
+    pendingMap_.clear();
+    transitionPending_ = false;
+    endGameSecondsRemaining_ = static_cast<double>(timeBeforeExitTicks) / 26.0;
+    stage_ = endGameSecondsRemaining_ > 0.0 ? Stage::Ending : Stage::Complete;
+    return true;
 }
 
 void Duke3DEpisodeSystem::AddKill() noexcept

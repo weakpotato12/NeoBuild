@@ -12,6 +12,7 @@ public:
     enum class Stage : std::uint8_t
     {
         Playing,
+        Ending,
         Intermission,
         Complete
     };
@@ -44,6 +45,7 @@ public:
     void Shutdown() noexcept;
     void BeginLevel(const std::string &mapName) noexcept;
     void FixedUpdate(double deltaSeconds) noexcept;
+    bool EndGame(std::int32_t timeBeforeExitTicks) noexcept;
     void AddKill() noexcept;
     void AddKills(std::int32_t amount) noexcept;
     void AddPickup() noexcept;
@@ -85,4 +87,5 @@ private:
     Stats stats_;
     Stage stage_ = Stage::Playing;
     bool transitionPending_ = false;
+    double endGameSecondsRemaining_ = 0.0;
 };

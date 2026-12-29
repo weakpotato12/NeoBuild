@@ -1918,6 +1918,7 @@ static void TestConMikesnd()
     const std::string source =
         "gamevar mikesnd_next 0 2\n"
         "actor 32051 20\n"
+        "    endofgame 26\n"
         "    mikesnd\n"
         "    setvar mikesnd_next 1\n"
         "enda\n";
@@ -1927,13 +1928,21 @@ static void TestConMikesnd()
                                  source, &error),
             "mikesnd parses as a native zero-operand CON command");
     Require(runtime.GetUnsupportedCommandCount() == 0,
-            "mikesnd is counted as supported");
+            "endofgame and mikesnd are counted as supported");
+    Duke3DEpisodeSystem episode;
+    episode.BeginLevel("E1L1.MAP");
+    runtime.SetEpisodeSystem(&episode);
     actors.SetConRuntime(&runtime);
     Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32051, 128.0),
             "mikesnd executes in the actor context even without an audio backend");
     Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
                                      "mikesnd_next") == 1,
             "mikesnd reads the sprite yVelocity sound id and continues to the next statement");
+    Require(episode.GetStage() == Duke3DEpisodeSystem::Stage::Ending,
+            "endofgame starts a delayed ending state");
+    episode.FixedUpdate(1.0);
+    Require(episode.GetStage() == Duke3DEpisodeSystem::Stage::Complete,
+            "endofgame countdown enters the episode-complete state");
 
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
