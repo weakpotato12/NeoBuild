@@ -1181,7 +1181,7 @@ bool Duke3DActorSystem::ApplyConHitRadius(
     const std::int32_t damageSourceTile = source->texture;
 
     const auto damageAtDistance = [this, radius, weakest, weak, medium, tough](
-        double distance) mutable
+        double distance)
     {
         std::int32_t minimum = weakest;
         std::int32_t maximum = weak;
