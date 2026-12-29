@@ -119,6 +119,7 @@ private:
         AddPlayerWeapon,
         AddPlayerInventory,
         EndEpisode,
+        RestartPlayer,
         SetPlayerPaletteFlash,
         SetActorTile,
         SpawnConSprite,

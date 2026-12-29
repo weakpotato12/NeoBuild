@@ -389,6 +389,8 @@ be loaded; it does not prove original runtime behavior.
 
 `getlastpal` takes no operands. For registered non-player actors, `spritepal VALUE` saves the current sprite palette in dedicated actor state before applying the new palette; `getlastpal` restores it and clears the saved value to zero. This does not reuse `tempang`, which the original AI also uses. The previous-palette byte is serialized in save version 16; versions 7–15 remain readable with a zero default. The original APLAYER-specific player-palookup path is not represented by this actor-only runtime.
 
+`resetplayer` takes no operands. In the supplied single-player `GAME.CON` death/freeze/grow branches, it exits the actor script and restarts the current map through the host loading transition with fresh player state. The original last-saved-position menu path and multiplayer `pickrandomspot`/inventory/weapon reset path are not implemented.
+
 `palfrom TIME RED GREEN BLUE` consumes up to four numeric operands. Omitted trailing values default to zero, so the stock `palfrom 24 16` form means a 24-tic red flash of 16 with green and blue zero. TIME is limited to 0..32767 and each component to 0..63. The player stores and expires this RGB state at 26 Hz. The HUD approximates the effect with a palette-nearest-color screen-edge frame because `BuildGameView` has no full-screen palette blend/remap primitive; full-screen palette rendering remains incomplete.
 
 `endofgame TICS` accepts one delay operand from 0 to 93600 tics. It stops normal actor and input updates, advances a 26 Hz ending countdown, then enters the episode-complete state. The existing end screen is reused; original custom-exit sound behavior, `ud.eog` sequencing and the Atomic ending cinematic are not implemented.
@@ -414,6 +416,8 @@ The sleep state and timer are included in save version 16; readers remain
 compatible with versions 7 through 14. This is a bounded single-player
 emulation of the original status-2 / `movefta` lifecycle, not an exact status
 linked-list or multiplayer implementation.
+
+`resetplayer` is a native single-player current-map restart request that exits the actor script; last-saved-position menu and multiplayer respawn branches remain unsupported.
 
 `nullop` takes no operands and performs no gameplay operation; it consumes
 only its own token and continues to the next statement. It is distinct from

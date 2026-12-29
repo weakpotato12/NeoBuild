@@ -1988,6 +1988,75 @@ static void TestConMikesnd()
     engine.Shutdown();
 }
 
+static void TestConResetPlayer()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON resetplayer test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON resetplayer test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for CON resetplayer test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON resetplayer test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON resetplayer test");
+
+    BuildSprite actor;
+    actor.position = { 512.0, 0.0, 8192.0 };
+    actor.sector = 0;
+    actor.status = 1;
+    actor.texture = 32052;
+    actor.flags = 1;
+    actor.xRepeat = 16;
+    actor.yRepeat = 32;
+    actor.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(actor);
+    Require(actorIndex >= 0,
+            "resetplayer actor sprite is created");
+
+    const std::string source =
+        "gamevar resetplayer_after 0 2\n"
+        "actor 32052 20\n"
+        "    resetplayer\n"
+        "    setvar resetplayer_after 1\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 source, &error),
+            "resetplayer compiles as a native zero-operand command");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "resetplayer is counted as supported");
+
+    Duke3DEpisodeSystem episode;
+    episode.BeginLevel("E1L1.MAP");
+    runtime.SetEpisodeSystem(&episode);
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32052, 128.0),
+            "resetplayer executes in its actor context");
+    Require(episode.ConsumePlayerRestartRequest() &&
+                !episode.ConsumePlayerRestartRequest(),
+            "resetplayer raises a one-shot host restart request");
+    Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                     "resetplayer_after") == 0,
+            "resetplayer terminates the actor script before the next statement");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestConOperate()
 {
     BuildEngine engine;
@@ -6928,6 +6997,7 @@ int RunDuke3DGameplayTests()
     TestConRespawnHitag();
     TestConTossWeapon();
     TestConMikesnd();
+    TestConResetPlayer();
     TestConOperate();
     TestConActorSpawn();
     TestHolodukeLifecycle();

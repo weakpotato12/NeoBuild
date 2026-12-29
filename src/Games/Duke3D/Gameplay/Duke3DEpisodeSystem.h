@@ -45,6 +45,8 @@ public:
     void Shutdown() noexcept;
     void BeginLevel(const std::string &mapName) noexcept;
     void FixedUpdate(double deltaSeconds) noexcept;
+    bool RequestPlayerRestart() noexcept;
+    bool ConsumePlayerRestartRequest() noexcept;
     bool EndGame(std::int32_t timeBeforeExitTicks) noexcept;
     void AddKill() noexcept;
     void AddKills(std::int32_t amount) noexcept;
@@ -88,4 +90,5 @@ private:
     Stage stage_ = Stage::Playing;
     bool transitionPending_ = false;
     double endGameSecondsRemaining_ = 0.0;
+    bool playerRestartRequested_ = false;
 };

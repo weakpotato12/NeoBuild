@@ -2118,6 +2118,13 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
 
     scripts_.FixedUpdate(deltaSeconds);
     conRuntime_.FixedUpdate();
+    if (episode_.ConsumePlayerRestartRequest())
+    {
+        const std::string currentMap = imports_->world->mapName;
+        player_.GetMutableState().StartNewGame();
+        QueueMapStart(currentMap, true, false);
+        return;
+    }
     if (conRuntime_.GetMessageSerial() != shownConMessageSerial_)
     {
         shownConMessageSerial_ = conRuntime_.GetMessageSerial();

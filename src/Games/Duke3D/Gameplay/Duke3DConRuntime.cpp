@@ -654,6 +654,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::EndEpisode &&
                 (!episode_ || instruction.value < 0 || instruction.value > 93600))
                 return false;
+            if (instruction.operation == Operation::RestartPlayer && !episode_)
+                return false;
             if (instruction.operation == Operation::SetPlayerPaletteFlash && !player_)
                 return false;
             if (instruction.operation == Operation::AddPlayerInventory)
@@ -1841,6 +1843,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         {
             instruction.operation = Operation::RestoreActorPalette;
             ++cursor;
+        } else if (operation == "resetplayer")
+        {
+            instruction.operation = Operation::RestartPlayer;
+            ++cursor;
         } else if (operation == "pstomp")
         {
             instruction.operation = Operation::StartPlayerStomp;
@@ -2787,6 +2793,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::EndEpisode:
             if (episode_)
                 (void)episode_->EndGame(instruction.value);
+            break;
+        case Operation::RestartPlayer:
+            if (episode_ && episode_->RequestPlayerRestart())
+                breakCurrentScope = true;
             break;
         case Operation::SetPlayerPaletteFlash:
             if (player_)
