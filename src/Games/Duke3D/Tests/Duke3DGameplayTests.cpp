@@ -2057,6 +2057,80 @@ static void TestConResetPlayer()
     engine.Shutdown();
 }
 
+static void TestConWackPlayer()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON wackplayer test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON wackplayer test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    const std::int32_t originalHorizon = world.camera.horizon;
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for CON wackplayer test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "interactions initialize for CON wackplayer test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON wackplayer test");
+
+    BuildSprite actor;
+    actor.position = { 512.0, 0.0, 8192.0 };
+    actor.sector = 0;
+    actor.status = 1;
+    actor.texture = 32053;
+    actor.flags = 1;
+    actor.xRepeat = 16;
+    actor.yRepeat = 32;
+    actor.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(actor);
+    Require(actorIndex >= 0, "wackplayer actor sprite is created");
+
+    const std::string source =
+        "gamevar wackplayer_after 0 2\n"
+        "actor 32053 20\n"
+        "    wackplayer\n"
+        "    setvar wackplayer_after 1\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 source, &error),
+            "wackplayer compiles as a native zero-operand command");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "wackplayer is counted as supported");
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32053, 128.0),
+            "wackplayer executes from an actor context");
+    Require(player.GetWackPlayerReturnTicks() == 9 &&
+                world.camera.horizon == originalHorizon + 64 &&
+                runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                         "wackplayer_after") == 1,
+            "wackplayer jolts the player horizon and starts the nine-tic recenter");
+
+    player.FixedUpdate(1.0 / 30.0);
+    Require(world.camera.horizon < originalHorizon + 64 &&
+                std::abs(world.camera.rollDegrees) > 0.0,
+            "wackplayer applies a deterministic screen-roll impulse and begins recentering");
+    for (int tic = 1; tic < 9; ++tic)
+        player.FixedUpdate(1.0 / 30.0);
+    Require(player.GetWackPlayerReturnTicks() == 0 &&
+                world.camera.horizon < originalHorizon + 8,
+            "wackplayer completes the native nine-tic horizon return");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestConOperate()
 {
     BuildEngine engine;
@@ -6998,6 +7072,7 @@ int RunDuke3DGameplayTests()
     TestConTossWeapon();
     TestConMikesnd();
     TestConResetPlayer();
+    TestConWackPlayer();
     TestConOperate();
     TestConActorSpawn();
     TestHolodukeLifecycle();

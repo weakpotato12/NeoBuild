@@ -92,6 +92,8 @@ public:
     bool StartStomp(std::size_t targetSpriteIndex) noexcept;
     bool IsStomping() const noexcept;
     std::int32_t ConsumePendingStompTarget() noexcept;
+    void WackPlayer() noexcept;
+    std::int32_t GetWackPlayerReturnTicks() const noexcept;
 
 private:
     bool IsDown(BuildKey key) const noexcept;
@@ -107,6 +109,8 @@ private:
     void UpdatePaletteFlash(double deltaSeconds) noexcept;
     void UpdateStomp(double deltaSeconds) noexcept;
     void CancelStomp() noexcept;
+    void UpdateWackPlayer(double deltaSeconds) noexcept;
+    void CancelWackPlayer() noexcept;
     bool IsOnSpriteBridge(const BuildVerticalRange &range) const noexcept;
     bool IsShallowWaterSurface(const BuildVerticalRange &range,
                                const BuildSector &sector,
@@ -157,6 +161,11 @@ private:
     double stompTicAccumulator_ = 0.0;
     std::int32_t stompTargetSpriteIndex_ = -1;
     std::int32_t pendingStompTargetSpriteIndex_ = -1;
+    std::int32_t wackPlayerReturnTicks_ = 0;
+    double wackPlayerTicAccumulator_ = 0.0;
+    std::int32_t wackLookAngle_ = 0;
+    std::int32_t wackRollAngle_ = 0;
+    std::uint32_t wackRandomSeed_ = 0x6d2b79f5u;
     bool alwaysRun_ = false;
     bool invertMouse_ = false;
     double mouseSensitivity_ = 2.0;

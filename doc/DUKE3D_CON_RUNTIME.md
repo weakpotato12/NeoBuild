@@ -391,6 +391,8 @@ be loaded; it does not prove original runtime behavior.
 
 `resetplayer` takes no operands. In the supplied single-player `GAME.CON` death/freeze/grow branches, it exits the actor script and restarts the current map through the host loading transition with fresh player state. The original last-saved-position menu path and multiplayer `pickrandomspot`/inventory/weapon reset path are not implemented.
 
+`wackplayer` takes no operands and runs the player angle-shock behavior: horizon increases by 64, the camera begins a nine-tic return-to-center, and a deterministic local random value supplies a small screen-roll/look impulse that damps over the same 30 Hz update path. This does not use the original shared `TRAND` stream, and the separate `look_ang` visual offset is not yet connected to weapon-view placement.
+
 `palfrom TIME RED GREEN BLUE` consumes up to four numeric operands. Omitted trailing values default to zero, so the stock `palfrom 24 16` form means a 24-tic red flash of 16 with green and blue zero. TIME is limited to 0..32767 and each component to 0..63. The player stores and expires this RGB state at 26 Hz. The HUD approximates the effect with a palette-nearest-color screen-edge frame because `BuildGameView` has no full-screen palette blend/remap primitive; full-screen palette rendering remains incomplete.
 
 `endofgame TICS` accepts one delay operand from 0 to 93600 tics. It stops normal actor and input updates, advances a 26 Hz ending countdown, then enters the episode-complete state. The existing end screen is reused; original custom-exit sound behavior, `ud.eog` sequencing and the Atomic ending cinematic are not implemented.
@@ -417,7 +419,7 @@ compatible with versions 7 through 14. This is a bounded single-player
 emulation of the original status-2 / `movefta` lifecycle, not an exact status
 linked-list or multiplayer implementation.
 
-`resetplayer` is a native single-player current-map restart request that exits the actor script; last-saved-position menu and multiplayer respawn branches remain unsupported.
+`resetplayer` is a native single-player current-map restart request that exits the actor script; last-saved-position menu and multiplayer respawn branches remain unsupported. `wackplayer` is a native player camera jolt with bounded recenter and deterministic local look/roll impulse.
 
 `nullop` takes no operands and performs no gameplay operation; it consumes
 only its own token and continues to the next statement. It is distinct from

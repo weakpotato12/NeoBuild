@@ -92,6 +92,11 @@ bool Duke3DPlayerController::Initialize(const BuildGameImports &imports)
     paletteFlashRed_ = 0;
     paletteFlashGreen_ = 0;
     paletteFlashBlue_ = 0;
+    wackPlayerReturnTicks_ = 0;
+    wackPlayerTicAccumulator_ = 0.0;
+    wackLookAngle_ = 0;
+    wackRollAngle_ = 0;
+    wackRandomSeed_ = 0x6d2b79f5u;
     stompIncrements_ = 0;
     stompTicAccumulator_ = 0.0;
     stompTargetSpriteIndex_ = -1;
@@ -161,6 +166,7 @@ void Duke3DPlayerController::Shutdown() noexcept
     movementTicAccumulator_ = 0.0;
     CancelQuickKick();
     CancelStomp();
+    CancelWackPlayer();
     tipIncrements_ = 0;
     tipTicAccumulator_ = 0.0;
     jumpingToggle_ = false;
@@ -232,6 +238,7 @@ bool Duke3DPlayerController::Respawn() noexcept
     movementTicAccumulator_ = 0.0;
     CancelQuickKick();
     CancelStomp();
+    CancelWackPlayer();
     tipIncrements_ = 0;
     tipTicAccumulator_ = 0.0;
     jumpingToggle_ = false;
@@ -292,6 +299,7 @@ void Duke3DPlayerController::FixedUpdate(double deltaSeconds)
     UpdateTip(step);
     UpdatePaletteFlash(step);
     UpdateStomp(step);
+    UpdateWackPlayer(step);
 
     if (state_.GetHealth() <= 0)
     {
@@ -580,6 +588,80 @@ void Duke3DPlayerController::UpdatePaletteFlash(double deltaSeconds) noexcept
     }
     if (paletteFlashRemainingTicks_ == 0)
         paletteFlashTicAccumulator_ = 0.0;
+}
+
+void Duke3DPlayerController::WackPlayer() noexcept
+{
+    if (!imports_ || !imports_->world || state_.GetHealth() <= 0)
+        return;
+
+    wackRandomSeed_ ^= wackRandomSeed_ << 13;
+    wackRandomSeed_ ^= wackRandomSeed_ >> 17;
+    wackRandomSeed_ ^= wackRandomSeed_ << 5;
+    const std::int32_t randomAngle =
+        128 - static_cast<std::int32_t>(wackRandomSeed_ & 0xffu);
+
+    BuildCamera &camera = imports_->world->camera;
+    camera.horizon = std::clamp(camera.horizon + 64, 20, 180);
+    wackPlayerReturnTicks_ = 9;
+    wackPlayerTicAccumulator_ = 0.0;
+    wackLookAngle_ = randomAngle >> 1;
+    wackRollAngle_ = randomAngle >> 1;
+}
+
+std::int32_t Duke3DPlayerController::GetWackPlayerReturnTicks() const noexcept
+{
+    return wackPlayerReturnTicks_;
+}
+
+void Duke3DPlayerController::CancelWackPlayer() noexcept
+{
+    wackPlayerReturnTicks_ = 0;
+    wackPlayerTicAccumulator_ = 0.0;
+    wackLookAngle_ = 0;
+    wackRollAngle_ = 0;
+}
+
+void Duke3DPlayerController::UpdateWackPlayer(double deltaSeconds) noexcept
+{
+    if (!std::isfinite(deltaSeconds) || deltaSeconds <= 0.0)
+        return;
+    if (state_.GetHealth() <= 0 || !imports_ || !imports_->world)
+    {
+        CancelWackPlayer();
+        return;
+    }
+    if (wackPlayerReturnTicks_ <= 0 && wackLookAngle_ == 0 && wackRollAngle_ == 0)
+        return;
+
+    wackPlayerTicAccumulator_ += std::min(deltaSeconds, 0.1) * 30.0;
+    while (wackPlayerTicAccumulator_ + 1.0e-9 >= 1.0)
+    {
+        wackPlayerTicAccumulator_ -= 1.0;
+        BuildCamera &camera = imports_->world->camera;
+        const bool manualLook = IsDown(BuildKey::PageUp) || IsDown(BuildKey::PageDown);
+        if (wackPlayerReturnTicks_ > 0 && !manualLook)
+        {
+            --wackPlayerReturnTicks_;
+            camera.horizon = std::clamp(
+                camera.horizon + 33 - camera.horizon / 3, 20, 180);
+        }
+
+        // Mirrors the original look/roll damping without borrowing AI fields.
+        wackLookAngle_ -= static_cast<std::int32_t>(
+            ShiftRightArithmetic(wackLookAngle_, 2));
+        if (wackRollAngle_ > 0)
+            wackRollAngle_ -= (wackRollAngle_ >> 1) + 1;
+        else if (wackRollAngle_ < 0)
+            wackRollAngle_ += ((-wackRollAngle_) >> 1) + 1;
+
+        if (wackPlayerReturnTicks_ == 0 &&
+            wackLookAngle_ == 0 && wackRollAngle_ == 0)
+        {
+            wackPlayerTicAccumulator_ = 0.0;
+            break;
+        }
+    }
 }
 
 bool Duke3DPlayerController::StartStomp(std::size_t targetSpriteIndex) noexcept
@@ -958,8 +1040,9 @@ void Duke3DPlayerController::UpdateHorizontalMovement(double deltaSeconds)
     if (IsDown(BuildKey::D)) sideways += 1;
     if (IsDown(BuildKey::A)) sideways -= 1;
 
-    const double targetRoll = screenTilting_ == 0 ? 0.0 :
-        static_cast<double>(sideways) * (screenTilting_ == 2 ? 6.0 : 3.0);
+    const double targetRoll = (screenTilting_ == 0 ? 0.0 :
+        static_cast<double>(sideways) * (screenTilting_ == 2 ? 6.0 : 3.0)) +
+        static_cast<double>(wackRollAngle_) * (360.0 / 2048.0);
     const double rollStep = std::clamp(deltaSeconds * 8.0, 0.0, 1.0);
     camera.rollDegrees += (targetRoll - camera.rollDegrees) * rollStep;
 

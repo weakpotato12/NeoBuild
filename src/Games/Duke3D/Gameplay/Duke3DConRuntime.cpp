@@ -713,7 +713,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 return false;
             if ((instruction.operation == Operation::StartPlayerTip ||
                  instruction.operation == Operation::StartPlayerQuickKick ||
-                 instruction.operation == Operation::StartPlayerStomp) && !player_)
+                 instruction.operation == Operation::StartPlayerStomp ||
+                 instruction.operation == Operation::WackPlayer) && !player_)
                 return false;
             if (instruction.operation == Operation::SpawnConDebris ||
                 instruction.operation == Operation::SpawnConGuts)
@@ -1325,7 +1326,6 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "killit" || operation == "resetactioncount" ||
             operation == "resetcount" || operation == "stop" ||
             operation == "operate" || operation == "randomangle" ||
-            operation == "wackplayer" ||
             operation == "resetplayer" || operation == "headaspl" ||
             operation == "nullop" ||
             operation == "tip")
@@ -1838,6 +1838,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         } else if (operation == "pkick")
         {
             instruction.operation = Operation::StartPlayerQuickKick;
+            ++cursor;
+        } else if (operation == "wackplayer")
+        {
+            instruction.operation = Operation::WackPlayer;
             ++cursor;
         } else if (operation == "getlastpal")
         {
@@ -2797,6 +2801,10 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::RestartPlayer:
             if (episode_ && episode_->RequestPlayerRestart())
                 breakCurrentScope = true;
+            break;
+        case Operation::WackPlayer:
+            if (player_)
+                player_->WackPlayer();
             break;
         case Operation::SetPlayerPaletteFlash:
             if (player_)

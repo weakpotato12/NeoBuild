@@ -120,6 +120,7 @@ private:
         AddPlayerInventory,
         EndEpisode,
         RestartPlayer,
+        WackPlayer,
         SetPlayerPaletteFlash,
         SetActorTile,
         SpawnConSprite,
