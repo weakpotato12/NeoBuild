@@ -81,6 +81,9 @@ bool Duke3DPickupSystem::Initialize(const BuildGameImports &imports)
     imports_ = &imports;
     definitions_.clear();
     collectedCount_ = 0;
+    respawnItemTimeTicks_ = 768;
+    respawnTicAccumulator_ = 0.0;
+    respawnItems_ = false;
 
     // These are the standard Duke3D tile numbers. The optional text file
     // below can replace any of these rules or add map-specific pickups.
@@ -147,7 +150,10 @@ bool Duke3DPickupSystem::Initialize(const BuildGameImports &imports)
 
     std::string definitionText;
     if (!Duke3DReadTextFile(imports, "DUKE3D.PICKUPS", definitionText))
+    {
+        InitializeMapPickupOwners();
         return true;
+    }
 
     std::istringstream input(definitionText);
     std::string line;
@@ -230,6 +236,7 @@ bool Duke3DPickupSystem::Initialize(const BuildGameImports &imports)
                       << lineNumber << '\n';
     }
 
+    InitializeMapPickupOwners();
     return true;
 }
 
@@ -238,6 +245,9 @@ void Duke3DPickupSystem::Shutdown() noexcept
     imports_ = nullptr;
     definitions_.clear();
     collectedCount_ = 0;
+    respawnTicAccumulator_ = 0.0;
+    respawnItems_ = false;
+    respawnItemTimeTicks_ = 768;
 }
 
 bool Duke3DPickupSystem::RegisterDefinition(const Duke3DPickupDefinition &definition)
@@ -268,12 +278,101 @@ bool Duke3DPickupSystem::RegisterDefinition(const Duke3DPickupDefinition &defini
         return false;
 
     definitions_[definition.tile] = definition;
+    if (imports_ && imports_->world && imports_->sprites)
+    {
+        for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
+        {
+            BuildSprite *sprite = imports_->sprites->Get(index);
+            if (sprite && sprite->texture == definition.tile && sprite->owner < 0)
+                sprite->owner = static_cast<std::int16_t>(index);
+        }
+    }
     return true;
 }
 
-std::size_t Duke3DPickupSystem::FixedUpdate(Duke3DPlayerController &player)
+void Duke3DPickupSystem::SetRespawnOptions(
+    bool respawnItems, std::int32_t respawnItemTimeTicks) noexcept
+{
+    respawnItems_ = respawnItems;
+    respawnItemTimeTicks_ = std::clamp(respawnItemTimeTicks, 0, INT16_MAX);
+    respawnTicAccumulator_ = 0.0;
+}
+
+void Duke3DPickupSystem::InitializeMapPickupOwners() noexcept
+{
+    if (!imports_ || !imports_->world || !imports_->sprites)
+        return;
+
+    for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
+    {
+        BuildSprite *sprite = imports_->sprites->Get(index);
+        if (sprite && sprite->owner < 0 &&
+            definitions_.find(sprite->texture) != definitions_.end())
+            sprite->owner = static_cast<std::int16_t>(index);
+    }
+}
+
+void Duke3DPickupSystem::UpdateRespawningSprites(double deltaSeconds) noexcept
+{
+    if (!imports_ || !imports_->world || !imports_->sprites ||
+        !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0)
+        return;
+
+    respawnTicAccumulator_ += std::min(deltaSeconds, 1.0) * 26.0;
+    const std::int32_t elapsedTics = static_cast<std::int32_t>(
+        std::floor(respawnTicAccumulator_ + 1.0e-9));
+    if (elapsedTics <= 0)
+        return;
+    respawnTicAccumulator_ -= static_cast<double>(elapsedTics);
+
+    constexpr std::int32_t RespawnMarkerRed = 3190;
+    constexpr std::int32_t RespawnMarkerYellow = 3200;
+    constexpr std::int32_t RespawnMarkerGreen = 3210;
+    for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
+    {
+        BuildSprite *sprite = imports_->sprites->Get(index);
+        if (!sprite || sprite->extra == INT16_MIN ||
+            (sprite->texture != RespawnMarkerRed &&
+             sprite->texture != RespawnMarkerYellow &&
+             sprite->texture != RespawnMarkerGreen))
+            continue;
+
+        const auto pickup = definitions_.find(sprite->owner);
+        if (pickup == definitions_.end())
+            continue;
+
+        const std::int32_t remaining = static_cast<std::int32_t>(sprite->extra);
+        if (remaining <= elapsedTics)
+        {
+            // The original tile and extra value are carried in owner/zVelocity;
+            // all other sprite fields remain untouched while the marker is visible.
+            sprite->texture = static_cast<std::int16_t>(sprite->owner);
+            sprite->owner = static_cast<std::int16_t>(index);
+            sprite->extra = sprite->zVelocity;
+            sprite->zVelocity = 0;
+            continue;
+        }
+
+        sprite->extra = static_cast<std::int16_t>(remaining - elapsedTics);
+        const std::int32_t total = std::max(1, respawnItemTimeTicks_);
+        const std::int32_t elapsed = total - static_cast<std::int32_t>(sprite->extra);
+        if (elapsed >= (total * 3) / 4)
+            sprite->texture = static_cast<std::int16_t>(RespawnMarkerGreen);
+        else if (elapsed >= total / 2)
+            sprite->texture = static_cast<std::int16_t>(RespawnMarkerYellow);
+        else
+            sprite->texture = static_cast<std::int16_t>(RespawnMarkerRed);
+    }
+}
+
+std::size_t Duke3DPickupSystem::FixedUpdate(
+    Duke3DPlayerController &player, double deltaSeconds)
 {
     if (!imports_ || !imports_->world || !imports_->sprites) return 0;
+
+    // Existing marker sprites are part of the persistent map sprite array, so
+    // their remaining ticks survive the normal sprite save/load path.
+    UpdateRespawningSprites(deltaSeconds);
 
     const BuildCamera &camera = imports_->world->camera;
     const double rangeSquared = PickupRange * PickupRange;
@@ -399,6 +498,23 @@ void Duke3DPickupSystem::HideSprite(std::size_t index) noexcept
 {
     BuildSprite *sprite = imports_->sprites->Get(index);
     if (!sprite) return;
+
+    // Static map pickups are owner-linked to their own sprite index by the map
+    // setup path. Player-dropped pickups retain their player owner and do not
+    // enter the original multiplayer item-respawn path.
+    if (respawnItems_ && respawnItemTimeTicks_ > 0 &&
+        sprite->owner == static_cast<std::int32_t>(index) &&
+        sprite->zVelocity == 0 && (sprite->flags & HiddenSpriteFlag) == 0)
+    {
+        constexpr std::int16_t RespawnMarkerRed = 3190;
+        // Keep the original tile in owner and the original extra value in
+        // zVelocity. The marker occupies the same stable sprite slot.
+        sprite->owner = sprite->texture;
+        sprite->zVelocity = sprite->extra;
+        sprite->extra = static_cast<std::int16_t>(respawnItemTimeTicks_);
+        sprite->texture = RespawnMarkerRed;
+        return;
+    }
 
     // Do not erase the sprite: actor and interaction systems keep stable indexes.
     sprite->texture = -1;

@@ -35,7 +35,9 @@ public:
     bool RegisterDefinition(const Duke3DPickupDefinition &definition);
     bool IsPickupTile(std::int32_t tile) const noexcept;
     bool IsInventoryPickupTile(std::int32_t tile) const noexcept;
-    std::size_t FixedUpdate(Duke3DPlayerController &player);
+    void SetRespawnOptions(bool respawnItems, std::int32_t respawnItemTimeTicks) noexcept;
+    std::size_t FixedUpdate(Duke3DPlayerController &player,
+                            double deltaSeconds = 1.0 / 30.0);
     std::size_t GetCollectedCount() const noexcept;
     void RestoreCollectedCount(std::size_t count) noexcept;
 
@@ -43,9 +45,14 @@ private:
     bool ApplyPickup(const Duke3DPickupDefinition &definition,
                      std::uint8_t spritePalette,
                      Duke3DPlayerController &player) const;
+    void InitializeMapPickupOwners() noexcept;
+    void UpdateRespawningSprites(double deltaSeconds) noexcept;
     void HideSprite(std::size_t index) noexcept;
 
     const BuildGameImports *imports_ = nullptr;
     std::unordered_map<std::int32_t, Duke3DPickupDefinition> definitions_;
     std::size_t collectedCount_ = 0;
+    std::int32_t respawnItemTimeTicks_ = 768;
+    double respawnTicAccumulator_ = 0.0;
+    bool respawnItems_ = false;
 };

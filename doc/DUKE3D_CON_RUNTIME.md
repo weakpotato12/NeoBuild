@@ -54,8 +54,13 @@ USER/DEFS sound-definition loader.
   friction; RPG, pipe-bomb, trip-mine and Devastator blast radii also update
   their supported weapon profiles. Only the 30-value Atomic layout provides
   gravity in slot eight; the 22-value shareware slot is the RPG blast radius.
-  Default visibility, generic impact damage, respawn timers, flame fuel and
-  unmodeled blast families remain parsed but are not connected yet. The old
+  The multiplayer item-respawn timer now drives an in-place red/yellow/green
+  marker for self-owned static map pickups when `respawnItems` is enabled;
+  player-dropped pickups remain non-respawning. Actor-respawn timing, default
+  visibility, generic impact damage, flame fuel and unmodeled blast families
+  remain parsed but are not connected yet. The marker reuses the original sprite
+  slot and persists through the existing sprite save data; its visual lifecycle
+  is a bounded single-sprite approximation of the original separate marker. The old
   `gamestartup ... enda` script block remains a NeoBuild map-start extension.
 - `onevent EVENT_INIT`, `EVENT_GAME`, `EVENT_KILL` and `EVENT_PICKUP`
   register the corresponding NeoBuild map-start, fixed-update, actor-kill and

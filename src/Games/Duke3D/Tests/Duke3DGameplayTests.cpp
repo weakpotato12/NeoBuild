@@ -1236,6 +1236,41 @@ static void TestActorsWeaponsAndPickups()
     Require(imports.sprites->Get(static_cast<std::size_t>(pickupIndex))->texture == -1,
             "collected pickup is hidden without moving sprite indexes");
 
+    player.Damage(20, 0.0);
+    BuildSprite respawningPickup;
+    respawningPickup.position = { 80.0, 0.0, 8192.0 };
+    respawningPickup.sector = 0;
+    respawningPickup.status = 1;
+    respawningPickup.texture = 51;
+    respawningPickup.xRepeat = 16;
+    respawningPickup.yRepeat = 16;
+    const std::int32_t respawningPickupIndex = imports.sprites->Create(respawningPickup);
+    Require(respawningPickupIndex >= 0, "owner-linked map pickup is created");
+    imports.sprites->Get(static_cast<std::size_t>(respawningPickupIndex))->owner =
+        static_cast<std::int16_t>(respawningPickupIndex);
+    pickups.SetRespawnOptions(true, 4);
+    Require(pickups.FixedUpdate(player, 0.0) == 1,
+            "enabled item respawn still collects the map-owned pickup");
+    BuildSprite *respawnMarker = imports.sprites->Get(
+        static_cast<std::size_t>(respawningPickupIndex));
+    Require(respawnMarker && respawnMarker->texture == 3190 &&
+                respawnMarker->owner == 51 && respawnMarker->extra == 4,
+            "collected map item becomes a red marker carrying its original tile and timer");
+    pickups.FixedUpdate(player, 1.0 / 26.0);
+    Require(respawnMarker->texture == 3190 && respawnMarker->extra == 3,
+            "item marker counts down on native 26 Hz tics");
+    pickups.FixedUpdate(player, 1.0 / 26.0);
+    Require(respawnMarker->texture == 3200 && respawnMarker->extra == 2,
+            "item marker changes to yellow at the halfway point");
+    pickups.FixedUpdate(player, 1.0 / 26.0);
+    Require(respawnMarker->texture == 3210 && respawnMarker->extra == 1,
+            "item marker changes to green in the final quarter");
+    pickups.FixedUpdate(player, 1.0 / 26.0);
+    Require(respawnMarker->texture == 51 &&
+                respawnMarker->owner == respawningPickupIndex &&
+                respawnMarker->extra == respawningPickup.zVelocity,
+            "expired item marker restores the original pickup in the same sprite slot");
+
     const auto createDefaultPickup = [&](std::int32_t tile, std::uint8_t palette,
                                          double x)
     {

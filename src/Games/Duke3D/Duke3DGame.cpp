@@ -990,6 +990,7 @@ bool Duke3DGame::StartGameplaySystems()
                 startup.startingArmor, ammoLimits);
             player_.SetStartupFriction(startup.runningFriction);
             weapons_.SetStartupBlastRadii(startup.blastRadii);
+            pickups_.SetRespawnOptions(settings_.respawnItems, startup.respawnItemTime);
         }
         conRuntime_.SetRespawnOptions(settings_.respawnMonsters,
                                       settings_.respawnItems,
@@ -2145,7 +2146,7 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
 
     weapons_.FixedUpdate(deltaSeconds);
     actors_.FixedUpdate(deltaSeconds, player_);
-    pickups_.FixedUpdate(player_);
+    pickups_.FixedUpdate(player_, deltaSeconds);
 
     const std::size_t killCount = actors_.GetKillCount();
     while (observedKillCount_ < killCount)
