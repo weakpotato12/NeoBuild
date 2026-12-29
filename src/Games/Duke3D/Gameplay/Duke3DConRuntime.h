@@ -2,6 +2,8 @@
 
 #include <SDK/BuildGame.h>
 
+#include <array>
+
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -58,7 +60,7 @@ public:
                   double playerDistance, bool canSeePlayer = false,
                   bool hitByWeapon = false, std::int32_t actorHealth = 0,
                   bool *ownsActorUpdate = nullptr,
-                  std::int32_t weaponSourceTile = -1);
+                  std::int32_t damageSourceTile = -1);
     bool GetActorActionTile(std::size_t spriteIndex, std::int32_t baseTile,
                             std::int32_t *tile) const noexcept;
     bool GetActorMotion(std::size_t spriteIndex,
@@ -103,6 +105,7 @@ private:
         BreakActorScript,
         OperateFromActor,
         ApplyActorFall,
+        ApplyActorHitRadius,
         SetVariable,
         AddVariable,
         SetVariableFromVariable,
@@ -174,7 +177,7 @@ private:
         Respawn,
         IsSquished,
         HitByWeapon,
-        WeaponSourceTileEquals,
+        DamageSourceTileEquals,
         AIEquals,
         ActionEquals,
         MoveEquals,
@@ -222,7 +225,7 @@ private:
         bool canSeeTarget = false;
         bool canShootTarget = false;
         bool hitByWeapon = false;
-        std::int32_t weaponSourceTile = -1;
+        std::int32_t damageSourceTile = -1;
         std::int32_t actorHealth = 0;
         std::int16_t sectorLotag = 0;
         std::uint16_t ceilingFlags = 0;
@@ -250,6 +253,7 @@ private:
         std::int32_t value = 0;
         std::int32_t value2 = 0;
         std::int32_t compareValue = 0;
+        std::array<std::int32_t, 5> arguments{};
         Duke3DActorMotion motion;
         bool compareVariable = false;
         bool conditionSupported = false;

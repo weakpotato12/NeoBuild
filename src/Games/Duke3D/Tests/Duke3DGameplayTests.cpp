@@ -3158,6 +3158,7 @@ static void TestScriptRuntime()
     const std::string nativeActorSource =
         "define RPG 2605\n"
         "define KNEE 2521\n"
+        "define EXPLODINGBARREL 1680\n"
         "gamevar weapon_result 0 2\n"
         "gamevar actor_result 0 0\n"
         "gamevar actor_ticks 7 2\n"
@@ -3171,6 +3172,7 @@ static void TestScriptRuntime()
         "    setvar weapon_result 0\n"
         "    ifwasweapon RPG addvar weapon_result 1\n"
         "    ifwasweapon KNEE addvar weapon_result 2\n"
+        "    ifwasweapon EXPLODINGBARREL addvar weapon_result 4\n"
         "    ifvare actor_initialized 0\n"
         "    {\n"
         "        ai ai_chase\n"
@@ -3253,6 +3255,58 @@ static void TestScriptRuntime()
                                     false, false, 35, nullptr, 2521) &&
                 nativeActorCon.GetActorVariable(conActorIndex, "weapon_result") == 2,
             "ifwasweapon distinguishes a later KNEE source from the earlier RPG source");
+
+    const std::string actorHitRadiusSource =
+        "actor 1680 42\n"
+        "    hitradius 1024 1 2 3 4\n"
+        "enda\n";
+    Duke3DConRuntime actorHitRadiusCon;
+    Require(actorHitRadiusCon.LoadFromText(imports, player, interactions, actors,
+                                           actorHitRadiusSource, &error),
+            "hitradius compiles with the original radius and four damage bands");
+    const std::int32_t secondActorHealthBeforeHitRadius =
+        actors.GetHealth(secondConActorIndex);
+    const std::int32_t sourceActorTextureBeforeHitRadius =
+        world.sprites[conActorIndex].texture;
+    world.sprites[conActorIndex].texture = 1680;
+    const double secondActorOriginalX =
+        world.sprites[secondConActorIndex].position.x;
+    Require(actorHitRadiusCon.RunActor(conActorIndex, 1680, 100.0),
+            "hitradius executes from an actor script");
+    Require(actors.GetHealth(secondConActorIndex) ==
+                secondActorHealthBeforeHitRadius - 3,
+            "hitradius uses its high damage band inside one third of the radius");
+
+    world.sprites[secondConActorIndex].position.x =
+        world.sprites[conActorIndex].position.x + 512.0;
+    Require(actorHitRadiusCon.RunActor(conActorIndex, 1680, 100.0) &&
+                actors.GetHealth(secondConActorIndex) ==
+                    secondActorHealthBeforeHitRadius - 5,
+            "hitradius uses its medium damage band between one and two thirds");
+
+    world.sprites[secondConActorIndex].position.x =
+        world.sprites[conActorIndex].position.x + 800.0;
+    Require(actorHitRadiusCon.RunActor(conActorIndex, 1680, 100.0) &&
+                actors.GetHealth(secondConActorIndex) ==
+                    secondActorHealthBeforeHitRadius - 6,
+            "hitradius uses its weakest damage band in the outer third");
+    world.sprites[secondConActorIndex].position.x = secondActorOriginalX;
+
+    actors.SetConRuntime(&nativeActorCon);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    actors.SetConRuntime(nullptr);
+    Require(nativeActorCon.GetActorVariable(secondConActorIndex, "weapon_result") == 4,
+            "hitradius records its source actor tile for the target's later ifwasweapon test");
+    world.sprites[conActorIndex].texture = sourceActorTextureBeforeHitRadius;
+
+    const std::string invalidHitRadiusSource =
+        "actor 1680 42\n"
+        "    hitradius 1024 10 8 6 4\n"
+        "enda\n";
+    Duke3DConRuntime invalidHitRadiusCon;
+    Require(!invalidHitRadiusCon.LoadFromText(imports, player, interactions, actors,
+                                               invalidHitRadiusSource, &error),
+            "hitradius rejects unordered damage bands");
 
     const std::string actorActionSource =
         "gamevar action_started 0 2\n"

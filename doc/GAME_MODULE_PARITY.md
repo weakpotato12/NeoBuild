@@ -42,8 +42,9 @@ Keep edition data separate. Never claim that shareware testing validates registe
 `pshrunk`/`pkicking` remain unsupported), `ifpdistl`/`ifpdistg`, floor/ceiling-distance,
 `ifawayfromwall` and previous-wall-hit `ifnotmoving` predicates,
 geometry-backed `ifcansee`, bounded randomized-height `ifcanseetarget` and
-three-ray `ifcanshoottarget`, player-weapon-only `ifhitweapon` and
-persistent source-tile `ifwasweapon`, read-only
+three-ray `ifcanshoottarget`, player-weapon-only `ifhitweapon`,
+source-tile `ifwasweapon` and player/registered-actor radial
+`hitradius`, read-only
 projectile-near and actor-owned-no-sound checks, respawn/inventory/palette/
 angle/space predicates, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifinwater`/`ifoutside` and
 `ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, sequential single-view action definitions and relative frame playback, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned
@@ -57,7 +58,7 @@ credit plus actorstayput clearing via `addkills`, nearest-scope actor-script
 `break`,
 stock `gamestartup` gravity settings (gravity value only) and registered-actor
 `fall` physics, actor counters, health/death/strength checks, bounded `ifrnd`, actor-local gamevars and commands for strength, count and counter resets, `killit`, `addammo`, `addweapon`, supported `addinventory` mappings (including palette keycards) and signed `addphealth`. Actor bodies are preflighted all-or-nothing with an existing simplified-AI fallback. | **Partial implementation, not compatible.** The runtime is independently written and does not implement the Atomic CON preprocessor, full grammar/expressions, full variable flags/scopes, directional action view selection, complete original AI function flags, Holoduke/last-shot seek targets and
-exact movement/tic-counter semantics, original weapon hitscan effects, unrestricted projectile and actor construction,
+exact movement/tic-counter semantics, original weapon hitscan effects, hitradius wall/prop damage, knockback and shared RNG ordering, unrestricted projectile and actor construction,
 original tile-specific spawn initialization and setup for effects, pickups and
 interactions, bounded debris/guts particles and the one-operand `lotsofglass`
 sprite-glass effect; native wall glass/colour helper parity,

@@ -96,7 +96,7 @@ public:
     std::size_t BuildActorsFromMap();
     bool ApplyDamage(std::size_t spriteIndex, std::int32_t amount,
                      bool byPlayerWeapon = false,
-                     std::int32_t weaponSourceTile = -1) noexcept;
+                     std::int32_t damageSourceTile = -1) noexcept;
     bool SetActorHealth(std::size_t spriteIndex, std::int32_t health) noexcept;
     bool AddActorHealth(std::size_t spriteIndex, std::int32_t amount) noexcept;
     bool KillActor(std::size_t spriteIndex) noexcept;
@@ -144,7 +144,14 @@ public:
     void ApplyRadiusDamage(const BuildVector3 &position, std::int32_t sector,
                            double radius, std::int32_t damage,
                            bool byPlayerWeapon = false,
-                           std::int32_t weaponSourceTile = -1) noexcept;
+                           std::int32_t damageSourceTile = -1) noexcept;
+    bool CanApplyConHitRadius(std::size_t sourceSpriteIndex, std::int32_t radius,
+                              std::int32_t weakest, std::int32_t weak,
+                              std::int32_t medium, std::int32_t tough) const noexcept;
+    bool ApplyConHitRadius(std::size_t sourceSpriteIndex, std::int32_t radius,
+                           std::int32_t weakest, std::int32_t weak,
+                           std::int32_t medium, std::int32_t tough,
+                           Duke3DPlayerController &player);
     void FixedUpdate(double deltaSeconds, Duke3DPlayerController &player);
     void SetConRuntime(Duke3DConRuntime *runtime) noexcept { conRuntime_ = runtime; }
 
@@ -187,7 +194,7 @@ private:
         Duke3DActorEffect effect = Duke3DActorEffect::None;
         bool alive = true;
         bool wasHitByWeapon = false;
-        std::int32_t lastWeaponSourceTile = -1;
+        std::int32_t lastDamageSourceTile = -1;
         bool lastMoveHitWall = false;
         bool conFallActiveThisTick = false;
         BuildVector3 homePosition{};
@@ -257,6 +264,7 @@ private:
     std::vector<ImpactEffect> impacts_;
     std::vector<ConEffectParticle> conEffectParticles_;
     std::uint32_t conEffectRandomSeed_ = 0x9e3779b9u;
+    std::uint32_t conHitRadiusRandomSeed_ = 0x85ebca6bu;
     std::vector<std::int32_t> conSpawnedSprites_;
     std::int32_t holodukeSpriteIndex_ = -1;
     double holodukeAnimationTicAccumulator_ = 0.0;

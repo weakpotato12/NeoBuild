@@ -147,17 +147,16 @@ Actor-body native conditions currently include:
   including its projectile splash explosions. Hits from actor projectiles and
   generic radius damage do not set this flag. The signal is consumed for the
   actor's next script update.
-- `ifwasweapon TILE`: compares the actor's most recently recorded player
-  weapon source tile with the numeric tile operand, matching the original
+- `ifwasweapon TILE`: compares the actor's most recently recorded damage
+  source tile with the numeric tile operand, matching the original
   `hittype.picnum == TILE` predicate. The source tile remains available after
-  the one-update `ifhitweapon` flag is consumed and changes when another
-  supported player weapon hits the actor. The current mapping is `KNEE` 2521
-  for kick, `SHOTSPARK1` 2595 for pistol/shotgun/chaingun, `RPG` 2605,
+  the one-update `ifhitweapon` event is consumed and is replaced by a later
+  supported damage source. Player-weapon mappings include `KNEE` 2521 for
+  kick, `SHOTSPARK1` 2595 for pistol/shotgun/chaingun, `RPG` 2605,
   `RADIUSEXPLOSION` 1670 for pipe bombs/trip mines, `SHRINKSPARK` 1646,
   `DEVISTATORBLAST` 1642, `FREEZEBLAST` 1641 and `COOLEXPLOSION1` 1360.
-  These are the original Atomic tile identifiers. The module does not yet
-  model unsupported sources such as the original flame weapon and trip-mine
-  laser beam; this remains a bounded player-weapon mapping, not complete
+  CON `hitradius` records the current source actor tile as well. Original
+  flame and trip-mine laser sources remain unsupported; this is not complete
   original damage-source parity.
 - `ifai`, `ifaction`, `ifmove`: compare the currently selected AI, action
   and move names. AI selection binds its declared action, movement definition
@@ -208,6 +207,16 @@ Actor-body native conditions currently include:
 
 Actor-body native commands currently include:
 
+- `hitradius RADIUS HP1 HP2 HP3 HP4`: applies a bounded radius query to the
+  player and registered gameplay actors in range with line of sight. Horizontal
+  distance selects the original three damage bands: `HP3 <= damage < HP4`
+  inside the first third, `HP2 <= damage < HP3` inside the middle third, and
+  `HP1 <= damage < HP2` in the outer third. Equal band endpoints yield the
+  exact endpoint value. Damage uses a separate deterministic local generator,
+  not the original shared `TRAND` stream. Each affected actor records the
+  source sprite's current tile for `ifwasweapon`. Wall/ceiling damage,
+  breakable props and flammable scenery, original push/knockback, status-list
+  filtering, and exact player/actor damage side effects are not implemented.
 - `strength VALUE`, `addstrength VALUE`, and `killit` to set, adjust or
   remove the current actor.
 - `count VALUE`, `resetcount` and `resetactioncount` for the bounded
@@ -333,8 +342,9 @@ views, complete AI flag semantics, native actor-local physics outside the
 registered-actor fall path, broad projectile/weapon scripting, actor
 unrestricted actor construction and tile-specific spawn initialization,
 advanced audio routing, native wall glass/colour helpers, inventory types other than the
-documented subset, the unrepresented `ifp pkicking` player animation flag,
-sector/wall mutation, rendering, file or native calls,
+documented subset, wall/ceiling and breakable-prop effects from `hitradius`,
+the unrepresented `ifp pkicking` player animation flag, sector/wall mutation,
+rendering, file or native calls,
 multiplayer synchronization, or complete event sequencing. The additional
 predicates listed below are executable within their stated approximations;
 co-op `ifgotweaponce` currently evaluates false because the module has no
@@ -372,8 +382,9 @@ be loaded; it does not prove original runtime behavior.
 startup and event handlers, variable operations and comparisons, nested and
 same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
-visibility inputs, weapon-only `ifhitweapon` signaling and source-tile
-`ifwasweapon` comparisons, floor/ceiling-distance,
+visibility inputs, weapon-only `ifhitweapon` signaling, source-tile
+`ifwasweapon` comparisons, player/actor radial `hitradius` and its
+distance-band regressions, floor/ceiling-distance,
 wall-proximity, previous-wall-hit, three-ray `ifcanshoottarget` and the
 additional predicate group (visibility, projectile, sound, respawn, palette,
 angle, input, space and weapon-source checks), `cactor`, Holoduke inventory and `fall`

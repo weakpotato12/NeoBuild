@@ -11,6 +11,7 @@
 #include <Geometry/BuildGeometry.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -604,7 +605,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                                 bool hitByWeapon,
                                 std::int32_t actorHealth,
                                 bool *ownsActorUpdate,
-                                std::int32_t weaponSourceTile)
+                                std::int32_t damageSourceTile)
 {
     if (ownsActorUpdate) *ownsActorUpdate = false;
     const auto script = actorScripts_.find(tile);
@@ -665,6 +666,12 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::ApplyActorFall &&
                 (!actors_ || !actors_->CanFallFromCon(spriteIndex) ||
                  gravity_ < 0 || gravity_ > 1000000))
+                return false;
+            if (instruction.operation == Operation::ApplyActorHitRadius &&
+                (!actors_ || !actors_->CanApplyConHitRadius(spriteIndex,
+                    instruction.arguments[0], instruction.arguments[1],
+                    instruction.arguments[2], instruction.arguments[3],
+                    instruction.arguments[4])))
                 return false;
             if (instruction.operation == Operation::AddEpisodeKillCredit &&
                 (!episode_ || !actors_ ||
@@ -1506,7 +1513,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 if (!parseValue(tokens[cursor], conditional.compareValue) ||
                     conditional.compareValue < 0 || conditional.compareValue > INT16_MAX)
                     return fail(commandToken, "invalid ifwasweapon tile operand");
-                conditional.nativeCondition = NativeCondition::WeaponSourceTileEquals;
+                conditional.nativeCondition = NativeCondition::DamageSourceTileEquals;
             } else if (operation == "ifpdistl" || operation == "ifpdistg")
             {
                 if (!parseValue(tokens[cursor], conditional.compareValue))
@@ -1772,6 +1779,22 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "addstrength" ? Operation::AddActorStrength
                                               : Operation::AddEpisodeKillCredit;
             cursor += 2;
+        } else if (operation == "hitradius" && cursor + 5 < tokens.size())
+        {
+            for (std::size_t index = 0; index < instruction.arguments.size(); ++index)
+            {
+                if (!parseValue(tokens[cursor + index + 1], instruction.arguments[index]))
+                    return fail(commandToken, "invalid hitradius operand");
+            }
+            const auto &arguments = instruction.arguments;
+            if (arguments[0] <= 0 || arguments[0] > 65535 ||
+                arguments[1] <= 0 || arguments[1] > 1000000 ||
+                arguments[2] < arguments[1] || arguments[2] > 1000000 ||
+                arguments[3] < arguments[2] || arguments[3] > 1000000 ||
+                arguments[4] < arguments[3] || arguments[4] > 1000000)
+                return fail(commandToken, "hitradius requires a positive radius and ordered positive damage bands");
+            instruction.operation = Operation::ApplyActorHitRadius;
+            cursor += 6;
         } else if (operation == "operate")
         {
             instruction.operation = Operation::OperateFromActor;
@@ -2629,6 +2652,13 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         case Operation::ApplyActorFall:
             if (actors_ && actorContext)
                 (void)actors_->ApplyConFall(actorContext->spriteIndex, gravity_);
+            break;
+        case Operation::ApplyActorHitRadius:
+            if (actors_ && actorContext && player_)
+                (void)actors_->ApplyConHitRadius(actorContext->spriteIndex,
+                    instruction.arguments[0], instruction.arguments[1],
+                    instruction.arguments[2], instruction.arguments[3],
+                    instruction.arguments[4], *player_);
             break;
         case Operation::OperateFromActor:
             if (interactions_ && actorContext)

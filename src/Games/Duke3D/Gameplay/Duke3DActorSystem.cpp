@@ -104,6 +104,7 @@ bool Duke3DActorSystem::Initialize(const BuildGameImports &imports, Duke3DSoundB
     impacts_.clear();
     conEffectParticles_.clear();
     conEffectRandomSeed_ = 0x9e3779b9u;
+    conHitRadiusRandomSeed_ = 0x85ebca6bu;
     definitions_.clear();
     killCount_ = 0;
     difficulty_ = 1;
@@ -268,6 +269,8 @@ void Duke3DActorSystem::Shutdown() noexcept
     projectiles_.clear();
     impacts_.clear();
     conSpawnedSprites_.clear();
+    conEffectRandomSeed_ = 0x9e3779b9u;
+    conHitRadiusRandomSeed_ = 0x85ebca6bu;
     killCount_ = 0;
     mapActorsBuilt_ = false;
 }
@@ -400,7 +403,7 @@ std::size_t Duke3DActorSystem::BuildActorsFromMap()
 bool Duke3DActorSystem::ApplyDamage(std::size_t spriteIndex,
                                     std::int32_t amount,
                                     bool byPlayerWeapon,
-                                    std::int32_t weaponSourceTile) noexcept
+                                    std::int32_t damageSourceTile) noexcept
 {
     if (amount <= 0) return false;
 
@@ -420,8 +423,8 @@ bool Duke3DActorSystem::ApplyDamage(std::size_t spriteIndex,
     const std::int32_t finalDamage = static_cast<std::int32_t>(std::min<double>(
         static_cast<double>(INT32_MAX), std::ceil(scaledAmount)));
     actor->wasHitByWeapon = actor->wasHitByWeapon || byPlayerWeapon;
-    if (weaponSourceTile >= 0)
-        actor->lastWeaponSourceTile = weaponSourceTile;
+    if (damageSourceTile >= 0)
+        actor->lastDamageSourceTile = damageSourceTile;
     actor->health = std::max(0, actor->health - finalDamage);
     if (actor->health == 0)
     {
@@ -1106,7 +1109,7 @@ void Duke3DActorSystem::ApplyRadiusDamage(const BuildVector3 &position,
                                           double radius,
                                           std::int32_t damage,
                                           bool byPlayerWeapon,
-                                          std::int32_t weaponSourceTile) noexcept
+                                          std::int32_t damageSourceTile) noexcept
 {
     if (!imports_ || !imports_->world || radius <= 0.0 || damage <= 0)
         return;
@@ -1138,8 +1141,116 @@ void Duke3DActorSystem::ApplyRadiusDamage(const BuildVector3 &position,
         const std::int32_t scaledDamage = std::max(1, static_cast<std::int32_t>(
             std::lround(static_cast<double>(damage) * scale)));
         ApplyDamage(actor.spriteIndex, scaledDamage, byPlayerWeapon,
-                    weaponSourceTile);
+                    damageSourceTile);
     }
+}
+
+bool Duke3DActorSystem::CanApplyConHitRadius(
+    std::size_t sourceSpriteIndex, std::int32_t radius,
+    std::int32_t weakest, std::int32_t weak,
+    std::int32_t medium, std::int32_t tough) const noexcept
+{
+    if (!imports_ || !imports_->world || !imports_->geometry || !imports_->sprites ||
+        radius <= 0 || radius > 65535 ||
+        weakest <= 0 || weakest > weak || weak > medium || medium > tough ||
+        tough > 1000000)
+        return false;
+
+    const BuildSprite *source = imports_->sprites->Get(sourceSpriteIndex);
+    return source && source->texture >= 0 && source->sector >= 0 &&
+        static_cast<std::size_t>(source->sector) < imports_->world->sectors.size();
+}
+
+bool Duke3DActorSystem::ApplyConHitRadius(
+    std::size_t sourceSpriteIndex, std::int32_t radius,
+    std::int32_t weakest, std::int32_t weak,
+    std::int32_t medium, std::int32_t tough,
+    Duke3DPlayerController &player)
+{
+    if (!CanApplyConHitRadius(sourceSpriteIndex, radius, weakest, weak, medium, tough))
+        return false;
+
+    const BuildSprite *source = imports_->sprites->Get(sourceSpriteIndex);
+    if (!source) return false;
+    const BuildWorld &world = *imports_->world;
+    const BuildVector3 sourceOrigin{
+        source->position.x,
+        source->position.y,
+        source->position.z - 12.0 * 256.0
+    };
+    const std::int32_t damageSourceTile = source->texture;
+
+    const auto damageAtDistance = [this, radius, weakest, weak, medium, tough](
+        double distance) mutable
+    {
+        std::int32_t minimum = weakest;
+        std::int32_t maximum = weak;
+        if (distance < static_cast<double>(radius) / 3.0)
+        {
+            minimum = medium;
+            maximum = tough;
+        } else if (distance < static_cast<double>(radius) * (2.0 / 3.0))
+        {
+            minimum = weak;
+            maximum = medium;
+        }
+
+        if (maximum == minimum) ++maximum;
+        conHitRadiusRandomSeed_ =
+            conHitRadiusRandomSeed_ * 1664525u + 1013904223u;
+        return minimum + static_cast<std::int32_t>(
+            conHitRadiusRandomSeed_ % static_cast<std::uint32_t>(maximum - minimum));
+    };
+
+    const std::int32_t playerSpriteIndex = player.GetPlayerSpriteIndex();
+    const BuildSprite *playerSprite = playerSpriteIndex >= 0 &&
+        static_cast<std::size_t>(playerSpriteIndex) < world.sprites.size()
+        ? &world.sprites[static_cast<std::size_t>(playerSpriteIndex)] : nullptr;
+    const std::int32_t playerSector = playerSprite && playerSprite->sector >= 0
+        ? playerSprite->sector : world.camera.sector;
+    const BuildVector3 playerPosition = playerSprite
+        ? playerSprite->position : world.camera.position;
+    if (player.GetState().GetHealth() > 0 && playerSector >= 0 &&
+        static_cast<std::size_t>(playerSector) < world.sectors.size())
+    {
+        const double distance = std::hypot(
+            playerPosition.x - source->position.x,
+            playerPosition.y - source->position.y);
+        if (distance < static_cast<double>(radius))
+        {
+            BuildVector3 playerTarget = playerPosition;
+            playerTarget.z -= 8.0 * 256.0;
+            if (imports_->geometry->CanSee(sourceOrigin, source->sector,
+                                           playerTarget, playerSector))
+                player.Damage(damageAtDistance(distance), Duke3DDamageType::Explosion);
+        }
+    }
+
+    for (const Actor &targetActor : actors_)
+    {
+        if (!targetActor.alive || targetActor.spriteIndex == sourceSpriteIndex)
+            continue;
+        const BuildSprite *target = imports_->sprites->Get(targetActor.spriteIndex);
+        if (!target || target->texture < 0 || target->sector < 0 ||
+            static_cast<std::size_t>(target->sector) >= world.sectors.size())
+            continue;
+
+        const double distance = std::hypot(
+            target->position.x - source->position.x,
+            target->position.y - source->position.y);
+        if (distance >= static_cast<double>(radius))
+            continue;
+
+        BuildVector3 targetPosition = target->position;
+        targetPosition.z -= 8.0 * 256.0;
+        if (!imports_->geometry->CanSee(sourceOrigin, source->sector,
+                                        targetPosition, target->sector))
+            continue;
+
+        const std::int32_t damage = damageAtDistance(distance);
+        (void)ApplyDamage(targetActor.spriteIndex, damage, false, damageSourceTile);
+    }
+    return true;
 }
 
 const BuildSprite *Duke3DActorSystem::GetHolodukeSprite() const noexcept
@@ -1682,6 +1793,7 @@ std::size_t Duke3DActorSystem::GetActiveProjectileCount() const noexcept
 
 void Duke3DActorSystem::ResetTransientState() noexcept
 {
+    conHitRadiusRandomSeed_ = 0x85ebca6bu;
     for (const Projectile &projectile : projectiles_)
         HideProjectileSprite(projectile.spriteIndex);
     for (const ImpactEffect &impact : impacts_)
@@ -2233,7 +2345,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     const bool actorScriptExecuted = conRuntime_ && conRuntime_->RunActor(
         actor.spriteIndex, actor.baseTile, distance, canSeePlayer,
         hitByWeapon, actor.health, &conOwnsActorUpdate,
-        actor.lastWeaponSourceTile);
+        actor.lastDamageSourceTile);
     // CON spawn can append to the world's sprite vector and invalidate the
     // pointer acquired at the start of this update.
     sprite = imports_->sprites->Get(actor.spriteIndex);
