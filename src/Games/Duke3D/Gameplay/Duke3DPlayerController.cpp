@@ -138,6 +138,7 @@ void Duke3DPlayerController::Shutdown() noexcept
     horizontalVelocityX_ = 0;
     horizontalVelocityY_ = 0;
     movementTicAccumulator_ = 0.0;
+    CancelQuickKick();
     jumpingToggle_ = false;
     jumpingCounter_ = 0;
     fallingCounter_ = 0;
@@ -205,6 +206,7 @@ bool Duke3DPlayerController::Respawn() noexcept
     horizontalVelocityX_ = 0;
     horizontalVelocityY_ = 0;
     movementTicAccumulator_ = 0.0;
+    CancelQuickKick();
     jumpingToggle_ = false;
     jumpingCounter_ = 0;
     fallingCounter_ = 0;
@@ -264,6 +266,7 @@ void Duke3DPlayerController::FixedUpdate(double deltaSeconds)
     if (state_.GetHealth() <= 0)
     {
         ClearInputState();
+        CancelQuickKick();
         horizontalVelocityX_ = 0;
         horizontalVelocityY_ = 0;
         verticalVelocity_ = 0;
@@ -275,6 +278,7 @@ void Duke3DPlayerController::FixedUpdate(double deltaSeconds)
         return;
     }
 
+    UpdateQuickKick(step);
     const bool hadHoloduke = state_.HasInventoryItem(Duke3DInventoryItem::Holoduke);
     state_.UpdateTimedEffects(step, false);
     if (hadHoloduke && !state_.HasInventoryItem(Duke3DInventoryItem::Holoduke) &&
@@ -351,11 +355,13 @@ void Duke3DPlayerController::ApplyDmoInput(const BuildDmoInput &input,
     if (state_.GetHealth() <= 0)
     {
         ClearInputState();
+        CancelQuickKick();
         return;
     }
 
     const double step = std::clamp(deltaSeconds, 0.0, 0.1);
     if (step <= 0.0) return;
+    UpdateQuickKick(step);
     constexpr double DmoTicsPerSecond = 26.0;
     const double ticScale = step * DmoTicsPerSecond;
 
@@ -418,9 +424,11 @@ void Duke3DPlayerController::ApplyLegacyDmoTic(const BuildDmoInput &input)
     if (state_.GetHealth() <= 0)
     {
         ClearInputState();
+        CancelQuickKick();
         return;
     }
 
+    UpdateQuickKick(PlayerPhysicsTicSeconds);
     ApplyDmoActionKeys(input.bits);
 
     BuildCamera &camera = imports_->world->camera;
@@ -444,6 +452,56 @@ void Duke3DPlayerController::ApplyLegacyDmoTic(const BuildDmoInput &input)
         ApplyCameraRelativeThrust(input.forward, input.sideways);
     UpdatePlayerSprite();
     imports_->view->SetCamera(camera);
+}
+
+void Duke3DPlayerController::StartQuickKick() noexcept
+{
+    if (state_.GetHealth() <= 0 || quickKickTicks_ > 0)
+        return;
+    quickKickTicks_ = 14;
+    quickKickTicAccumulator_ = 0.0;
+    quickKickAttackPending_ = false;
+}
+
+bool Duke3DPlayerController::IsQuickKicking() const noexcept
+{
+    return quickKickTicks_ > 0;
+}
+
+bool Duke3DPlayerController::ConsumeQuickKickAttack() noexcept
+{
+    const bool pending = quickKickAttackPending_;
+    quickKickAttackPending_ = false;
+    return pending;
+}
+
+void Duke3DPlayerController::CancelQuickKick() noexcept
+{
+    quickKickTicks_ = 0;
+    quickKickTicAccumulator_ = 0.0;
+    quickKickAttackPending_ = false;
+}
+
+void Duke3DPlayerController::UpdateQuickKick(double deltaSeconds) noexcept
+{
+    if (state_.GetHealth() <= 0)
+    {
+        CancelQuickKick();
+        return;
+    }
+    if (quickKickTicks_ <= 0 || deltaSeconds <= 0.0)
+        return;
+
+    quickKickTicAccumulator_ += deltaSeconds * 30.0;
+    while (quickKickTicAccumulator_ + 1.0e-9 >= 1.0 && quickKickTicks_ > 0)
+    {
+        quickKickTicAccumulator_ -= 1.0;
+        --quickKickTicks_;
+        if (quickKickTicks_ == 8)
+            quickKickAttackPending_ = true;
+    }
+    if (quickKickTicks_ == 0)
+        quickKickTicAccumulator_ = 0.0;
 }
 
 const Duke3DPlayerState &Duke3DPlayerController::GetState() const noexcept

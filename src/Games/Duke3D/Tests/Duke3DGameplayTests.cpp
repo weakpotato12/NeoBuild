@@ -1834,9 +1834,9 @@ static void TestConActorSpawn()
 
 
     const std::string moneySource =
-        "actor 32005 42\\n"
-        "    money 3\\n"
-        "enda\\n";
+        "actor 32005 42\n"
+        "    money 3\n"
+        "enda\n";
     Duke3DConRuntime moneyRuntime;
     Require(moneyRuntime.LoadFromText(imports, player, interactions, actors,
                                       moneySource, &error),
@@ -1866,16 +1866,16 @@ static void TestConActorSpawn()
 
     const BuildCamera cameraBeforeSleepTest = world.camera;
     const std::string sleepSource =
-        "gamevar sleep_started 0 2\\n"
-        "gamevar sleep_updates 0 2\\n"
-        "actor 32005 42\\n"
-        "    addvar sleep_updates 1\\n"
-        "    ifvare sleep_started 0\\n"
-        "    {\\n"
-        "        sleeptime 2\\n"
-        "        setvar sleep_started 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar sleep_started 0 2\n"
+        "gamevar sleep_updates 0 2\n"
+        "actor 32005 42\n"
+        "    addvar sleep_updates 1\n"
+        "    ifvare sleep_started 0\n"
+        "    {\n"
+        "        sleeptime 2\n"
+        "        setvar sleep_started 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime sleepRuntime;
     Require(sleepRuntime.LoadFromText(imports, player, interactions, actors,
                                       sleepSource, &error),
@@ -1921,6 +1921,34 @@ static void TestConActorSpawn()
                 !actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)),
             "zero sleeptime clears the actor sleep state");
     world.camera = cameraBeforeSleepTest;
+
+    const std::string pkickSource =
+        "gamevar pkick_seen 0 2\n"
+        "actor 32005 42\n"
+        "    pkick\n"
+        "    ifp pkicking setvar pkick_seen 1\n"
+        "enda\n";
+    Duke3DConRuntime pkickRuntime;
+    Require(pkickRuntime.LoadFromText(imports, player, interactions, actors,
+                                      pkickSource, &error),
+            "CON pkick and ifp pkicking script compiles");
+    actors.SetConRuntime(&pkickRuntime);
+    Require(pkickRuntime.RunActor(static_cast<std::size_t>(parentIndex), 32005, 512.0) &&
+                player.IsQuickKicking() &&
+                pkickRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                              "pkick_seen") == 1,
+            "pkick starts the timed quick-kick state visible to ifp pkicking");
+    for (int tic = 0; tic < 5; ++tic)
+        player.FixedUpdate(1.0 / 30.0);
+    Require(player.IsQuickKicking() && !player.ConsumeQuickKickAttack(),
+            "quick kick does not emit its hit before eight tics remain");
+    player.FixedUpdate(1.0 / 30.0);
+    Require(player.IsQuickKicking() && player.ConsumeQuickKickAttack(),
+            "quick kick emits its KNEE hit event at eight remaining tics");
+    for (int tic = 0; tic < 8; ++tic)
+        player.FixedUpdate(1.0 / 30.0);
+    Require(!player.IsQuickKicking(),
+            "quick kick finishes after its fourteen-tic sequence");
 
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
@@ -2209,6 +2237,27 @@ static void TestWeaponAndInventoryFramework()
         weapons.FixedUpdate(0.1);
     Require(weapons.GetActiveMineCount() == 0,
             "trip mine detonates after an actor enters its trigger radius");
+
+    weapons.ResetTransientState();
+    imports.sprites->Get(static_cast<std::size_t>(targetIndex))->position.x = 80.0;
+    const std::int32_t healthBeforeQuickKick =
+        actors.GetHealth(static_cast<std::size_t>(targetIndex));
+    weapons.QuickKick();
+    for (int tic = 0; tic < 6; ++tic)
+    {
+        player.FixedUpdate(1.0 / 30.0);
+        weapons.FixedUpdate(1.0 / 30.0);
+    }
+    Require(actors.GetHealth(static_cast<std::size_t>(targetIndex)) < healthBeforeQuickKick &&
+                player.IsQuickKicking(),
+            "the timed quick-kick impact reaches the weapon system and applies KNEE damage");
+    for (int tic = 0; tic < 8; ++tic)
+    {
+        player.FixedUpdate(1.0 / 30.0);
+        weapons.FixedUpdate(1.0 / 30.0);
+    }
+    Require(!player.IsQuickKicking(),
+            "weapon-driven quick kick exits its active state after fourteen tics");
 
     state.AddInventory(Duke3DInventoryItem::Medkit, 1);
     state.AddInventory(Duke3DInventoryItem::Steroids, 1);
@@ -3775,17 +3824,16 @@ static void TestScriptRuntime()
         "actor 1680 42\n"
         "    addphealth 5\n"
         "    ifp pshrunk addphealth 100\n"
-        "    ifp pkicking addphealth 100\n"
         "enda\n";
     Duke3DConRuntime unsupportedPlayerFlagCon;
     Require(unsupportedPlayerFlagCon.LoadFromText(imports, player, interactions, actors,
                                                     unsupportedPlayerFlagSource, &error),
-            "unrepresented pshrunk and pkicking flags remain parseable");
+            "unrepresented pshrunk flag remains parseable");
     const std::int32_t healthBeforeUnsupportedPlayerFlag = player.GetState().GetHealth();
     Require(!unsupportedPlayerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
                 player.GetState().GetHealth() == healthBeforeUnsupportedPlayerFlag &&
-                unsupportedPlayerFlagCon.GetUnsupportedCommandCount() == 2,
-            "unrepresented pshrunk and pkicking fail actor preflight without running a supported prefix");
+                unsupportedPlayerFlagCon.GetUnsupportedCommandCount() == 1,
+            "unrepresented pshrunk fails actor preflight without running a supported prefix");
 
     Require(player.GetMutableState().RestoreSaveData(playerBeforeConPickups),
             "player state is restored after CON pickup tests");

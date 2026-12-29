@@ -221,6 +221,15 @@ void Duke3DWeaponSystem::FixedUpdate(double deltaSeconds)
     fireAnimationRemaining_ = std::max(0.0, fireAnimationRemaining_ - step);
     switchRemaining_ = std::max(0.0, switchRemaining_ - step);
     UpdateProjectiles(step);
+    if (player_->ConsumeQuickKickAttack())
+    {
+        const WeaponProfile kickProfile = GetProfile(Duke3DWeapon::Kick);
+        if (kickProfile.supported)
+        {
+            PlaySound(GetDefaultFireSound(Duke3DWeapon::Kick));
+            FireHitscan(kickProfile);
+        }
+    }
 
     if (state_ == Duke3DWeaponState::Switching)
     {
@@ -249,6 +258,7 @@ void Duke3DWeaponSystem::FixedUpdate(double deltaSeconds)
 
 void Duke3DWeaponSystem::ResetTransientState() noexcept
 {
+    if (player_) player_->CancelQuickKick();
     for (const Projectile &projectile : projectiles_)
         HideProjectileSprite(projectile.spriteIndex);
     for (const Projectile &impact : impacts_)
@@ -293,18 +303,10 @@ bool Duke3DWeaponSystem::IsHolstered() const noexcept
 void Duke3DWeaponSystem::QuickKick()
 {
     if (!player_ || !imports_) return;
-    Duke3DPlayerState &playerState = player_->GetMutableState();
-    const Duke3DWeapon previousWeapon = playerState.GetCurrentWeapon();
-    if (!playerState.SelectWeapon(Duke3DWeapon::Kick)) return;
-
     holstered_ = false;
-    const bool fired = FireCurrentWeapon();
-    playerState.SelectWeapon(previousWeapon);
     fireHeld_ = false;
     fireRequested_ = false;
-    fireAnimationRemaining_ = 0.0;
-    state_ = Duke3DWeaponState::Ready;
-    if (!fired) fireCooldown_ = 0.0;
+    player_->StartQuickKick();
 }
 
 bool Duke3DWeaponSystem::IsFiring() const noexcept

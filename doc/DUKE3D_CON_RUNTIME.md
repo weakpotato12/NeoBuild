@@ -346,7 +346,7 @@ registered-actor fall path, broad projectile/weapon scripting, actor
 unrestricted actor construction and tile-specific spawn initialization,
 advanced audio routing, native wall glass/colour helpers, inventory types other than the
 documented subset, wall/ceiling and breakable-prop effects from `hitradius`,
-the unrepresented `ifp pkicking` player animation flag, sector/wall mutation,
+sector/wall mutation,
 rendering, file or native calls,
 multiplayer synchronization, or complete event sequencing. The additional
 predicates listed below are executable within their stated approximations;
@@ -396,6 +396,13 @@ The sleep state and timer are included in save version 15; readers remain
 compatible with versions 7 through 14. This is a bounded single-player
 emulation of the original status-2 / `movefta` lifecycle, not an exact status
 linked-list or multiplayer implementation.
+
+`pkick` starts a 14-tic single-player quick-kick state when one is not already
+active. At eight remaining tics, the weapon system emits a KNEE hitscan hit
+using source tile 2521. `ifp pkicking` observes the active timer. The original
+weapon/camera animation and multiplayer ownership are not implemented;
+`pshrunk` remains unsupported because the player model does not expose the
+original player shrink state.
 
 ## Regression coverage
 

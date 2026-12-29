@@ -61,7 +61,7 @@ bool IsSupportedPlayerFlag(const std::string &flag)
         "palive", "pdead", "pfacing", "phigher",
         "pwalking", "pwalkingback", "prunning", "prunningback",
         "pjumping", "pducking", "ponsteroids", "pstanding",
-        "pjetpack", "ponground", "pfalling"
+        "pjetpack", "ponground", "pfalling", "pkicking"
     };
     return supportedFlags.find(flag) != supportedFlags.end();
 }
@@ -693,6 +693,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::SetActorSleepTime &&
                 (!actors_ || !actors_->CanSetActorSleepTime(spriteIndex, instruction.value)))
                 return false;
+            if (instruction.operation == Operation::StartPlayerQuickKick && !player_)
+                return false;
             if (instruction.operation == Operation::SpawnConDebris ||
                 instruction.operation == Operation::SpawnConGuts)
             {
@@ -1295,7 +1297,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "killit" || operation == "resetactioncount" ||
             operation == "resetcount" || operation == "stop" ||
             operation == "operate" || operation == "randomangle" ||
-            operation == "pkick" || operation == "wackplayer" ||
+            operation == "wackplayer" ||
             operation == "resetplayer" || operation == "headaspl" ||
             operation == "nullop" || operation == "pstomp")
             return 0;
@@ -1785,6 +1787,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "addstrength" ? Operation::AddActorStrength
                                               : Operation::AddEpisodeKillCredit;
             cursor += 2;
+        } else if (operation == "pkick")
+        {
+            instruction.operation = Operation::StartPlayerQuickKick;
+            ++cursor;
         } else if (operation == "sleeptime")
         {
             if (cursor + 1 >= tokens.size() ||
@@ -2439,6 +2445,8 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                         condition = player_->IsGrounded();
                     else if (flag == "pfalling")
                         condition = player_->IsFalling();
+                    else if (flag == "pkicking")
+                        condition = player_->IsQuickKicking();
                     break;
                 }
                 case NativeCondition::CanSeePlayer:
@@ -2805,6 +2813,9 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actors_ && actorContext)
                 (void)actors_->SetActorSleepTime(actorContext->spriteIndex,
                                                  instruction.value);
+            break;
+        case Operation::StartPlayerQuickKick:
+            if (player_) player_->StartQuickKick();
             break;
         case Operation::SpawnConDebris:
         case Operation::SpawnConGuts:

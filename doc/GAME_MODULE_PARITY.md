@@ -39,7 +39,7 @@ Keep edition data separate. Never claim that shareware testing validates registe
 |---|---|---|
 | Original CON runtime (GAMEDEF.C) | A bounded independent `GAME.CON` lexer/parser/runtime for includes, definitions, quotes, states, startup and selected events; nested and same-line conditional control flow; per-tile `actor` and limited `useractor` dispatch with initial action/move defaults and supported named/numeric movement flags; actor-context `ifp` player-state flags (`palive`, `pdead`, `pfacing`,
 `phigher`, movement/jump/duck/ground/fall, steroids and jetpack;
-`pshrunk`/`pkicking` remain unsupported), `ifpdistl`/`ifpdistg`, floor/ceiling-distance,
+`pkicking` (with `pshrunk` still unsupported)), `ifpdistl`/`ifpdistg`, floor/ceiling-distance,
 `ifawayfromwall` and previous-wall-hit `ifnotmoving` predicates,
 geometry-backed `ifcansee`, bounded randomized-height `ifcanseetarget` and
 three-ray `ifcanshoottarget`, player-weapon-only `ifhitweapon`,
@@ -54,7 +54,7 @@ ranged-projectile shoot, bounded projectile dodge,
 numbered actor sound and
 live sprite size/cstat/palette/clip-distance commands, transient `money`
 scatter, per-actor `sleeptime` sleep/wake state with save-version-15
-persistence, actor-context nearby-sector `operate` through registered world rules,
+persistence, timed single-player `pkick` with `ifp pkicking`, actor-context nearby-sector `operate` through registered world rules,
 signed episode kill
 credit plus actorstayput clearing via `addkills`, nearest-scope actor-script
 `break`,
@@ -63,7 +63,8 @@ stock `gamestartup` gravity settings (gravity value only) and registered-actor
 exact movement/tic-counter semantics, original weapon hitscan effects, hitradius wall/prop damage, SHRINKSPARK's special shrink effect, knockback and shared RNG ordering, unrestricted projectile and actor construction,
 original tile-specific spawn initialization and setup for effects, pickups and
 interactions, original money-item physics/collection and shared RNG ordering, full
-multiplayer sleep/wake status-list behavior, bounded debris/guts particles and the one-operand `lotsofglass`
+multiplayer sleep/wake status-list behavior and multiplayer quick-kick ownership/
+animation, bounded debris/guts particles and the one-operand `lotsofglass`
 sprite-glass effect; native wall glass/colour helper parity,
 tile-changing `cactor` with save-version-13 persistence, the 2400-tic Holoduke
 inventory timer and a saved single-player transient decoy (original multiplayer
