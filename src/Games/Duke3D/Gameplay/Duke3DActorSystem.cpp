@@ -1611,6 +1611,15 @@ bool Duke3DActorSystem::ApplyConHitRadius(
             conHitRadiusRandomSeed_ % static_cast<std::uint32_t>(maximum - minimum));
     };
 
+    const auto knockbackSpeedAtDistance = [radius](double distance)
+    {
+        const double maximumSpeed = std::min(128.0,
+            static_cast<double>(radius) * 0.0625);
+        const double falloff = std::clamp(
+            1.0 - distance / static_cast<double>(radius), 0.0, 1.0);
+        return maximumSpeed * falloff;
+    };
+
     const std::int32_t playerSpriteIndex = player.GetPlayerSpriteIndex();
     const BuildSprite *playerSprite = playerSpriteIndex >= 0 &&
         static_cast<std::size_t>(playerSpriteIndex) < world.sprites.size()
@@ -1622,31 +1631,35 @@ bool Duke3DActorSystem::ApplyConHitRadius(
     if (player.GetState().GetHealth() > 0 && playerSector >= 0 &&
         static_cast<std::size_t>(playerSector) < world.sectors.size())
     {
-        const double distance = std::hypot(
-            playerPosition.x - source->position.x,
-            playerPosition.y - source->position.y);
+        const double dx = playerPosition.x - source->position.x;
+        const double dy = playerPosition.y - source->position.y;
+        const double distance = std::hypot(dx, dy);
         if (distance < static_cast<double>(radius))
         {
             BuildVector3 playerTarget = playerPosition;
             playerTarget.z -= 8.0 * 256.0;
             if (imports_->geometry->CanSee(sourceOrigin, source->sector,
                                            playerTarget, playerSector))
+            {
                 player.Damage(damageAtDistance(distance), Duke3DDamageType::Explosion);
+                player.ApplyRadialKnockback({ dx, dy },
+                    knockbackSpeedAtDistance(distance));
+            }
         }
     }
 
-    for (const Actor &targetActor : actors_)
+    for (Actor &targetActor : actors_)
     {
         if (!targetActor.alive || targetActor.spriteIndex == sourceSpriteIndex)
             continue;
-        const BuildSprite *target = imports_->sprites->Get(targetActor.spriteIndex);
+        BuildSprite *target = imports_->sprites->Get(targetActor.spriteIndex);
         if (!target || target->texture < 0 || target->sector < 0 ||
             static_cast<std::size_t>(target->sector) >= world.sectors.size())
             continue;
 
-        const double distance = std::hypot(
-            target->position.x - source->position.x,
-            target->position.y - source->position.y);
+        const double dx = target->position.x - source->position.x;
+        const double dy = target->position.y - source->position.y;
+        const double distance = std::hypot(dx, dy);
         if (distance >= static_cast<double>(radius))
             continue;
 
@@ -1658,6 +1671,32 @@ bool Duke3DActorSystem::ApplyConHitRadius(
 
         const std::int32_t damage = damageAtDistance(distance);
         (void)ApplyDamage(targetActor.spriteIndex, damage, false, damageSourceTile);
+
+        // CON-controlled and native AI actors share this collision-clipped
+        // outward shove. It is deliberately a one-tic approximation rather
+        // than Atomic's mass-, vertical- and status-list-dependent impulse.
+        if (targetActor.alive && distance > 1.0)
+        {
+            const double pushSpeed = knockbackSpeedAtDistance(distance);
+            if (pushSpeed > 0.01)
+            {
+                const Duke3DActorDefinition *definition =
+                    FindDefinition(targetActor.baseTile);
+                const double collisionRadius = definition
+                    ? definition->collisionRadius : 64.0;
+                const BuildMoveResult pushed = imports_->geometry->ClipMove(
+                    target->position, target->sector,
+                    { dx / distance * pushSpeed, dy / distance * pushSpeed },
+                    collisionRadius, 66.0 * 256.0, 0.0, ActorClipMask);
+                if (targetActor.stayPutSector < 0 ||
+                    pushed.sector == targetActor.stayPutSector)
+                {
+                    target->position = pushed.position;
+                    target->sector = static_cast<std::int16_t>(pushed.sector);
+                    targetActor.lastMoveHitWall = pushed.hitWall >= 0;
+                }
+            }
+        }
     }
 
     // Registered breakables and explosives take the same damage path as
@@ -1693,7 +1732,6 @@ bool Duke3DActorSystem::ApplyConHitRadius(
     }
     return true;
 }
-
 const BuildSprite *Duke3DActorSystem::GetHolodukeSprite() const noexcept
 {
     if (!imports_ || !imports_->sprites || holodukeSpriteIndex_ < 0)

@@ -43,8 +43,8 @@ Keep edition data separate. Never claim that shareware testing validates registe
 `ifawayfromwall` and previous-wall-hit `ifnotmoving` predicates,
 geometry-backed `ifcansee`, bounded randomized-height `ifcanseetarget` and
 three-ray `ifcanshoottarget`, player-weapon-only `ifhitweapon`,
-source-tile `ifwasweapon` and player/registered-actor radial
-`hitradius`, read-only
+source-tile `ifwasweapon` and player/registered-actor/registered-prop radial
+`hitradius` with bounded knockback, read-only
 projectile-near and actor-owned-no-sound checks, respawn/inventory/palette/
 angle/space predicates, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifinwater`/`ifoutside` and
 `ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, directional CON action definitions and relative frame playback for documented 2/3/4/5/7/8/9/12/16 view layouts with mirrored sprite flags, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned

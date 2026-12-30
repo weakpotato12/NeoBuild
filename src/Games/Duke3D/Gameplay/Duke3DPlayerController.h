@@ -44,6 +44,8 @@ public:
             static_cast<double>(horizontalVelocityY_)
         };
     }
+    void ApplyRadialKnockback(const BuildVector2 &direction,
+                              double speed) noexcept;
     bool IsGrounded() const noexcept;
     bool IsJumping() const noexcept { return jumpingCounter_ > 0; }
     bool IsFalling() const noexcept

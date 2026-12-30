@@ -275,18 +275,24 @@ Actor-body native conditions currently include:
 Actor-body native commands currently include:
 
 - `hitradius RADIUS HP1 HP2 HP3 HP4`: applies a bounded radius query to the
-  player and registered gameplay actors in range with line of sight. Horizontal
-  distance selects the original three damage bands: `HP3 <= damage < HP4`
-  inside the first third, `HP2 <= damage < HP3` inside the middle third, and
-  `HP1 <= damage < HP2` in the outer third. Equal band endpoints yield the
-  exact endpoint value. Damage uses a separate deterministic local generator,
-  not the original shared `TRAND` stream. Each affected actor records the
-  source tile for `ifwasweapon`: RPG sources retain tile 2605 and ordinary
-  radius damage records RADIUSEXPLOSION tile 1670. SHRINKSPARK tile 1646 is
-  rejected because the original command applies a shrink effect instead of
-  ordinary HP damage. Wall/ceiling damage,
-  breakable props and flammable scenery, original push/knockback, status-list
-  filtering, and exact player/actor damage side effects are not implemented.
+  live player, registered gameplay actors and registered breakable/explosive
+  world objects in range with line of sight. Horizontal distance selects the
+  original three damage bands: `HP3 <= damage < HP4` inside the first third,
+  `HP2 <= damage < HP3` inside the middle third, and `HP1 <= damage < HP2`
+  in the outer third. Equal band endpoints yield the exact endpoint value.
+  Damage uses a separate deterministic local generator, not the original
+  shared `TRAND` stream. Each affected actor records the source tile for
+  `ifwasweapon`: RPG sources retain tile 2605 and ordinary radius damage
+  records RADIUSEXPLOSION tile 1670. Registered props use their normal damage
+  path, preserving broken tiles, save state and explosive chain reactions.
+  The player receives a bounded horizontal impulse through the normal movement
+  velocity/friction path; registered actors receive a collision-clipped
+  one-tic outward shove. These are clean-room knockback approximations, not
+  Atomic's exact mass-, vertical- and status-list-dependent behavior.
+  SHRINKSPARK tile 1646 is rejected because the original command applies a
+  shrink effect instead of ordinary HP damage. Wall/ceiling damage, flammable
+  scenery, status-list filtering and exact player/actor damage side effects
+  remain incomplete.
 - `strength VALUE`, `addstrength VALUE`, and `killit` to set, adjust or
   remove the current actor.
 - `count VALUE`, `resetcount` and `resetactioncount` for the bounded

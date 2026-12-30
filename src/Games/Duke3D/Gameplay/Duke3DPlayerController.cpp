@@ -873,6 +873,38 @@ void Duke3DPlayerController::Damage(std::int32_t amount, Duke3DDamageType type) 
     damageFlashRemaining_ = 0.35;
 }
 
+void Duke3DPlayerController::ApplyRadialKnockback(
+    const BuildVector2 &direction, double speed) noexcept
+{
+    if (!imports_ || !imports_->world || state_.GetHealth() <= 0 ||
+        !std::isfinite(direction.x) || !std::isfinite(direction.y) ||
+        !std::isfinite(speed) || speed <= 0.0)
+        return;
+
+    const double length = std::hypot(direction.x, direction.y);
+    if (length <= 1.0e-6)
+        return;
+
+    // Feed the blast impulse into the same velocity and friction model as
+    // ordinary movement. The caller supplies a bounded BUILD-units-per-tic
+    // speed so a chain reaction cannot create unbounded player velocity.
+    constexpr double MaximumImpulseSpeed = 128.0;
+    constexpr double MaximumVelocity =
+        MaximumImpulseSpeed * PlayerVelocityPositionScale;
+    const double impulse = std::clamp(speed, 0.0, MaximumImpulseSpeed) *
+        PlayerVelocityPositionScale;
+    const double velocityX = std::clamp(
+        static_cast<double>(horizontalVelocityX_) +
+            direction.x / length * impulse,
+        -MaximumVelocity, MaximumVelocity);
+    const double velocityY = std::clamp(
+        static_cast<double>(horizontalVelocityY_) +
+            direction.y / length * impulse,
+        -MaximumVelocity, MaximumVelocity);
+    horizontalVelocityX_ = static_cast<std::int64_t>(std::llround(velocityX));
+    horizontalVelocityY_ = static_cast<std::int64_t>(std::llround(velocityY));
+}
+
 float Duke3DPlayerController::GetDamageFlashAlpha() const noexcept
 {
     return static_cast<float>(std::clamp(damageFlashRemaining_ / 0.35, 0.0, 1.0));

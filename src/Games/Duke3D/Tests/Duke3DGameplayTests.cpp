@@ -5401,6 +5401,7 @@ static void TestConHitRadiusWorldObjects()
             "engine initializes for CON radius-prop test");
     BuildWorld &world = engine.GetWorld();
     BuildTestRoom(world);
+    world.camera.position = { -768.0, 0.0, -1536.0 };
     BuildGameImports imports = MakeGameImports(engine.GetImports());
 
     BuildSprite source;
@@ -5438,15 +5439,21 @@ static void TestConHitRadiusWorldObjects()
     Require(decorativeIndex >= 0, "unregistered decorative prop is created");
 
     BuildSprite explosive = nearProp;
-    explosive.position.x = 600.0;
+    explosive.position = { 400.0, 700.0, 8192.0 };
     explosive.texture = 32084;
     const std::int32_t explosiveIndex = imports.sprites->Create(explosive);
     Require(explosiveIndex >= 0, "radius-damage explosive prop is created");
     BuildSprite chainedExplosive = explosive;
-    chainedExplosive.position.x = 900.0;
+    chainedExplosive.position = { 800.0, 700.0, 8192.0 };
     const std::int32_t chainedExplosiveIndex =
         imports.sprites->Create(chainedExplosive);
     Require(chainedExplosiveIndex >= 0, "nearby chain-reaction explosive is created");
+
+    BuildSprite targetActor = nearProp;
+    targetActor.position = { 768.0, 0.0, 8192.0 };
+    targetActor.texture = 32085;
+    const std::int32_t targetActorIndex = imports.sprites->Create(targetActor);
+    Require(targetActorIndex >= 0, "radial knockback target actor is created");
 
     Duke3DPlayerController player;
     Require(player.Initialize(imports),
@@ -5460,10 +5467,17 @@ static void TestConHitRadiusWorldObjects()
     Duke3DActorSystem actors;
     Require(actors.Initialize(imports),
             "actor system initializes for CON radius-prop test");
+    Duke3DActorDefinition passiveTarget;
+    passiveTarget.tile = 32085;
+    passiveTarget.health = 40;
+    passiveTarget.attackType = Duke3DActorAttackType::Passive;
+    Require(actors.RegisterDefinition(passiveTarget),
+            "passive actor definition accepts a radial knockback target");
     Require(actors.EnsureConActorDefinition(32080, 40) &&
                 actors.RegisterConActorSprites() &&
-                actors.IsActor(static_cast<std::size_t>(sourceIndex)),
-            "CON radius source is registered as a live actor");
+                actors.IsActor(static_cast<std::size_t>(sourceIndex)) &&
+                actors.IsActor(static_cast<std::size_t>(targetActorIndex)),
+            "CON radius source and passive target are registered as live actors");
 
     Duke3DWorldObjectSystem objects;
     Require(objects.Initialize(imports, player, simulation, actors),
@@ -5492,6 +5506,11 @@ static void TestConHitRadiusWorldObjects()
     actors.SetConRuntime(&runtime);
     actors.FixedUpdate(1.0 / 30.0, player);
 
+    Require(player.GetHorizontalVelocity().x < 0.0,
+            "hitradius pushes the player outward through normal movement velocity");
+    Require(world.sprites[static_cast<std::size_t>(targetActorIndex)].position.x >
+                targetActor.position.x,
+            "hitradius applies a collision-clipped outward shove to registered actors");
     Require(world.sprites[static_cast<std::size_t>(nearPropIndex)].texture == 32082,
             "hitradius destroys a registered breakable prop inside its radius");
     Require(world.sprites[static_cast<std::size_t>(farPropIndex)].texture == 32081,
