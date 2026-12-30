@@ -3517,6 +3517,11 @@ static void TestScriptRuntime()
     passiveUserActorSprite.position.y += 1024.0;
     world.sprites.push_back(passiveUserActorSprite);
     const std::size_t passiveUserActorIndex = world.sprites.size() - 1;
+    BuildSprite combinedUserActorSprite = conActor;
+    combinedUserActorSprite.texture = 32004;
+    combinedUserActorSprite.position.y += 1280.0;
+    world.sprites.push_back(combinedUserActorSprite);
+    const std::size_t combinedUserActorIndex = world.sprites.size() - 1;
     BuildSprite rangedConActor = conActor;
     rangedConActor.texture = 1820;
     rangedConActor.position.x += 16384.0;
@@ -5181,6 +5186,8 @@ static void TestScriptRuntime()
         "    state inner_state\n"
         "enda\n"
         "useractor item 32003 20\n"
+        "enda\n"
+        "useractor 3 32004 20\n"
         "enda\n";
     Duke3DConRuntime userActorCon;
     Require(userActorCon.LoadFromText(imports, player, interactions, actors,
@@ -5196,6 +5203,10 @@ static void TestScriptRuntime()
                 !actors.IsBadGuy(passiveUserActorIndex) &&
                 actors.IsActorNotStayPut(passiveUserActorIndex),
             "useractor type 0 remains passive and does not acquire the stay-put restriction");
+    Require(actors.IsActor(combinedUserActorIndex) &&
+                actors.IsBadGuy(combinedUserActorIndex) &&
+                !actors.IsActorNotStayPut(combinedUserActorIndex),
+            "numeric useractor type 3 combines hostile and stay-put bits");
     Require(userActorCon.RunActor(userActorIndex, 32000, 100.0),
             "useractor tile invokes its declared state program");
     std::int32_t userActorFrame = 0;
