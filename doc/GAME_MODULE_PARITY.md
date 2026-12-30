@@ -68,7 +68,7 @@ money-item scoring/collection, full
 multiplayer sleep/wake status-list behavior and multiplayer quick-kick ownership/
 animation, bounded debris/guts and one-operand `lotsofglass` sprite-glass particles
 with original tile family/palette and bounded transient ownership; remaining
-particle physics/shared-RNG differences and native wall/ceiling glass/colour helper parity,
+particle physics/shared-RNG and glass-break sound details,
 tile-changing `cactor` with save-version-13 persistence, the 2400-tic Holoduke
 inventory timer and a saved single-player transient decoy (original multiplayer
 ownership, hologram animation/fall and network synchronization remain open),

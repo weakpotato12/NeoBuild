@@ -741,6 +741,16 @@ void Duke3DWeaponSystem::FireHitscan(const WeaponProfile &profile)
             ProjectileClipMask);
         if (!hit.hit) continue;
         PlaySound("bullet_impact", &hit.position, hit.sector);
+        if (worldObjects_ && hit.type == BuildRayHit::Type::Wall)
+        {
+            (void)worldObjects_->ApplyWallImpact(hit.wall, hit.position, hit.sector);
+            continue;
+        }
+        if (worldObjects_ && hit.type == BuildRayHit::Type::Ceiling)
+        {
+            (void)worldObjects_->ApplyCeilingImpact(hit.sector);
+            continue;
+        }
         if (hit.type != BuildRayHit::Type::Sprite || hit.sprite < 0)
             continue;
 
@@ -1091,6 +1101,10 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
                                           projectile.weaponSourceTile) && worldObjects_)
                     worldObjects_->ApplyDamage(spriteIndex, projectile.damage);
             }
+            if (worldObjects_ && hit.type == BuildRayHit::Type::Wall)
+                (void)worldObjects_->ApplyWallImpact(hit.wall, hit.position, hit.sector);
+            else if (worldObjects_ && hit.type == BuildRayHit::Type::Ceiling)
+                (void)worldObjects_->ApplyCeilingImpact(hit.sector);
             ShowImpact(projectile, projectile.position, projectile.sector);
             projectile.active = false;
             continue;
@@ -1146,6 +1160,9 @@ void Duke3DWeaponSystem::Explode(const Projectile &projectile)
     actors_->ApplyRadiusDamage(projectile.position, projectile.sector,
         projectile.explosionRadius, projectile.damage, true,
         projectile.weaponSourceTile);
+    if (worldObjects_)
+        (void)worldObjects_->ApplyRadiusGlassDamage(
+            projectile.position, projectile.sector, projectile.explosionRadius);
     PlaySound("explosion", &projectile.position, projectile.sector);
 }
 

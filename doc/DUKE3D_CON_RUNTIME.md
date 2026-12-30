@@ -330,18 +330,23 @@ Actor-body native commands currently include:
   actor definitions still use the bounded pool of up to 128 transient visual
   sprites, which are not saved. Original tile-specific initializers, complete
   status/action setup, specialized pickup or interaction registration and
-  unrestricted actor construction and native wall/ceiling glass-fragment helpers remain unsupported.
+  unrestricted actor construction remains unsupported.
 - `debris TILE COUNT` and `guts TILE COUNT` create bounded transient pieces
   with deterministic tile variation, parent/player ownership, gravity, wall
   clipping and floor/ceiling bounce.
 - `lotsofglass COUNT` dispatches to the stock `spriteglass` behavior using
   `GLASSPIECES` tiles 1031–1033, 36×36 repeats, the source palette, randomized
-  shade and the original horizontal/vertical launch ranges. `lotsofcolourglass`
-  is an internal game-code effect helper, not a stock CON instruction; native
-  wall/ceiling glass helper behavior remains a separate unsupported area. All three effect
-  commands share a 64-per-command and 256-active-particle cap; expired sprite
-  slots are reused and effects are excluded from save files. Random-number
-  sequencing and the full original particle physics remain approximations.
+  shade and the original horizontal/vertical launch ranges. Native world
+  impacts now break masked `GLASS` overlays (503 to 504), clear both sides of
+  linked glass walls, shatter `STAINGLASS1` overlays with bounded palette
+  variation, and replace the six stock wall/ceiling light tiles with busted
+  variants. Hitscan, moving projectiles, explosive radius damage and CON
+  `hitradius` dispatch these impacts. Wall fragments are distributed across
+  the hit wall; ceiling fragments are placed around the sector perimeter.
+  `lotsofcolourglass` remains an internal game-code helper, not a stock CON
+  instruction. The shared transient pool allows 64 particles per batch and
+  256 active particles. Exact shared-`TRAND` ordering, sound routing and
+  particle physics remain approximations.
 - `shoot TILE` launches a moving projectile through the actor system when
   the executing actor has a configured ranged projectile definition. The
   operand selects the visual tile; projectile speed, damage and impact behavior
@@ -422,9 +427,9 @@ variable persistence/serialization, network replication, exact action-view
 boundary/tic ordering and interpolation, complete AI flag semantics, native
 actor-local physics outside the registered-actor fall path, broad projectile/weapon
 scripting, unrestricted actor construction and tile-specific spawn initialization,
-advanced audio routing, native wall glass/colour helpers, inventory types other
-than the documented subset, native wall/ceiling break helpers from `hitradius`,
-sector mutation, rendering, file or native calls, multiplayer synchronization,
+advanced audio routing and exact shared-`TRAND` glass sound/particle ordering,
+inventory types other than the documented subset, sector mutation, rendering,
+file or native calls, multiplayer synchronization,
 or complete event sequencing.
 The additional
 predicates listed below are executable within their stated approximations;

@@ -1729,6 +1729,8 @@ bool Duke3DActorSystem::ApplyConHitRadius(
 
             (void)worldObjects_->ApplyDamage(index, damageAtDistance(distance));
         }
+        (void)worldObjects_->ApplyRadiusGlassDamage(
+            sourceOrigin, source->sector, static_cast<double>(radius));
     }
     return true;
 }
@@ -1945,6 +1947,186 @@ bool Duke3DActorSystem::SpawnConGlass(
         };
         particle.remaining = ConEffectLifetime;
         conEffectParticles_.push_back(particle);
+    }
+    return true;
+}
+
+bool Duke3DActorSystem::SpawnGlassFragmentsAt(
+    const BuildVector3 &position, std::int32_t sectorIndex, std::int32_t count,
+    std::uint8_t palette, bool colorizedPalette, bool ceilingShards,
+    std::int32_t ownerSpriteIndex)
+{
+    if (!imports_ || !imports_->world || !imports_->sprites ||
+        !std::isfinite(position.x) || !std::isfinite(position.y) ||
+        !std::isfinite(position.z) || sectorIndex < 0 ||
+        static_cast<std::size_t>(sectorIndex) >= imports_->world->sectors.size() ||
+        count < 0 || count > static_cast<std::int32_t>(MaximumConEffectCount) ||
+        conEffectParticles_.size() + static_cast<std::size_t>(count) >
+            MaximumActiveConEffects ||
+        (ownerSpriteIndex >= 0 &&
+         (static_cast<std::size_t>(ownerSpriteIndex) >= imports_->world->sprites.size() ||
+          ownerSpriteIndex > INT16_MAX)))
+        return false;
+    if (count == 0) return true;
+
+    const std::size_t firstNewParticle = conEffectParticles_.size();
+    conEffectParticles_.reserve(firstNewParticle + static_cast<std::size_t>(count));
+    constexpr double TurnScale = 6.28318530717958647692 / 2048.0;
+    const auto rollback = [this, firstNewParticle]()
+    {
+        for (std::size_t index = conEffectParticles_.size();
+             index > firstNewParticle; --index)
+        {
+            const std::int32_t spriteIndex = conEffectParticles_[index - 1].spriteIndex;
+            if (spriteIndex < 0) continue;
+            BuildSprite *sprite = imports_->sprites->Get(
+                static_cast<std::size_t>(spriteIndex));
+            if (!sprite) continue;
+            sprite->texture = -1;
+            sprite->flags = static_cast<std::uint16_t>(sprite->flags | HiddenSpriteFlag);
+            sprite->extra = TransientSpriteExtra;
+            sprite->status = ConEffectSpriteStatus;
+        }
+        conEffectParticles_.resize(firstNewParticle);
+    };
+
+    for (std::int32_t piece = 0; piece < count; ++piece)
+    {
+        const std::uint32_t angleRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t heightRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t shadeRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t horizontalRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::uint32_t verticalRandom = NextConEffectRandom(conEffectRandomSeed_);
+        const std::int32_t angle = static_cast<std::int32_t>(angleRandom & 2047u);
+        const std::int32_t horizontalSpeed = ceilingShards
+            ? static_cast<std::int32_t>(horizontalRandom & 31u)
+            : 32 + static_cast<std::int32_t>(horizontalRandom & 63u);
+        const std::int32_t verticalSpeed = ceilingShards
+            ? 0 : -512 - static_cast<std::int32_t>(verticalRandom & 2047u);
+
+        BuildSprite visual;
+        visual.position = position;
+        if (ceilingShards)
+            visual.position.z += static_cast<double>((heightRandom & 15u) << 8);
+        visual.sector = static_cast<std::int16_t>(sectorIndex);
+        visual.status = ConEffectSpriteStatus;
+        visual.texture = static_cast<std::int16_t>(GlassPiecesTile + (piece % 3));
+        visual.flags = 0;
+        visual.palette = colorizedPalette
+            ? static_cast<std::uint8_t>(shadeRandom & 7u) : palette;
+        visual.shade = static_cast<std::int8_t>(
+            -32 + static_cast<std::int32_t>(shadeRandom & 15u));
+        visual.clipDistance = 0;
+        visual.xRepeat = 36;
+        visual.yRepeat = 36;
+        visual.angle = static_cast<std::int16_t>(angle);
+        visual.owner = static_cast<std::int16_t>(ownerSpriteIndex);
+        visual.xVelocity = static_cast<std::int16_t>(horizontalSpeed);
+        visual.yVelocity = 0;
+        visual.zVelocity = static_cast<std::int16_t>(verticalSpeed);
+        visual.extra = TransientSpriteExtra;
+        visual.voxelAsset = -1;
+        visual.voxelScale = 32.0;
+
+        std::int32_t spriteIndex = -1;
+        for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
+        {
+            BuildSprite &candidate = imports_->world->sprites[index];
+            if (candidate.status != ConEffectSpriteStatus || candidate.texture >= 0 ||
+                (candidate.flags & HiddenSpriteFlag) == 0)
+                continue;
+            candidate = visual;
+            spriteIndex = static_cast<std::int32_t>(index);
+            break;
+        }
+        if (spriteIndex < 0)
+            spriteIndex = imports_->sprites->Create(visual);
+        if (spriteIndex < 0)
+        {
+            rollback();
+            return false;
+        }
+
+        const double radians = static_cast<double>(angle) * TurnScale;
+        ConEffectParticle particle;
+        particle.spriteIndex = spriteIndex;
+        particle.velocity = {
+            std::cos(radians) * horizontalSpeed,
+            std::sin(radians) * horizontalSpeed,
+            static_cast<double>(verticalSpeed)
+        };
+        particle.remaining = ConEffectLifetime;
+        conEffectParticles_.push_back(particle);
+    }
+    return true;
+}
+
+bool Duke3DActorSystem::SpawnCeilingGlass(std::int32_t sectorIndex,
+                                           std::int32_t count)
+{
+    if (!imports_ || !imports_->world || sectorIndex < 0 ||
+        static_cast<std::size_t>(sectorIndex) >= imports_->world->sectors.size() ||
+        count < 0 || count > static_cast<std::int32_t>(MaximumConEffectCount))
+        return false;
+    if (count == 0) return true;
+
+    const BuildSector &sector =
+        imports_->world->sectors[static_cast<std::size_t>(sectorIndex)];
+    if (sector.wallCount == 0 ||
+        static_cast<std::uint64_t>(sector.firstWall) + sector.wallCount >
+            imports_->world->walls.size())
+        return false;
+
+    struct Segment { std::size_t wallIndex = 0; double length = 0.0; };
+    std::vector<Segment> segments;
+    segments.reserve(sector.wallCount);
+    double perimeter = 0.0;
+    for (std::size_t offset = 0; offset < sector.wallCount; ++offset)
+    {
+        const std::size_t wallIndex =
+            static_cast<std::size_t>(sector.firstWall) + offset;
+        const BuildWall &wall = imports_->world->walls[wallIndex];
+        if (wall.point2 >= imports_->world->walls.size()) return false;
+        const BuildWall &end = imports_->world->walls[wall.point2];
+        const double length = std::hypot(
+            static_cast<double>(end.x - wall.x),
+            static_cast<double>(end.y - wall.y));
+        if (length <= 0.001) continue;
+        segments.push_back({ wallIndex, length });
+        perimeter += length;
+    }
+    if (segments.empty() || perimeter <= 0.001) return false;
+
+    double segmentStart = 0.0;
+    std::size_t segmentIndex = 0;
+    double segmentEnd = segments.front().length;
+    for (std::int32_t piece = 0; piece < count; ++piece)
+    {
+        const double alongPerimeter = perimeter *
+            (static_cast<double>(piece) + 0.5) / static_cast<double>(count);
+        while (segmentIndex + 1 < segments.size() &&
+               alongPerimeter >= segmentEnd)
+        {
+            segmentStart = segmentEnd;
+            ++segmentIndex;
+            segmentEnd += segments[segmentIndex].length;
+        }
+        const BuildWall &wall =
+            imports_->world->walls[segments[segmentIndex].wallIndex];
+        const BuildWall &end = imports_->world->walls[wall.point2];
+        const double fraction = std::clamp(
+            (alongPerimeter - segmentStart) / segments[segmentIndex].length,
+            0.0, 1.0);
+        const BuildVector3 position{
+            static_cast<double>(wall.x) +
+                static_cast<double>(end.x - wall.x) * fraction,
+            static_cast<double>(wall.y) +
+                static_cast<double>(end.y - wall.y) * fraction,
+            static_cast<double>(sector.ceilingZ)
+        };
+        if (!SpawnGlassFragmentsAt(position, sectorIndex, 1,
+                                   sector.ceilingPalette, false, true))
+            return false;
     }
     return true;
 }
@@ -3278,7 +3460,10 @@ void Duke3DActorSystem::UpdateProjectiles(double deltaSeconds,
                 else
                     (void)ApplyDamage(static_cast<std::size_t>(hit.sprite),
                                       projectile.damage);
-            }
+            } else if (worldObjects_ && hit.type == BuildRayHit::Type::Wall)
+                (void)worldObjects_->ApplyWallImpact(hit.wall, hit.position, hit.sector);
+            else if (worldObjects_ && hit.type == BuildRayHit::Type::Ceiling)
+                (void)worldObjects_->ApplyCeilingImpact(hit.sector);
             impacted = true;
         }
 

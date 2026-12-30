@@ -5542,6 +5542,164 @@ static void TestConHitRadiusWorldObjects()
     engine.Shutdown();
 }
 
+static void TestNativeGlassBreakage()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless native-glass test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for native-glass test");
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for native-glass test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "interactions initialize for native-glass test");
+    Duke3DWorldSimulation simulation;
+    Require(simulation.Initialize(imports, player, interactions),
+            "world simulation initializes for native-glass test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for native-glass test");
+    Duke3DWorldObjectSystem objects;
+    Require(objects.Initialize(imports, player, simulation, actors),
+            "world-object system initializes for native-glass test");
+    actors.SetWorldObjectSystem(&objects);
+
+    const auto glassPieceCount = [&world]()
+    {
+        return static_cast<std::size_t>(std::count_if(
+            world.sprites.begin(), world.sprites.end(),
+            [](const BuildSprite &sprite)
+            {
+                return sprite.status == 102 &&
+                    sprite.extra == std::numeric_limits<std::int16_t>::min() &&
+                    sprite.texture >= 1031 && sprite.texture <= 1033;
+            }));
+    };
+
+    world.walls[0].overTexture = 503;
+    world.walls[0].flags = 0x0051u;
+    world.walls[0].nextWall = 2;
+    world.walls[2].overTexture = 503;
+    world.walls[2].flags = 0x0051u;
+    world.walls[2].nextWall = 0;
+    Require(objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0),
+            "ordinary masked glass breaks on impact");
+    Require(world.walls[0].overTexture == 504 &&
+                world.walls[2].overTexture == 504 &&
+                world.walls[0].flags == 0 && world.walls[2].flags == 0,
+            "ordinary glass changes to GLASS2 and clears linked wall cstats");
+    Require(glassPieceCount() == 10,
+            "ordinary glass spawns ten GLASSPIECES shards");
+    const std::size_t afterOrdinary = glassPieceCount();
+    Require(!objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0) &&
+                glassPieceCount() == afterOrdinary,
+            "already-broken glass does not emit duplicate shards");
+
+    world.walls[1].overTexture = 510;
+    world.walls[1].flags = 0x0051u;
+    world.walls[1].nextWall = 3;
+    world.walls[3].overTexture = 510;
+    world.walls[3].flags = 0x0051u;
+    world.walls[3].nextWall = 1;
+    Require(objects.ApplyWallImpact(1, { 4096.0, 0.0, 0.0 }, 0),
+            "stained glass breaks on impact");
+    Require(world.walls[1].flags == 0 && world.walls[3].flags == 0,
+            "stained glass clears blocking flags on both linked walls");
+    Require(glassPieceCount() == afterOrdinary + 64,
+            "stained glass emits a bounded palette-varied shard batch");
+    for (const BuildSprite &sprite : world.sprites)
+        if (sprite.status == 102 && sprite.texture >= 1031 && sprite.texture <= 1033)
+            Require(sprite.palette <= 7,
+                    "stained glass uses the stock low palette range");
+
+    world.walls[0].texture = 703;
+    world.walls[0].overTexture = -1;
+    world.walls[0].flags = 1;
+    Require(objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0) &&
+                world.walls[0].texture == 704,
+            "wall light changes to its busted tile");
+    world.sectors[0].ceilingTexture = 703;
+    Require(objects.ApplyCeilingImpact(0) &&
+                world.sectors[0].ceilingTexture == 704,
+            "ceiling light changes to WALLLIGHTBUST1");
+    Require(glassPieceCount() >= afterOrdinary + 64 + 30 + 10,
+            "wall and ceiling lights emit transient glass fragments");
+
+    world.walls[1].overTexture = 503;
+    world.walls[1].flags = 0x0051u;
+    world.walls[1].nextWall = -1;
+    Require(objects.ApplyRadiusGlassDamage({ 0.0, 0.0, 0.0 }, 0, 6000.0) > 0 &&
+                world.walls[1].overTexture == 504,
+            "visible glass breaks under radius damage");
+
+    actors.SetWorldObjectSystem(nullptr);
+    objects.Shutdown();
+    actors.Shutdown();
+    simulation.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestWeaponGlassWallImpact()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless weapon-glass test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for weapon-glass test");
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    world.walls[1].overTexture = 503;
+    world.walls[1].flags = 0x0051u;
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for weapon-glass test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "interactions initialize for weapon-glass test");
+    Duke3DWorldSimulation simulation;
+    Require(simulation.Initialize(imports, player, interactions),
+            "world simulation initializes for weapon-glass test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for weapon-glass test");
+    Duke3DWorldObjectSystem objects;
+    Require(objects.Initialize(imports, player, simulation, actors),
+            "world objects initialize for weapon-glass test");
+    actors.SetWorldObjectSystem(&objects);
+    Duke3DWeaponSystem weapons;
+    Require(weapons.Initialize(imports, player, actors, &objects),
+            "weapon system connects to native wall glass damage");
+
+    BuildInputEvent press;
+    press.type = BuildInputEventType::MouseButtonDown;
+    press.mouseButton = 1;
+    weapons.HandleInput(press);
+    weapons.FixedUpdate(0.01);
+    BuildInputEvent release;
+    release.type = BuildInputEventType::MouseButtonUp;
+    release.mouseButton = 1;
+    weapons.HandleInput(release);
+    Require(world.walls[1].overTexture == 504 && world.walls[1].flags == 0,
+            "pistol hitscan breaks masked glass and opens the wall");
+
+    weapons.Shutdown();
+    actors.SetWorldObjectSystem(nullptr);
+    objects.Shutdown();
+    actors.Shutdown();
+    simulation.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestWorldObjectsAndKeycards()
 {
     BuildEngine engine;
@@ -7215,6 +7373,10 @@ static void TestSaveAndLoad()
     world.mapName = "save-test.map";
     world.walls[1].lotag = 5;
     world.walls[1].hitag = 2;
+    world.walls[0].texture = 300;
+    world.walls[0].overTexture = 503;
+    world.walls[0].flags = 0x0051u;
+    world.sectors[0].ceilingTexture = 703;
     BuildGameImports imports = MakeGameImports(engine.GetImports());
 
     BuildSprite enemy;
@@ -7375,6 +7537,10 @@ static void TestSaveAndLoad()
     const double savedCameraX = world.camera.position.x;
     const std::int32_t savedCeiling = world.sectors[0].ceilingZ;
     const std::int32_t savedWallX = world.walls[1].x;
+    const std::int32_t savedWallFlags = world.walls[0].flags;
+    const std::int32_t savedWallTexture = world.walls[0].texture;
+    const std::int32_t savedWallOverTexture = world.walls[0].overTexture;
+    const std::int32_t savedCeilingTexture = world.sectors[0].ceilingTexture;
     const double savedEnemyX = imports.sprites->Get(static_cast<std::size_t>(enemyIndex))->position.x;
     const std::int32_t savedActorHealth = actors.GetHealth(static_cast<std::size_t>(enemyIndex));
     const double savedSteroidsTime = player.GetState().GetSteroidsRemaining();
@@ -7397,6 +7563,10 @@ static void TestSaveAndLoad()
     world.camera.position.x = 1800.0;
     world.sectors[0].ceilingZ = -7000;
     world.walls[1].x += 256;
+    world.walls[0].flags = 0;
+    world.walls[0].texture = 504;
+    world.walls[0].overTexture = 504;
+    world.sectors[0].ceilingTexture = 704;
     imports.sprites->Get(static_cast<std::size_t>(enemyIndex))->position.x = 2400.0;
     actors.ApplyDamage(static_cast<std::size_t>(enemyIndex), 10);
     Require(worldObjects.ApplyDamage(static_cast<std::size_t>(savedBarrelIndex), 10),
@@ -7459,6 +7629,11 @@ static void TestSaveAndLoad()
     Require(world.camera.position.x == savedCameraX, "load restores the player camera");
     Require(world.sectors[0].ceilingZ == savedCeiling, "load restores sector surface positions");
     Require(world.walls[1].x == savedWallX, "load restores moving wall positions");
+    Require(world.walls[0].flags == savedWallFlags &&
+                world.walls[0].texture == savedWallTexture &&
+                world.walls[0].overTexture == savedWallOverTexture &&
+                world.sectors[0].ceilingTexture == savedCeilingTexture,
+            "save version 19 restores wall glass and ceiling light surface state");
     Require(worldSimulation.GetActiveWallMoverCount() == 1,
             "load restores moving wall motion progress");
     Require(world.sprites.size() == 3,
@@ -7498,13 +7673,13 @@ static void TestSaveAndLoad()
             "rejected map load does not change player state");
     world.mapName = "save-test.map";
 
-    const std::int16_t originalWallTexture = world.walls[0].texture;
-    world.walls[0].texture = static_cast<std::int16_t>(originalWallTexture + 1);
+    const std::int16_t originalWallLotag = world.walls[0].lotag;
+    world.walls[0].lotag = static_cast<std::int16_t>(originalWallLotag + 1);
     Require(!saveSystem.Load(imports, player.GetMutableState(), actors, interactions,
                              pickups, scripts, conRuntime, worldSimulation,
                              worldObjects, episode, savePath.string(), &error),
-            "load rejects a save when the map layout changed");
-    world.walls[0].texture = originalWallTexture;
+            "load rejects a save when structural wall tags change");
+    world.walls[0].lotag = originalWallLotag;
 
     std::vector<std::uint8_t> damagedSave;
     Require(imports.fileSystem->ReadFile(savePath, damagedSave) && damagedSave.size() > 16,
@@ -8045,6 +8220,8 @@ int RunDuke3DGameplayTests()
     TestScriptRuntime();
     TestWorldSimulation();
     TestWorldObjectsAndKeycards();
+    TestNativeGlassBreakage();
+    TestWeaponGlassWallImpact();
     TestConHitRadiusWorldObjects();
     TestConMetadata();
     TestEpisodeProgression();

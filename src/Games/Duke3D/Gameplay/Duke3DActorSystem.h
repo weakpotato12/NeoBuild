@@ -131,6 +131,11 @@ public:
     bool CanSpawnConGlass(std::size_t parentSpriteIndex,
                           std::int32_t count) const noexcept;
     bool SpawnConGlass(std::size_t parentSpriteIndex, std::int32_t count);
+    bool SpawnGlassFragmentsAt(const BuildVector3 &position, std::int32_t sector,
+                               std::int32_t count, std::uint8_t palette,
+                               bool colorizedPalette, bool ceilingShards = false,
+                               std::int32_t ownerSpriteIndex = -1);
+    bool SpawnCeilingGlass(std::int32_t sector, std::int32_t count);
     bool CanShootFromCon(std::size_t spriteIndex,
                          std::int32_t projectileTile) const noexcept;
     bool ShootFromCon(std::size_t spriteIndex,

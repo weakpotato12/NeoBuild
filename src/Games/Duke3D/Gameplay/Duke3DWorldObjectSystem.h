@@ -58,6 +58,11 @@ public:
                        std::string *message = nullptr);
     bool CanDamage(std::size_t spriteIndex) const noexcept;
     bool ApplyDamage(std::size_t spriteIndex, std::int32_t damage) noexcept;
+    bool ApplyWallImpact(std::int32_t wallIndex, const BuildVector3 &position,
+                         std::int32_t sector);
+    bool ApplyCeilingImpact(std::int32_t sector);
+    std::size_t ApplyRadiusGlassDamage(const BuildVector3 &position,
+                                       std::int32_t sector, double radius);
     void DetonateExplosive(std::size_t explosiveIndex) noexcept;
 
     SaveState CaptureSaveState() const;
@@ -103,6 +108,9 @@ private:
         bool exploded = false;
     };
 
+    bool SpawnWallGlassFragments(std::int32_t wallIndex, std::int32_t sector,
+                                 std::int32_t count, std::uint8_t palette,
+                                 bool colorizedPalette);
     const BuildGameImports *imports_ = nullptr;
     Duke3DPlayerController *player_ = nullptr;
     Duke3DWorldSimulation *worldSimulation_ = nullptr;

@@ -24,7 +24,7 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 18;
+constexpr std::uint32_t SaveVersion = 19;
 constexpr std::uint32_t MaximumConVariableCount = 256;
 constexpr std::uint32_t MaximumConActorCount = 4096;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
@@ -200,7 +200,8 @@ std::uint64_t HashBytes(const std::uint8_t *data, std::size_t size) noexcept
     return hash;
 }
 
-std::uint64_t GetMapLayoutHash(const BuildWorld &world)
+std::uint64_t GetMapLayoutHash(const BuildWorld &world,
+                               bool includeSurfaceAppearance = true)
 {
     ByteWriter layout;
     layout.I32(world.mapVersion);
@@ -209,8 +210,11 @@ std::uint64_t GetMapLayoutHash(const BuildWorld &world)
     {
         layout.U32(sector.firstWall);
         layout.U32(sector.wallCount);
-        layout.I32(sector.ceilingTexture);
-        layout.I32(sector.floorTexture);
+        if (includeSurfaceAppearance)
+        {
+            layout.I32(sector.ceilingTexture);
+            layout.I32(sector.floorTexture);
+        }
         layout.I32(sector.lotag);
         layout.I32(sector.hitag);
     }
@@ -220,9 +224,12 @@ std::uint64_t GetMapLayoutHash(const BuildWorld &world)
         layout.U32(wall.point2);
         layout.I32(wall.nextWall);
         layout.I32(wall.nextSector);
-        layout.U16(wall.flags);
-        layout.I32(wall.texture);
-        layout.I32(wall.overTexture);
+        if (includeSurfaceAppearance)
+        {
+            layout.U16(wall.flags);
+            layout.I32(wall.texture);
+            layout.I32(wall.overTexture);
+        }
         layout.I32(wall.lotag);
         layout.I32(wall.hitag);
     }
@@ -408,7 +415,7 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     if (!writer.String(world.mapName)) return Fail(error, "map name is too long");
     writer.I32(world.mapVersion);
     writer.U32(static_cast<std::uint32_t>(world.walls.size()));
-    writer.U64(GetMapLayoutHash(world));
+    writer.U64(GetMapLayoutHash(world, false));
 
     writer.Double(world.camera.position.x);
     writer.Double(world.camera.position.y);
@@ -450,6 +457,8 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     {
         writer.I32(sector.ceilingZ);
         writer.I32(sector.floorZ);
+        writer.I32(sector.ceilingTexture);
+        writer.I32(sector.floorTexture);
     }
 
     writer.U32(static_cast<std::uint32_t>(world.walls.size()));
@@ -457,6 +466,9 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     {
         writer.I32(wall.x);
         writer.I32(wall.y);
+        writer.I32(wall.flags);
+        writer.I32(wall.texture);
+        writer.I32(wall.overTexture);
     }
 
     writer.U32(persistentSpriteCount);
@@ -650,7 +662,8 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     if (!reader.String(mapName) || mapName != imports.world->mapName ||
         !reader.I32(mapVersion) || mapVersion != imports.world->mapVersion ||
         !reader.U32(wallCount) || wallCount != imports.world->walls.size() ||
-        !reader.U64(mapLayoutHash) || mapLayoutHash != GetMapLayoutHash(*imports.world))
+        !reader.U64(mapLayoutHash) ||
+        mapLayoutHash != GetMapLayoutHash(*imports.world, version < 19))
         return Fail(error, "save file belongs to a different map layout");
 
     BuildCamera camera;
@@ -744,18 +757,41 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     std::uint32_t sectorCount = 0;
     if (!reader.U32(sectorCount) || sectorCount != imports.world->sectors.size())
         return Fail(error, "save file does not match the current map sectors");
-    std::vector<std::array<std::int32_t, 2>> sectorState(sectorCount);
-    for (auto &surface : sectorState)
-        if (!reader.I32(surface[0]) || !reader.I32(surface[1]) || surface[0] >= surface[1])
+    std::vector<std::array<std::int32_t, 4>> sectorState(sectorCount);
+    for (std::size_t index = 0; index < sectorState.size(); ++index)
+    {
+        auto &surface = sectorState[index];
+        if (!reader.I32(surface[0]) || !reader.I32(surface[1]) ||
+            surface[0] >= surface[1])
             return Fail(error, "sector surface data is invalid");
+        surface[2] = imports.world->sectors[index].ceilingTexture;
+        surface[3] = imports.world->sectors[index].floorTexture;
+        if (version >= 19 &&
+            (!reader.I32(surface[2]) || !reader.I32(surface[3]) ||
+             surface[2] < INT16_MIN || surface[2] > INT16_MAX ||
+             surface[3] < INT16_MIN || surface[3] > INT16_MAX))
+            return Fail(error, "sector surface texture data is invalid");
+    }
 
     std::uint32_t savedWallCount = 0;
     if (!reader.U32(savedWallCount) || savedWallCount != imports.world->walls.size())
         return Fail(error, "save file does not match the current map walls");
-    std::vector<std::array<std::int32_t, 2>> wallState(savedWallCount);
-    for (auto &point : wallState)
-        if (!reader.I32(point[0]) || !reader.I32(point[1]))
+    std::vector<std::array<std::int32_t, 5>> wallState(savedWallCount);
+    for (std::size_t index = 0; index < wallState.size(); ++index)
+    {
+        auto &wall = wallState[index];
+        if (!reader.I32(wall[0]) || !reader.I32(wall[1]))
             return Fail(error, "wall position data is incomplete");
+        wall[2] = imports.world->walls[index].flags;
+        wall[3] = imports.world->walls[index].texture;
+        wall[4] = imports.world->walls[index].overTexture;
+        if (version >= 19 &&
+            (!reader.I32(wall[2]) || !reader.I32(wall[3]) || !reader.I32(wall[4]) ||
+             wall[2] < 0 || wall[2] > UINT16_MAX ||
+             wall[3] < INT16_MIN || wall[3] > INT16_MAX ||
+             wall[4] < INT16_MIN || wall[4] > INT16_MAX))
+            return Fail(error, "wall surface state is invalid");
+    }
 
     std::uint32_t spriteCount = 0;
     std::uint32_t currentPersistentSpriteCount = 0;
@@ -1055,11 +1091,21 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     {
         imports.world->sectors[index].ceilingZ = sectorState[index][0];
         imports.world->sectors[index].floorZ = sectorState[index][1];
+        imports.world->sectors[index].ceilingTexture =
+            static_cast<std::int16_t>(sectorState[index][2]);
+        imports.world->sectors[index].floorTexture =
+            static_cast<std::int16_t>(sectorState[index][3]);
     }
     for (std::size_t index = 0; index < wallState.size(); ++index)
     {
         imports.world->walls[index].x = wallState[index][0];
         imports.world->walls[index].y = wallState[index][1];
+        imports.world->walls[index].flags =
+            static_cast<std::uint16_t>(wallState[index][2]);
+        imports.world->walls[index].texture =
+            static_cast<std::int16_t>(wallState[index][3]);
+        imports.world->walls[index].overTexture =
+            static_cast<std::int16_t>(wallState[index][4]);
     }
     actors.ResetTransientState();
     imports.world->sprites = std::move(spriteState);
