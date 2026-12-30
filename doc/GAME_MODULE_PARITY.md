@@ -70,8 +70,12 @@ original tile-specific spawn initialization, complete `respawnhitag` transporter
 interactions, original money/mail/paper particle physics and shared RNG ordering,
 money-item scoring/collection, full
 multiplayer sleep/wake status-list behavior and multiplayer quick-kick ownership/
-animation, exact debris/guts/`lotsofglass` particle physics, original wall-glass shard
-trajectory and shared-`TRAND` ordering, and glass-break sound routing,
+animation, exact debris/guts/`lotsofglass` post-spawn physics and status-list
+ordering, original shared-`TRAND` ordering and glass-break sound routing.
+Wall-glass placement, impact-relative angle, ordinary/stained launch ranges,
+fixed shade and palette variation now follow the corresponding stock wall
+helpers; the module still uses its separate bounded random stream and
+simplified transient-particle integration,
 tile-changing `cactor` with save-version-13 persistence, the 2400-tic Holoduke
 inventory timer and a saved single-player transient decoy (original multiplayer
 ownership, hologram animation/fall and network synchronization remain open),

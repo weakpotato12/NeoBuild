@@ -343,15 +343,23 @@ Actor-body native commands currently include:
   linked glass walls, shatter `STAINGLASS1` overlays with bounded palette
   variation, and replace the six stock wall/ceiling light tiles with busted
   variants. Hitscan, moving projectiles, explosive radius damage and CON
-  `hitradius` dispatch these impacts. Wall fragments are distributed across
-  the hit wall; ceiling fragments are placed along each sequential sector
-  wall edge. The original per-edge count is preserved when it fits; oversized
-  sectors and nearly-full pools receive an evenly distributed reduced batch
-  rather than losing the entire effect. A failed partial allocation rolls the
-  batch back. `lotsofcolourglass` remains an internal game-code helper, not a
-  stock CON instruction. The shared transient pool allows 64 particles per
-  batch and 256 active particles. Exact shared-`TRAND` ordering, sound
-  routing and particle physics remain approximations.
+  `hitradius` dispatch these impacts. Wall shards follow the stock
+  `lotsofglass`/`lotsofcolourglass` wall layout: one map-unit interior
+  normal offset, integer spacing by count+1, per-fragment sector resolution,
+  sector-range z selection with the original source-height fallback, fixed
+  impact-relative launch angle, stock ordinary/stained vertical-speed ranges,
+  fixed -32 shade, 36x36 repeats and the original tile/palette variation.
+  The attacker sprite is retained as the fragment owner when the impact has
+  one. Wall lights use the ordinary wall-fragment profile. Ceiling shards
+  remain placed along each sequential sector wall edge. The original per-edge
+  ceiling count is preserved when it fits; oversized sectors and nearly-full
+  pools receive an evenly distributed reduced batch rather than losing the
+  entire effect. A failed partial allocation rolls the batch back.
+  `lotsofcolourglass` remains an internal game-code helper, not a stock CON
+  instruction. The shared transient pool allows 64 particles per batch and
+  256 active particles. Random draws use the bounded local effect generator,
+  not the original shared `TRAND` stream; sound routing, status-list ordering
+  and ongoing particle physics remain approximations.
 - `shoot TILE` launches a moving projectile through the actor system when
   the executing actor has a configured ranged projectile definition. The
   operand selects the visual tile; projectile speed, damage and impact behavior
