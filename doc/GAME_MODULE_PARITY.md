@@ -50,7 +50,8 @@ angle/space predicates, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifin
 `ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, directional CON action definitions and relative frame playback for documented 2/3/4/5/7/8/9/12/16 view layouts with mirrored sprite flags, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned
 transient visual spawn plus registered-definition gameplay-actor creation with
 top-level CON volume/skill/level metadata with sequential same-volume fallback routes and delayed `endoflevel` intermission distinct from `endofgame` episode completion, global MUSIC 0 title/end tracks and per-volume legacy map music slots with DUKE3D.MUSIC precedence, next-update script dispatch plus persistent save/load restoration, configured
-ranged-projectile shoot, bounded projectile dodge,
+ranged-projectile shoot with direct registered breakable/explosive impact
+routing and bounded explosive chain reactions, bounded projectile dodge,
 numbered actor sound and
 live sprite size/cstat/palette/clip-distance plus `getlastpal` palette restoration commands, transient `money`,
 `mail` and `paper` scatter, per-actor `sleeptime` sleep/wake state with save-version-16
@@ -61,14 +62,16 @@ credit plus actorstayput clearing via `addkills`, nearest-scope actor-script
 `break`,
 22-value shareware and 30-value Atomic `gamestartup` layouts with player health/starting armor/ammo limits, movement friction and supported blast radii applied; Atomic maximum-armor cap and gravity applied to actor and player fall; item respawn timer applied through persistent owner-linked red/yellow/green pickup markers when enabled; remaining actor respawn/visibility settings and Atomic camera/sprite-queue/laser configuration parsed only; CON GENERICIMPACTDAMAGE supplies inherited health to DUKE3D.OBJECTS breakables; Atomic freeze bounce and owner-damage options applied to moving FREEZEBLAST projectiles; registered-actor
 `fall` physics, actor counters, health/death/strength checks, bounded `ifrnd`, bounded EDuke-style global/per-player/per-actor gamevars with read-only flags and legacy/modern arithmetic, bitwise and bounded random operators, plus commands for strength, count and counter resets, `killit`, `addammo`, `addweapon`, supported `addinventory` mappings (including palette keycards) and signed `addphealth`. Actor bodies are preflighted all-or-nothing with an existing simplified-AI fallback. | **Partial implementation, not compatible.** The runtime is independently written and does not implement the Atomic CON preprocessor, full grammar/expressions, gamearrays, engine-backed system variables, network synchronization, exact action-view boundary/tic ordering and interpolation, complete original AI function flags, Holoduke/last-shot seek targets and
-exact movement/tic-counter semantics, original weapon hitscan effects, hitradius wall/ceiling mutation and unregistered tile-specific prop effects, SHRINKSPARK's special shrink effect, knockback and shared RNG ordering, unrestricted projectile and actor construction,
+exact movement/tic-counter semantics, original weapon hitscan effects,
+non-glass wall/sector damage and unregistered tile-specific prop effects, full
+SHRINKSPARK player visual scaling/collision changes, Atomic's exact knockback
+physics and shared RNG ordering, unrestricted projectile and actor construction,
 original tile-specific spawn initialization, complete `respawnhitag` transporter-star visuals and monster-off filtering, original shared-TRAND weapon-drop ordering and HandRemote/Grow shared-slot pickup behavior, and setup for effects, pickups and
 interactions, original money/mail/paper particle physics and shared RNG ordering,
 money-item scoring/collection, full
 multiplayer sleep/wake status-list behavior and multiplayer quick-kick ownership/
-animation, bounded debris/guts and one-operand `lotsofglass` sprite-glass particles
-with original tile family/palette and bounded transient ownership; remaining
-particle physics/shared-RNG and glass-break sound details,
+animation, exact debris/guts/`lotsofglass` particle physics, original wall-glass shard
+trajectory and shared-`TRAND` ordering, and glass-break sound routing,
 tile-changing `cactor` with save-version-13 persistence, the 2400-tic Holoduke
 inventory timer and a saved single-player transient decoy (original multiplayer
 ownership, hologram animation/fall and network synchronization remain open),

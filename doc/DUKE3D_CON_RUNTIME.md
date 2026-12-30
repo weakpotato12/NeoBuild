@@ -21,10 +21,11 @@ it is not a compatibility claim.
   EDuke-style extension, not part of Atomic v1.5's original 112-keyword table.
   Per-player values currently have one local slot because the module has no
   multiplayer sessions; per-actor values are stored per executing actor sprite.
-  Save format version 17 persists global and per-player values, per-actor
-  values, actor script counters/action/move state and deterministic local random
-  state. The save format remains NeoBuild-specific; network synchronization
-  and original Duke3D save compatibility are not implemented.
+  Save format version 19 persists global and per-player values, per-actor
+  values, actor script counters/action/move state, deterministic local random
+  state and mutable wall/sector surface state. The save format remains
+  NeoBuild-specific; network synchronization and original Duke3D save
+  compatibility are not implemented.
 - Gamevar operators include `setvar`, `setvarvar`, the legacy `*var` and
   `*varvar` arithmetic/bitwise forms, plus the modern `set/add/sub/mul/div/mod/
   and/or/xor` forms that accept either a constant or another gamevar.
@@ -290,9 +291,10 @@ Actor-body native commands currently include:
   one-tic outward shove. These are clean-room knockback approximations, not
   Atomic's exact mass-, vertical- and status-list-dependent behavior.
   SHRINKSPARK tile 1646 is rejected because the original command applies a
-  shrink effect instead of ordinary HP damage. Wall/ceiling damage, flammable
-  scenery, status-list filtering and exact player/actor damage side effects
-  remain incomplete.
+  shrink effect instead of ordinary HP damage. Radius damage also checks
+  supported glass overlays and ceiling-light surfaces with line of sight;
+  other wall/sector materials, flammable scenery, status-list filtering and
+  exact player/actor damage side effects remain incomplete.
 - `strength VALUE`, `addstrength VALUE`, and `killit` to set, adjust or
   remove the current actor.
 - `count VALUE`, `resetcount` and `resetactioncount` for the bounded
@@ -343,16 +345,22 @@ Actor-body native commands currently include:
   variants. Hitscan, moving projectiles, explosive radius damage and CON
   `hitradius` dispatch these impacts. Wall fragments are distributed across
   the hit wall; ceiling fragments are placed along each sequential sector
-  wall edge, using the original per-edge shard count within the particle cap.
-  `lotsofcolourglass` remains an internal game-code helper, not a stock CON
-  instruction. The shared transient pool allows 64 particles per batch and
-  256 active particles. Exact shared-`TRAND` ordering, sound routing and
-  particle physics remain approximations.
+  wall edge. The original per-edge count is preserved when it fits; oversized
+  sectors and nearly-full pools receive an evenly distributed reduced batch
+  rather than losing the entire effect. A failed partial allocation rolls the
+  batch back. `lotsofcolourglass` remains an internal game-code helper, not a
+  stock CON instruction. The shared transient pool allows 64 particles per
+  batch and 256 active particles. Exact shared-`TRAND` ordering, sound
+  routing and particle physics remain approximations.
 - `shoot TILE` launches a moving projectile through the actor system when
   the executing actor has a configured ranged projectile definition. The
   operand selects the visual tile; projectile speed, damage and impact behavior
-  come from the actor definition. Original hitscan shot types, auto-aim,
-  spread and weapon-specific hit effects remain unsupported.
+  come from the actor definition. Actor sprites use the actor health path;
+  registered breakable and explosive prop sprites use the normal world-object
+  damage path, including broken-tile changes and bounded explosive chain
+  reactions. Unregistered decorative sprites are not treated as props. Original
+  hitscan shot types, auto-aim, spread and weapon-specific hit effects remain
+  unsupported.
 - `sound NUMBER` plays a numbered effect at the executing actor's sprite.
   `soundonce NUMBER` first checks all active voices with that number and does
   nothing when one is already playing. `stopsound NUMBER` stops every
@@ -461,13 +469,15 @@ missing includes, unterminated strings/comments, malformed recognized
 declarations, unmatched braces and unclosed actor/state/event blocks reject
 the CON load.
 
-Save format version 17 adds CON runtime persistence after the existing
-supplemental-script variable block. It stores global and single-player values,
-actor-local gamevars, active actor script/action/AI/move state, counters and
-deterministic local random seeds. Older save versions 7–16 remain readable;
-they load with freshly initialized CON runtime state because they contain no
-CON snapshot. This is NeoBuild save-state support, not original Duke3D save
-compatibility or network synchronization.
+Save format version 19 adds CON runtime persistence after the existing
+supplemental-script variable block and stores mutable wall flags, wall base and
+overlay textures, and sector ceiling/floor textures as runtime state. The v19
+map identity check excludes those mutable surface fields so a broken surface
+does not invalidate its own save. Versions 7–18 remain readable; older saves
+retain their historical map validation and versions before v17 load freshly
+initialized CON runtime state because they contain no CON snapshot. This is
+NeoBuild save-state support, not original Duke3D save compatibility or network
+synchronization.
 
 For pre-v17 saves, CON globals, player variables and actor script state reset
 to the declarations' initial values. The startup block is marked as already
