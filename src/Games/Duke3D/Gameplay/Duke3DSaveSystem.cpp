@@ -1072,7 +1072,7 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     if (hasConState)
         conRuntime.RestoreSaveState(conState);
     else
-        conRuntime.ResetSaveState();
+        conRuntime.ResetSaveState(true);
     episode.RestoreSaveState(episodeState);
     if (imports.view) imports.view->SetCamera(imports.world->camera);
     if (error) error->clear();
