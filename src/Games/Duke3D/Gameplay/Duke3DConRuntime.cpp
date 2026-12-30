@@ -828,7 +828,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
                 instruction.operation == Operation::AddVariable ||
                 instruction.operation == Operation::SetVariableFromVariable ||
                 instruction.operation == Operation::AddVariableFromVariable ||
-                instruction.operation == Operation::ModifyVariable)
+                instruction.operation == Operation::ModifyVariable ||
+                instruction.operation == Operation::RandomVariable)
             {
                 if (readOnlyVariables_.find(instruction.name) != readOnlyVariables_.end())
                     return false;
@@ -3154,6 +3155,20 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 static_cast<std::int64_t>(readVariable(instruction.name)) + sourceValue;
             if (!writeVariable(instruction.name, WrapInt32(sum)))
                 return false;
+            break;
+        }
+        case Operation::RandomVariable:
+        {
+            const std::int32_t maximum = instruction.variableOperand
+                ? readVariable(instruction.sourceVariable) : instruction.value;
+            if (maximum < 0) return false;
+            std::uint32_t &seed = actorContext && actorContext->state
+                ? actorContext->state->randomSeed : randomSeed_;
+            seed = seed * 1664525u + 1013904223u;
+            const std::uint64_t range = static_cast<std::uint64_t>(maximum) + 1u;
+            const std::int32_t value = static_cast<std::int32_t>(
+                static_cast<std::uint64_t>((seed >> 16) & 0xffffu) % range);
+            if (!writeVariable(instruction.name, value)) return false;
             break;
         }
         case Operation::ModifyVariable:
