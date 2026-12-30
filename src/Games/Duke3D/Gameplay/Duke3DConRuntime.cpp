@@ -598,6 +598,7 @@ void Duke3DConRuntime::Shutdown() noexcept
     respawnItems_ = false;
     respawnInventory_ = false;
     variables_.clear();
+    globalVariableDefaults_.clear();
     playerVariables_.clear();
     playerVariableDefaults_.clear();
     constants_.clear();
@@ -2492,6 +2493,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 actorScopedVariables_.insert(name);
                 actorVariableDefaults_[name] = value;
                 variables_.erase(name);
+                globalVariableDefaults_.erase(name);
                 playerScopedVariables_.erase(name);
                 playerVariables_.erase(name);
                 playerVariableDefaults_.erase(name);
@@ -2501,11 +2503,13 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 playerVariableDefaults_[name] = value;
                 playerVariables_[name] = value;
                 actorScopedVariables_.erase(name);
+                globalVariableDefaults_.erase(name);
                 actorVariableDefaults_.erase(name);
                 variables_.erase(name);
             } else
             {
                 variables_[name] = value;
+                globalVariableDefaults_[name] = value;
                 actorScopedVariables_.erase(name);
                 actorVariableDefaults_.erase(name);
                 playerScopedVariables_.erase(name);
