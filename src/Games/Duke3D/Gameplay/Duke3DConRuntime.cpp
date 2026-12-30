@@ -1135,8 +1135,8 @@ bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
         }
         case 7:
         {
-            const std::int32_t direction = ((static_cast<std::int64_t>(relativeAngle) *
-                12 + 1024) / 2048) % 12;
+            const std::int64_t direction =
+                ((static_cast<std::int64_t>(relativeAngle) * 12 + 1024) / 2048) % 12;
             if (direction < 7)
                 viewIndex = direction;
             else
