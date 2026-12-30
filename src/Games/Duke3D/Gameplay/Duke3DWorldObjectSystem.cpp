@@ -392,8 +392,6 @@ bool Duke3DWorldObjectSystem::ApplyWallImpact(
             BuildWall &other =
                 imports_->world->walls[static_cast<std::size_t>(wall.nextWall)];
             other.flags = 0;
-            if (ordinaryGlass && other.overTexture == GlassOverlayTile)
-                other.overTexture = static_cast<std::int16_t>(BrokenGlassOverlayTile);
         }
         return true;
     }

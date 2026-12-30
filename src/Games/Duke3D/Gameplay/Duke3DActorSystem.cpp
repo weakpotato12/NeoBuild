@@ -2072,61 +2072,42 @@ bool Duke3DActorSystem::SpawnCeilingGlass(std::int32_t sectorIndex,
 
     const BuildSector &sector =
         imports_->world->sectors[static_cast<std::size_t>(sectorIndex)];
-    if (sector.wallCount == 0 ||
+    if (sector.wallCount < 2 ||
         static_cast<std::uint64_t>(sector.firstWall) + sector.wallCount >
             imports_->world->walls.size())
         return false;
 
-    struct Segment { std::size_t wallIndex = 0; double length = 0.0; };
-    std::vector<Segment> segments;
-    segments.reserve(sector.wallCount);
-    double perimeter = 0.0;
-    for (std::size_t offset = 0; offset < sector.wallCount; ++offset)
+    // Atomic emits N shards between each sequential wall pair, excluding the
+    // final closing edge. Keep that per-edge layout within the shared budgets.
+    const std::size_t edgeCount = sector.wallCount - 1;
+    const std::size_t requestedPieces =
+        edgeCount * static_cast<std::size_t>(count);
+    if (requestedPieces > MaximumConEffectCount ||
+        conEffectParticles_.size() + requestedPieces > MaximumActiveConEffects)
+        return false;
+
+    for (std::size_t edge = 0; edge < edgeCount; ++edge)
     {
         const std::size_t wallIndex =
-            static_cast<std::size_t>(sector.firstWall) + offset;
+            static_cast<std::size_t>(sector.firstWall) + edge;
         const BuildWall &wall = imports_->world->walls[wallIndex];
-        if (wall.point2 >= imports_->world->walls.size()) return false;
-        const BuildWall &end = imports_->world->walls[wall.point2];
-        const double length = std::hypot(
-            static_cast<double>(end.x - wall.x),
-            static_cast<double>(end.y - wall.y));
-        if (length <= 0.001) continue;
-        segments.push_back({ wallIndex, length });
-        perimeter += length;
-    }
-    if (segments.empty() || perimeter <= 0.001) return false;
-
-    double segmentStart = 0.0;
-    std::size_t segmentIndex = 0;
-    double segmentEnd = segments.front().length;
-    for (std::int32_t piece = 0; piece < count; ++piece)
-    {
-        const double alongPerimeter = perimeter *
-            (static_cast<double>(piece) + 0.5) / static_cast<double>(count);
-        while (segmentIndex + 1 < segments.size() &&
-               alongPerimeter >= segmentEnd)
+        const BuildWall &end = imports_->world->walls[wallIndex + 1];
+        const double stepX =
+            static_cast<double>(end.x - wall.x) / static_cast<double>(count + 1);
+        const double stepY =
+            static_cast<double>(end.y - wall.y) / static_cast<double>(count + 1);
+        for (std::int32_t piece = 0; piece < count; ++piece)
         {
-            segmentStart = segmentEnd;
-            ++segmentIndex;
-            segmentEnd += segments[segmentIndex].length;
+            const double distance = static_cast<double>(piece + 1);
+            const BuildVector3 position{
+                static_cast<double>(wall.x) + stepX * distance,
+                static_cast<double>(wall.y) + stepY * distance,
+                static_cast<double>(sector.ceilingZ)
+            };
+            if (!SpawnGlassFragmentsAt(position, sectorIndex, 1,
+                                       sector.ceilingPalette, false, true))
+                return false;
         }
-        const BuildWall &wall =
-            imports_->world->walls[segments[segmentIndex].wallIndex];
-        const BuildWall &end = imports_->world->walls[wall.point2];
-        const double fraction = std::clamp(
-            (alongPerimeter - segmentStart) / segments[segmentIndex].length,
-            0.0, 1.0);
-        const BuildVector3 position{
-            static_cast<double>(wall.x) +
-                static_cast<double>(end.x - wall.x) * fraction,
-            static_cast<double>(wall.y) +
-                static_cast<double>(end.y - wall.y) * fraction,
-            static_cast<double>(sector.ceilingZ)
-        };
-        if (!SpawnGlassFragmentsAt(position, sectorIndex, 1,
-                                   sector.ceilingPalette, false, true))
-            return false;
     }
     return true;
 }

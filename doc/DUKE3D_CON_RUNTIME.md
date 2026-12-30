@@ -342,7 +342,8 @@ Actor-body native commands currently include:
   variation, and replace the six stock wall/ceiling light tiles with busted
   variants. Hitscan, moving projectiles, explosive radius damage and CON
   `hitradius` dispatch these impacts. Wall fragments are distributed across
-  the hit wall; ceiling fragments are placed around the sector perimeter.
+  the hit wall; ceiling fragments are placed along each sequential sector
+  wall edge, using the original per-edge shard count within the particle cap.
   `lotsofcolourglass` remains an internal game-code helper, not a stock CON
   instruction. The shared transient pool allows 64 particles per batch and
   256 active particles. Exact shared-`TRAND` ordering, sound routing and

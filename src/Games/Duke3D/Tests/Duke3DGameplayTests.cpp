@@ -5590,9 +5590,9 @@ static void TestNativeGlassBreakage()
     Require(objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0),
             "ordinary masked glass breaks on impact");
     Require(world.walls[0].overTexture == 504 &&
-                world.walls[2].overTexture == 504 &&
+                world.walls[2].overTexture == 503 &&
                 world.walls[0].flags == 0 && world.walls[2].flags == 0,
-            "ordinary glass changes to GLASS2 and clears linked wall cstats");
+            "ordinary glass changes the hit side to GLASS2 and clears both linked wall cstats");
     Require(glassPieceCount() == 10,
             "ordinary glass spawns ten GLASSPIECES shards");
     const std::size_t afterOrdinary = glassPieceCount();
@@ -5627,7 +5627,7 @@ static void TestNativeGlassBreakage()
     Require(objects.ApplyCeilingImpact(0) &&
                 world.sectors[0].ceilingTexture == 704,
             "ceiling light changes to WALLLIGHTBUST1");
-    Require(glassPieceCount() >= afterOrdinary + 64 + 30 + 10,
+    Require(glassPieceCount() >= afterOrdinary + 64 + 30 + 30,
             "wall and ceiling lights emit transient glass fragments");
 
     world.walls[1].overTexture = 503;
