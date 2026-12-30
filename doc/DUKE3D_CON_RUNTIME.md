@@ -112,7 +112,11 @@ USER/DEFS sound-definition loader.
 - Top-level `action NAME [START [FRAMES [VIEWTYPE [INCREMENT [DELAY]]]]]`
   definitions compile into bounded animation descriptors. Omitted values
   default to `0, 1, 0, 1, 0`, so stock one-frame declarations such as
-  `action RUBCAN` remain valid. Actor `action NAME` commands
+  `action RUBCAN` remain valid. An explicit frame count of zero is accepted as
+  a legacy static pose and is normalized to one tile per directional view;
+  negative frame counts remain invalid. This covers stock declarations such
+  as `ADUMMYDUKESTAND` without creating a zero stride or modulo-by-zero path.
+  Actor `action NAME` commands
   select the descriptor; frames remain relative to the actor's stable source
   tile. Frame increments may be negative or greater than one. Directional
   selection supports view types 2 (8 directions/2 tiles), 3 and 4 (16

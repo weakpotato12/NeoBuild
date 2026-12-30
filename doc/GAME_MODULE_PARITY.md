@@ -47,7 +47,7 @@ source-tile `ifwasweapon` and player/registered-actor/registered-prop radial
 `hitradius` with bounded knockback, read-only
 projectile-near and actor-owned-no-sound checks, respawn/inventory/palette/
 angle/space predicates, `ifactor`, `ifspawnedby`, sector-based `ifonwater`/`ifinwater`/`ifoutside` and
-`ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, directional CON action definitions and relative frame playback for documented 2/3/4/5/7/8/9/12/16 view layouts with mirrored sprite flags, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned
+`ifgapzl`, selected `ifai`/`ifaction`/`ifmove`, directional CON action definitions and relative frame playback for documented 2/3/4/5/7/8/9/12/16 view layouts (including zero-frame static poses) with mirrored sprite flags, bounded `ai`/`move` definitions and collision-clipped actor motion using supported flags, parent-owned
 transient visual spawn plus registered-definition gameplay-actor creation with
 top-level CON volume/skill/level metadata with sequential same-volume fallback routes and delayed `endoflevel` intermission distinct from `endofgame` episode completion, global MUSIC 0 title/end tracks and per-volume legacy map music slots with DUKE3D.MUSIC precedence, next-update script dispatch plus persistent save/load restoration, configured
 ranged-projectile shoot with direct registered breakable/explosive impact

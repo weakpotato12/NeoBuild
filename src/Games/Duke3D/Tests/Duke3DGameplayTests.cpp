@@ -2659,6 +2659,8 @@ static void TestConActorSpawn()
 
     Duke3DPlayerController player;
     Require(player.Initialize(imports), "player initializes for CON actor-spawn test");
+    world.camera.position = { 0.0, 0.0, 8192.0 };
+    world.camera.sector = 0;
     Duke3DWorldInteraction interactions;
     Require(interactions.Initialize(imports),
             "world interactions initialize for CON actor-spawn test");
@@ -2681,8 +2683,9 @@ static void TestConActorSpawn()
         "    strength 12\n"
         "enda\n"
         "action LEGACY_IDLE\n"
+        "action LEGACY_STATIC -20 0 5 1 1\n"
         "move LEGACY_STOPPED\n"
-        "ai LEGACY_LOOK LEGACY_IDLE LEGACY_STOPPED looking\n"
+        "ai LEGACY_LOOK LEGACY_STATIC LEGACY_STOPPED looking\n"
         "ai LEGACY_FLEE LEGACY_IDLE LEGACY_STOPPED fleeplayer\n"
         "move FURTHEST_MOVE 0 0\n"
         "actor 32008 20\n"
@@ -2753,10 +2756,15 @@ static void TestConActorSpawn()
                                    &lookingMotion) && lookingMotion.facePlayer &&
                 runtime.GetActorActionTile(static_cast<std::size_t>(lookingActorIndex),
                                            32009, &lookingActionTile) &&
-                lookingActionTile == 32009,
-            "operand-free action/move declarations default to one standing frame and zero velocity");
+                lookingActionTile == 31993,
+            "zero-frame five-view action resolves to one static directional tile");
     Require(lookingMotion.facePlayer,
             "legacy looking flag is accepted and resolves to the bounded player-facing turn");
+    Duke3DConRuntime invalidActionRuntime;
+    const std::string negativeActionSource = "action INVALID_ACTION 0 -1 5 1 1\n";
+    Require(!invalidActionRuntime.LoadFromText(imports, player, interactions, actors,
+                                               negativeActionSource, &error),
+            "negative action frame counts remain invalid");
     Duke3DActorMotion fleeingMotion;
     Require(runtime.GetActorMotion(static_cast<std::size_t>(fleeingActorIndex),
                                    &fleeingMotion) && fleeingMotion.fleeEnemy,

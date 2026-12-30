@@ -2877,10 +2877,14 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             definition.viewType = parameters[2];
             definition.frameIncrement = parameters[3];
             definition.delay = parameters[4];
-            if (definition.frameCount < 1 ||
+            if (definition.frameCount < 0 ||
                 !IsSupportedActionViewType(definition.viewType) ||
                 definition.delay < 0)
                 return fail(commandToken, "action declaration has invalid frame, view type or delay values");
+            // Older stock GAME.CON uses zero-frame actions as static poses.
+            // Give each directional view one tile while keeping playback fixed.
+            if (definition.frameCount == 0)
+                definition.frameCount = 1;
             if (actions_.find(name) == actions_.end() &&
                 actions_.size() >= MaximumDefinitions)
                 return fail(commandToken, "action definition limit exceeded");
