@@ -94,13 +94,21 @@ USER/DEFS sound-definition loader.
   pickup handlers. These event names/dispatch points are a bounded subset,
   not full native event sequencing.
 - Top-level `action NAME START FRAMES VIEWTYPE INCREMENT DELAY` definitions
-  compile into bounded sequential-frame descriptors. Actor `action NAME`
-  commands select the descriptor; relative frame offsets are applied to the
-  actor's stable source tile and loop by the declared frame count. Frame
-  increments may be negative for reverse playback. Delay values use four-value
-  bands (0–3 advance each actor-script update, 4–7 every second update, 8–11
-  every third, and so on). The view type is retained but directional view
-  selection is not applied yet.
+  compile into bounded animation descriptors. Actor `action NAME` commands
+  select the descriptor; frames remain relative to the actor's stable source
+  tile. Frame increments may be negative or greater than one. Directional
+  selection supports view types 2 (8 directions/2 tiles), 3 and 4 (16
+  directions/4 tiles with mirrored halves), 5 (8 directions/5 tiles), 7
+  (12 directions/7 tiles), 8 (8 directions/8 tiles), 9 (16 directions/9
+  tiles), 12 (12 directions/12 tiles) and 16 (16 directions/16 tiles).
+  View types 0 and 1 use a single image. Direction selection is relative to
+  the actor angle and current camera position; mirrored views use the sprite
+  horizontal-flip bit. Each view occupies a complete frame run, with frame
+  stride derived from frame count and the absolute increment. Delay values use
+  four-value bands (0–3 each update, 4–7 every second update, 8–11 every third,
+  and so on). This is a bounded implementation of the documented art layouts,
+  not a bit-exact comparison with the original executable's renderer or tic
+  scheduling.
 - Top-level `move NAME HORIZONTAL [VERTICAL]` definitions compile into
   horizontal and vertical velocity targets; omitted components default to zero.
 - Top-level `ai NAME ACTION MOVE [FLAGS...]` definitions bind an action,
@@ -273,10 +281,11 @@ Actor-body native commands currently include:
   this approximation; the original movement/action update order is not
   reproduced.
 - `action NAME` selects a compiled action descriptor and resets the action
-  counter each time the command is invoked. The actor system displays
-  the resulting relative tile frame while keeping the source tile stable for
-  script dispatch, health definitions and save/restore. This is sequential playback only; view-angle selection, interpolation and
-  exact original tic scheduling remain open.
+  counter when the selected action changes. The actor system resolves both its
+  animation frame and supported view direction while keeping the source tile
+  stable for script dispatch, health definitions and save/restore. Original
+  action-count advancement order, interpolation, directional boundary rounding
+  and exact tic scheduling remain open.
 - `ai NAME` applies a compiled AI descriptor and resets action, move and
   script counters. `move NAME [FLAGS...]` selects a compiled move and its
   movement flags. Active moves always converge toward their horizontal
@@ -387,13 +396,14 @@ approximate action and movement implementations.
 The parser has a bounded keyword/operand catalog and is not a complete Atomic
 CON grammar or preprocessor. It does not provide general expressions, gamearrays,
 engine-backed system variables, complete original per-player selection semantics,
-variable persistence/serialization, network replication, directional actor action
-views, complete AI flag semantics, native actor-local physics outside the
-registered-actor fall path, broad projectile/weapon scripting, unrestricted actor
-construction and tile-specific spawn initialization, advanced audio routing,
-native wall glass/colour helpers, inventory types other than the documented subset,
-native wall/ceiling break helpers from `hitradius`, sector mutation, rendering,
-file or native calls, multiplayer synchronization, or complete event sequencing.
+variable persistence/serialization, network replication, exact action-view
+boundary/tic ordering and interpolation, complete AI flag semantics, native
+actor-local physics outside the registered-actor fall path, broad projectile/weapon
+scripting, unrestricted actor construction and tile-specific spawn initialization,
+advanced audio routing, native wall glass/colour helpers, inventory types other
+than the documented subset, native wall/ceiling break helpers from `hitradius`,
+sector mutation, rendering, file or native calls, multiplayer synchronization,
+or complete event sequencing.
 The additional
 predicates listed below are executable within their stated approximations;
 co-op `ifgotweaponce` currently evaluates false because the module has no
@@ -512,9 +522,11 @@ angle, input, space and weapon-source checks), timed `palfrom` RGB parsing/defau
 and timer behavior, `cactor`, Holoduke inventory and `fall`
 gravity settings and
 actor vertical motion, AI/action/move state
-comparisons, action-definition parsing and relative frame playback, bounded
-AI/move definition parsing and collision-clipped actor movement, bounded
-parent-owned visual spawn, configured ranged-projectile shoot, numbered actor
+comparisons, action-definition parsing, directional and mirrored action-view
+selection, global/per-player/per-actor variable flags, arithmetic and gamevar
+comparison operators, bounded deterministic random assignment, actor-local
+variable isolation and read-only enforcement, bounded AI/move definition parsing
+and collision-clipped actor movement, parent-owned visual spawn, configured ranged-projectile shoot, numbered actor
 sound commands and live sprite size/cstat/palette controls, stable source-tile
 damage/save behavior, actor counters and health commands, actor-local gamevar
 persistence and isolation between sprites, `actor`/`useractor` header action/move defaults and named/numeric movement flags, `useractor` registration and state
