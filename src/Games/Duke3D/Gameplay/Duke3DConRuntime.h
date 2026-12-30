@@ -116,6 +116,7 @@ public:
     const std::map<std::string, std::int32_t> &GetVariables() const noexcept;
     std::size_t GetUnsupportedCommandCount() const noexcept;
     const std::string &GetMessage() const noexcept;
+    const std::string &GetBetaName() const noexcept { return betaName_; }
     std::uint32_t GetMessageSerial() const noexcept { return messageSerial_; }
     std::int32_t GetGravity() const noexcept { return gravity_; }
     const Duke3DConStartupSettings &GetStartupSettings() const noexcept
@@ -415,6 +416,7 @@ private:
     std::map<std::int32_t, std::int32_t> actorStrengths_;
     std::map<std::int32_t, std::string> quotes_;
     std::string message_;
+    std::string betaName_;
     std::size_t unsupportedCommandCount_ = 0;
     bool startupRun_ = false;
     std::uint32_t messageSerial_ = 0;
