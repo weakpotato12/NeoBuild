@@ -130,9 +130,11 @@ USER/DEFS sound-definition loader.
   geometry hitscan directions every 32 actor move tics. `furthestdir` also
   assigns the player sprite as the actor owner on that decision tic, matching
   the original target-owner update. Ray geometry and exact timing remain
-  bounded approximations. `dodgebullet` is accepted and invokes a bounded
-  projectile-proximity query
-  plus a deterministic turn, but not the original shared-random dodge routine.
+  bounded approximations. `dodgebullet` tests same-sector projectiles for the original forward-arc,
+  incoming-direction and cross-product threshold, then turns by one of the two
+  original 512/1536 angle offsets. Its random bit comes from the actor-local
+  stream rather than Atomic's shared `TRAND` ordering; projectile-list filtering
+  and exact global random sequencing therefore remain approximate.
 - Actor-body `fall` applies the configured gravity to vertical velocity,
   capped at 6144, then uses the actor system's geometry-clipped vertical range.
   Parallax sky floors disable gravity; parallax sky ceilings and underwater
@@ -302,10 +304,9 @@ Actor-body native commands currently include:
   smart-facing, slow-facing, periodic seek, spin, jump impulse and two-ray
   escape selection are implemented as bounded approximations. Movement uses
   collision clipping and slope-aware z-ranges; exact integer overflow,
-  Holoduke/last-shot seek targets,
-  projectile dodging now uses a bounded proximity query and deterministic
-  turn (not the original `dodge()` geometry), sprite-specific collision and
-  actor sleep behavior remain open.
+  Holoduke/last-shot seek targets, original `dodge()` shared-`TRAND` ordering and
+  full weapon-status filtering, sprite-specific collision and actor sleep
+  behavior remain open.
 - `spawn TILE` creates a child at the executing actor's position and
   preserves the parent sprite index for `ifspawnedby`. When the tile has a
   registered built-in, data-file or CON actor definition, the child becomes a
@@ -583,8 +584,9 @@ NeoBuild extension that checks a saved Holoduke deployment flag.
 `ifcanseetarget` calls the geometry visibility service from a bounded
 randomized-height actor origin; the random stream is per actor, not Atomic's
 shared `TRAND`. `ifbulletnear` is a read-only projectile query.
-`dodgebullet` now invokes the query and a bounded deterministic turn from the
-actor motor, but it is not a bit-exact port of original `dodge()`.
+`dodgebullet` now uses the original incoming-projectile geometry and the
+original two possible turn offsets, with a per-actor deterministic random bit
+instead of shared `TRAND` ordering.
 `ifnosounds` checks SoundBank voice ownership, and `ifrespawn` consults the
 monster/inventory/item respawn configuration with monster classification
 taking precedence. `ifsquished` uses a sector-gap approximation and is not
