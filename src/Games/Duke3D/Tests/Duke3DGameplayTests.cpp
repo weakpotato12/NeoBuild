@@ -6931,7 +6931,7 @@ static void TestConProjectileWorldObjectImpacts()
         if (explosive)
         {
             BuildSprite barrel;
-            barrel.position = { 800.0, 0.0, 8192.0 };
+            barrel.position = { 800.0, 0.0, -1536.0 };
             barrel.sector = 0;
             barrel.status = 1;
             barrel.texture = ExplosiveTile;
@@ -6949,7 +6949,7 @@ static void TestConProjectileWorldObjectImpacts()
         } else
         {
             BuildSprite prop;
-            prop.position = { 800.0, 0.0, 8192.0 };
+            prop.position = { 800.0, 0.0, -1536.0 };
             prop.sector = 0;
             prop.status = 1;
             prop.texture = BreakableTile;
