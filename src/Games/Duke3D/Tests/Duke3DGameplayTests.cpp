@@ -1947,6 +1947,16 @@ static void TestConNestedConditionParsing()
             actionTile == twelveViewSprite.texture + 5 && mirroredActionView,
             "seven-view CON actions use the mirrored twelfth-angle tile");
 
+    variableRuntime.ResetSaveState();
+    Require(variableRuntime.GetVariables().at("math_value") == 20 &&
+            variableRuntime.GetPlayerVariable("player_value") == 2 &&
+            variableRuntime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                             "actor_value") == 3,
+            "resetting CON save state restores global player and actor declaration defaults");
+    Require(!variableRuntime.GetActorActionTile(
+                static_cast<std::size_t>(actorIndex), actionActor.texture, &actionTile),
+            "resetting CON save state discards prior actor action and script counters");
+
     Duke3DConRuntime invalidFlagsRuntime;
     Require(!invalidFlagsRuntime.LoadFromText(
                 imports, player, interactions, actors,
