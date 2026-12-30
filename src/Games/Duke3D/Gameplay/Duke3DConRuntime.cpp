@@ -1223,10 +1223,19 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
     };
     const auto isVariableCondition = [](const std::string &operation)
     {
-        return operation == "ifvare" || operation == "ifvarn" ||
-               operation == "ifvarl" || operation == "ifvarg" ||
-               operation == "ifvarvare" || operation == "ifvarvarn" ||
-               operation == "ifvarvarl" || operation == "ifvarvarg";
+        static const std::set<std::string> conditions = {
+            "ife", "ifn", "ifl", "ifle", "ifg", "ifge",
+            "ifa", "ifae", "ifb", "ifbe", "ifand", "ifor",
+            "ifxor", "ifboth", "ifeither",
+            "ifvare", "ifvarn", "ifvarl", "ifvarle", "ifvarg", "ifvarge",
+            "ifvara", "ifvarae", "ifvarb", "ifvarbe", "ifvarand",
+            "ifvaror", "ifvarxor", "ifvarboth", "ifvareither",
+            "ifvarvare", "ifvarvarn", "ifvarvarl", "ifvarvarle",
+            "ifvarvarg", "ifvarvarge", "ifvarvara", "ifvarvarae",
+            "ifvarvarb", "ifvarvarbe", "ifvarvarand", "ifvarvaror",
+            "ifvarvarxor", "ifvarvarboth", "ifvarvareither"
+        };
+        return conditions.find(operation) != conditions.end();
     };
     const auto conditionArgumentCount = [&](const std::string &operation)
         -> std::optional<std::size_t>
@@ -1564,17 +1573,45 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 if (!IsName(tokens[cursor].value))
                     return fail(commandToken, "invalid variable condition");
                 conditional.conditionName = Lowercase(tokens[cursor].value);
-                const bool comparesVariables =
-                    operation == "ifvarvare" || operation == "ifvarvarn" ||
-                    operation == "ifvarvarl" || operation == "ifvarvarg";
-                conditional.comparison =
-                    operation == "ifvare" || operation == "ifvarvare"
-                        ? Comparison::Equal
-                        : operation == "ifvarn" || operation == "ifvarvarn"
-                            ? Comparison::NotEqual
-                            : operation == "ifvarl" || operation == "ifvarvarl"
-                                ? Comparison::Less : Comparison::Greater;
-                if (comparesVariables)
+                const auto isAny = [&operation](std::initializer_list<const char *> names)
+                {
+                    return std::any_of(names.begin(), names.end(),
+                        [&operation](const char *name) { return operation == name; });
+                };
+                if (isAny({"ife", "ifvare", "ifvarvare"}))
+                    conditional.comparison = Comparison::Equal;
+                else if (isAny({"ifn", "ifvarn", "ifvarvarn"}))
+                    conditional.comparison = Comparison::NotEqual;
+                else if (isAny({"ifl", "ifvarl", "ifvarvarl"}))
+                    conditional.comparison = Comparison::Less;
+                else if (isAny({"ifle", "ifvarle", "ifvarvarle"}))
+                    conditional.comparison = Comparison::LessEqual;
+                else if (isAny({"ifg", "ifvarg", "ifvarvarg"}))
+                    conditional.comparison = Comparison::Greater;
+                else if (isAny({"ifge", "ifvarge", "ifvarvarge"}))
+                    conditional.comparison = Comparison::GreaterEqual;
+                else if (isAny({"ifa", "ifvara", "ifvarvara"}))
+                    conditional.comparison = Comparison::Above;
+                else if (isAny({"ifae", "ifvarae", "ifvarvarae"}))
+                    conditional.comparison = Comparison::AboveEqual;
+                else if (isAny({"ifb", "ifvarb", "ifvarvarb"}))
+                    conditional.comparison = Comparison::Below;
+                else if (isAny({"ifbe", "ifvarbe", "ifvarvarbe"}))
+                    conditional.comparison = Comparison::BelowEqual;
+                else if (isAny({"ifand", "ifvarand", "ifvarvarand"}))
+                    conditional.comparison = Comparison::BitAnd;
+                else if (isAny({"ifor", "ifvaror", "ifvarvaror"}))
+                    conditional.comparison = Comparison::BitOr;
+                else if (isAny({"ifxor", "ifvarxor", "ifvarvarxor"}))
+                    conditional.comparison = Comparison::BitXor;
+                else if (isAny({"ifboth", "ifvarboth", "ifvarvarboth"}))
+                    conditional.comparison = Comparison::LogicalBoth;
+                else if (isAny({"ifeither", "ifvareither", "ifvarvareither"}))
+                    conditional.comparison = Comparison::LogicalEither;
+
+                const bool requiresVariableOperand =
+                    operation.find("varvar") != std::string::npos;
+                if (requiresVariableOperand)
                 {
                     if (!IsName(tokens[cursor + 1].value))
                         return fail(commandToken, "invalid comparison gamevar");
@@ -1582,7 +1619,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                     conditional.compareVariableName = Lowercase(tokens[cursor + 1].value);
                 } else if (!parseValue(tokens[cursor + 1], conditional.compareValue))
                 {
-                    return fail(commandToken, "invalid comparison value");
+                    if (!IsName(tokens[cursor + 1].value))
+                        return fail(commandToken, "invalid comparison value or gamevar");
+                    conditional.compareVariable = true;
+                    conditional.compareVariableName = Lowercase(tokens[cursor + 1].value);
                 }
             } else if (operation == "ifwasweapon")
             {
@@ -3060,7 +3100,43 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 case Comparison::Equal: condition = value == compareValue; break;
                 case Comparison::NotEqual: condition = value != compareValue; break;
                 case Comparison::Less: condition = value < compareValue; break;
+                case Comparison::LessEqual: condition = value <= compareValue; break;
                 case Comparison::Greater: condition = value > compareValue; break;
+                case Comparison::GreaterEqual: condition = value >= compareValue; break;
+                case Comparison::Above:
+                    condition = static_cast<std::uint32_t>(value) >
+                        static_cast<std::uint32_t>(compareValue);
+                    break;
+                case Comparison::AboveEqual:
+                    condition = static_cast<std::uint32_t>(value) >=
+                        static_cast<std::uint32_t>(compareValue);
+                    break;
+                case Comparison::Below:
+                    condition = static_cast<std::uint32_t>(value) <
+                        static_cast<std::uint32_t>(compareValue);
+                    break;
+                case Comparison::BelowEqual:
+                    condition = static_cast<std::uint32_t>(value) <=
+                        static_cast<std::uint32_t>(compareValue);
+                    break;
+                case Comparison::BitAnd:
+                    condition = (static_cast<std::uint32_t>(value) &
+                        static_cast<std::uint32_t>(compareValue)) != 0;
+                    break;
+                case Comparison::BitOr:
+                    condition = (static_cast<std::uint32_t>(value) |
+                        static_cast<std::uint32_t>(compareValue)) != 0;
+                    break;
+                case Comparison::BitXor:
+                    condition = (static_cast<std::uint32_t>(value) ^
+                        static_cast<std::uint32_t>(compareValue)) != 0;
+                    break;
+                case Comparison::LogicalBoth:
+                    condition = value != 0 && compareValue != 0;
+                    break;
+                case Comparison::LogicalEither:
+                    condition = value != 0 || compareValue != 0;
+                    break;
                 case Comparison::Always: condition = false; break;
                 }
             }
