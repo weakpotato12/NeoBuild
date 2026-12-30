@@ -13,8 +13,8 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cctype>
+#include <cstring>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -53,8 +53,11 @@ using TokenLines = std::vector<std::vector<Token>>;
 
 std::int32_t WrapInt32(std::int64_t value) noexcept
 {
-    return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(
-        static_cast<std::uint64_t>(value)));
+    const std::uint32_t bits = static_cast<std::uint32_t>(
+        static_cast<std::uint64_t>(value));
+    std::int32_t result = 0;
+    std::memcpy(&result, &bits, sizeof(result));
+    return result;
 }
 
 std::string Lowercase(std::string value)
@@ -98,6 +101,8 @@ bool IsRecognizedConControl(const std::string &operation)
         "subvar", "mulvar", "divvar", "modvar", "andvar", "orvar", "xorvar",
         "subvarvar", "mulvarvar", "divvarvar", "modvarvar",
         "andvarvar", "orvarvar", "xorvarvar",
+        "set", "add", "sub", "mul", "div", "mod", "and", "or", "xor",
+        "rand", "randvar", "randvarvar",
         "ifaction", "ifactioncount", "ifactor", "ifai", "ifangdif",
         "ifcansee", "ifcanseetarget", "ifcount", "ifgapzl", "ifhitweapon",
         "ifinouterspace", "ifinwater", "ifmove", "ifnotmoving", "ifp",
@@ -597,6 +602,7 @@ void Duke3DConRuntime::Shutdown() noexcept
     activeActorSpriteIndex_ = static_cast<std::size_t>(-1);
     actorScriptRunning_ = false;
     activeActorStateErasePending_ = false;
+    randomSeed_ = 0x6d2b79f5u;
     handlers_.clear();
     startup_.clear();
     actorStrengths_.clear();
@@ -1254,7 +1260,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
     const auto isKeyword = [&](const std::string &operation)
     {
         if (operation == "define" || operation == "gamevar" ||
-            operation == "definequote" || operation == "actor" ||
+            operation == "var" || operation == "definequote" || operation == "actor" ||
             operation == "useractor" || operation == "state" ||
             operation == "gamestartup" || operation == "onevent" ||
             operation == "enda" || operation == "ends" ||
