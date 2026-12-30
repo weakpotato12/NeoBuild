@@ -3803,6 +3803,28 @@ static void TestScriptRuntime()
             "unknown internal glass helper remains parseable as a bounded unsupported command");
     Require(internalGlassHelperRuntime.GetUnsupportedCommandCount() == 1,
             "lotsofcolourglass remains an internal helper rather than a native CON keyword");
+    const std::string chainedElseActorSource =
+        "actor 1680 42\\n"
+        "    ifcount 48\\n"
+        "        resetcount\\n"
+        "    else\\n"
+        "    {\\n"
+        "        ifcount 32\\n"
+        "            resetactioncount\\n"
+        "    }\\n"
+        "    else\\n"
+        "        ifcount 16\\n"
+        "        {\\n"
+        "            resetcount\\n"
+        "        }\\n"
+        "enda\\n";
+    Duke3DConRuntime chainedElseActorRuntime;
+    Require(chainedElseActorRuntime.LoadFromText(
+                imports, player, interactions, actors, chainedElseActorSource, &error),
+            "actor scripts accept a chained else-if after a braced conditional alternative");
+    Require(chainedElseActorRuntime.GetUnsupportedCommandCount() == 0,
+            "stock chained else-if branches do not become unsupported CON commands");
+
     const std::string inlineConSource =
         "gamevar inline_value 0 0\n"
         "gamevar inline_a 7 0\n"

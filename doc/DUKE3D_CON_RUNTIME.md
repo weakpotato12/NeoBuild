@@ -395,7 +395,8 @@ Actor-body native commands currently include:
 
 Conditions and branches support a following single statement or a
 brace-delimited block, nested conditions (up to 256 levels), nearest-`else`
-binding, and multiple statements on one physical line. Brace-delimited branches
+binding, chained `else if` alternatives that continue after a braced branch,
+and multiple statements on one physical line. Brace-delimited branches
 count as one nesting level. Actor scripts and reachable states
 are preflighted before execution. Both branches are validated, but the
 execution budget uses the worst branch because only one branch runs. An
@@ -540,7 +541,8 @@ expose the original player shrink state.
 
 `Duke3DGameplayTests.cpp` uses generated fixtures to cover numeric declarations,
 startup and event handlers, variable operations and comparisons, nested and
-same-line conditional blocks, nearest-`else` binding, actor scripts dispatched
+same-line conditional blocks, nearest-`else` binding, chained `else if` after
+braced alternatives, actor scripts dispatched
 by tile, state calls that retain actor context, distance predicates, geometry
 visibility inputs, weapon-only `ifhitweapon` signaling, source-tile
 `ifwasweapon` comparisons, bounded player/actor radial `hitradius` and its

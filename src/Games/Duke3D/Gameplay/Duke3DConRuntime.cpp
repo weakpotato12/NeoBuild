@@ -1689,7 +1689,28 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             if (operation == "}" || operation == "ends" || operation == "enda")
                 return fail(tokens[cursor], "unexpected block terminator");
             if (operation == "else")
-                return fail(tokens[cursor], "else has no matching condition");
+            {
+                // Atomic also permits an else-if chain to continue after a
+                // braced alternative whose final statement is itself a
+                // conditional (for example ORGANTIC in GAME.CON). Attach the
+                // next alternative to that nested condition rather than
+                // treating the second else as an unmatched block token.
+                Instruction *pending = destination.empty()
+                    ? nullptr : &destination.back();
+                if (!pending || pending->operation != Operation::Conditional)
+                    return fail(tokens[cursor], "else has no matching condition");
+
+                while (!pending->alternative.empty() &&
+                       pending->alternative.back().operation == Operation::Conditional)
+                    pending = &pending->alternative.back();
+                if (!pending->alternative.empty())
+                    return fail(tokens[cursor], "else has no unmatched nested condition");
+
+                ++cursor;
+                if (!parseBranch(cursor, pending->alternative, depth + 1))
+                    return false;
+                continue;
+            }
             if (!parseStatement(cursor, destination, depth))
                 return false;
         }
