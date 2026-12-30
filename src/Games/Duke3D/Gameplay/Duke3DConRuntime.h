@@ -99,6 +99,7 @@ public:
     std::uint32_t ConsumeActorRandomValue(std::size_t spriteIndex) noexcept;
     std::int32_t GetActorVariable(std::size_t spriteIndex,
                                   const std::string &name) const;
+    std::int32_t GetPlayerVariable(const std::string &name) const;
     void ForgetActorState(std::size_t spriteIndex) noexcept;
     void TriggerActorKilled();
     void TriggerPickupCollected();
@@ -146,6 +147,7 @@ private:
         AddVariable,
         SetVariableFromVariable,
         AddVariableFromVariable,
+        ModifyVariable,
         AddHealth,
         AddPlayerHealth,
         AddPlayerAmmo,
@@ -201,6 +203,18 @@ private:
         NotEqual,
         Less,
         Greater
+    };
+
+    enum class VariableOperator : std::uint8_t
+    {
+        Add,
+        Subtract,
+        Multiply,
+        Divide,
+        Modulo,
+        BitAnd,
+        BitOr,
+        BitXor
     };
 
     enum class NativeCondition : std::uint8_t
@@ -293,6 +307,7 @@ private:
     {
         Operation operation = Operation::NoOp;
         Comparison comparison = Comparison::Always;
+        VariableOperator variableOperator = VariableOperator::Add;
         NativeCondition nativeCondition = NativeCondition::None;
         std::string name;
         std::string conditionName;
@@ -305,6 +320,7 @@ private:
         std::array<std::int32_t, 5> arguments{};
         Duke3DActorMotion motion;
         bool compareVariable = false;
+        bool variableOperand = false;
         bool conditionSupported = false;
         std::vector<Instruction> body;
         std::vector<Instruction> alternative;
@@ -363,6 +379,8 @@ private:
     bool respawnItems_ = false;
     bool respawnInventory_ = false;
     std::map<std::string, std::int32_t> variables_;
+    std::map<std::string, std::int32_t> playerVariables_;
+    std::map<std::string, std::int32_t> playerVariableDefaults_;
     std::map<std::string, std::int32_t> constants_;
     std::map<std::string, std::vector<Instruction>> states_;
     std::map<std::string, ActionDefinition> actions_;
@@ -373,6 +391,8 @@ private:
     std::map<std::size_t, ActorLocalState> actorStates_;
     std::map<std::string, std::int32_t> actorVariableDefaults_;
     std::set<std::string> actorScopedVariables_;
+    std::set<std::string> playerScopedVariables_;
+    std::set<std::string> readOnlyVariables_;
     std::size_t activeActorSpriteIndex_ = static_cast<std::size_t>(-1);
     bool actorScriptRunning_ = false;
     bool activeActorStateErasePending_ = false;
