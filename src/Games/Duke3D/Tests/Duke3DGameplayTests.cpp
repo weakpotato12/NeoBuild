@@ -5029,8 +5029,44 @@ static void TestScriptRuntime()
                 baselineMotion.horizontalSpeed == 48,
             "a move without geth retains its declared horizontal target");
     Require(baselineMovedActor != baselineMovedActors.end() &&
-                baselineMovedActor->horizontalVelocity > 0.0,
-            "active moves converge toward their horizontal target without geth");
+                baselineMovedActor->horizontalVelocity == 9.0,
+            "alterang baseline uses integer division by five with truncation toward zero");
+    actors.SetConRuntime(nullptr);
+
+    const std::string acceleratedMoveSource =
+        "gamevar accelerated_initialized 0 2\\n"
+        "action accelerated_idle 0\\n"
+        "move accelerated_forward 48 0\\n"
+        "ai accelerated_chase accelerated_idle accelerated_forward geth\\n"
+        "actor 1680 42\\n"
+        "    ifvare accelerated_initialized 0\\n"
+        "    {\\n"
+        "        ai accelerated_chase\\n"
+        "        setvar accelerated_initialized 1\\n"
+        "    }\\n"
+        "enda\\n";
+    Duke3DConRuntime acceleratedMoveCon;
+    Require(acceleratedMoveCon.LoadFromText(imports, player, interactions, actors,
+                                              acceleratedMoveSource, &error),
+            "geth movement fixture compiles");
+    std::vector<Duke3DActorSaveState> beforeAcceleratedMove = actors.CaptureSaveState();
+    for (Duke3DActorSaveState &state : beforeAcceleratedMove)
+    {
+        state.horizontalVelocity = 0.0;
+        state.verticalVelocity = 0.0;
+    }
+    Require(actors.RestoreSaveState(beforeAcceleratedMove),
+            "actor velocities reset before the geth integer convergence test");
+    actors.SetConRuntime(&acceleratedMoveCon);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    const std::vector<Duke3DActorSaveState> acceleratedActors = actors.CaptureSaveState();
+    const auto acceleratedActor = std::find_if(
+        acceleratedActors.begin(), acceleratedActors.end(),
+        [conActorIndex](const Duke3DActorSaveState &entry)
+        { return entry.spriteIndex == conActorIndex; });
+    Require(acceleratedActor != acceleratedActors.end() &&
+                acceleratedActor->horizontalVelocity == 28.0,
+            "geth applies integer half-delta convergence followed by alterang integer /5");
     actors.SetConRuntime(nullptr);
 
     const std::string unsupportedMoveSource =

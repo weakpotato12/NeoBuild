@@ -3059,28 +3059,73 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
             targetY + velocity.y / 768.0));
     }
 
-    // geth/getv add the faster half-delta convergence first. alterang() then
-    // applies its baseline one-fifth convergence on every active movement.
+    // alterang() uses integer BUILD velocities: geth/getv apply a signed
+    // half-delta first, then the baseline motor applies a /5 delta (truncating
+    // toward zero). Preserve those exact operations for full game tics; only
+    // fractional sub-tic updates use the bounded interpolated fallback.
     const double substepCount = std::max(1.0, std::ceil(ticScale));
     const double subTicScale = ticScale / substepCount;
+    const auto clampConVelocity = [](std::int64_t value)
+    {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            value, INT32_MIN, INT32_MAX));
+    };
+    const auto toConVelocity = [](double value)
+    {
+        if (!std::isfinite(value)) return std::int32_t{ 0 };
+        const double bounded = std::clamp(value,
+            static_cast<double>(INT32_MIN), static_cast<double>(INT32_MAX));
+        return static_cast<std::int32_t>(bounded);
+    };
+    const std::int32_t targetHorizontal = motion.horizontalSpeed;
+    const std::int32_t targetVertical = clampConVelocity(
+        static_cast<std::int64_t>(motion.verticalSpeed) * 16);
     for (std::int32_t step = 0;
          step < static_cast<std::int32_t>(substepCount); ++step)
     {
-        const double targetHorizontal = static_cast<double>(motion.horizontalSpeed);
-        const double targetVertical = static_cast<double>(motion.verticalSpeed) * 16.0;
-
-        if (motion.accelerateHorizontal)
+        if (std::abs(subTicScale - 1.0) < 0.000001)
+        {
+            std::int32_t horizontal = toConVelocity(actor.horizontalVelocity);
+            std::int32_t vertical = toConVelocity(actor.verticalVelocity);
+            std::int64_t horizontalDelta =
+                static_cast<std::int64_t>(targetHorizontal) - horizontal;
+            std::int64_t verticalDelta =
+                static_cast<std::int64_t>(targetVertical) - vertical;
+            if (motion.accelerateHorizontal)
+            {
+                horizontal = clampConVelocity(
+                    static_cast<std::int64_t>(horizontal) + (horizontalDelta >> 1));
+                horizontalDelta = static_cast<std::int64_t>(targetHorizontal) - horizontal;
+            }
+            horizontal = clampConVelocity(
+                static_cast<std::int64_t>(horizontal) + horizontalDelta / 5);
+            if (motion.accelerateVertical)
+            {
+                vertical = clampConVelocity(
+                    static_cast<std::int64_t>(vertical) + (verticalDelta >> 1));
+                verticalDelta = static_cast<std::int64_t>(targetVertical) - vertical;
+            }
+            if (!actor.conFallActiveThisTick && vertical < 648)
+                vertical = clampConVelocity(
+                    static_cast<std::int64_t>(vertical) + verticalDelta / 5);
+            actor.horizontalVelocity = static_cast<double>(horizontal);
+            actor.verticalVelocity = static_cast<double>(vertical);
+        } else
+        {
+            const double horizontalTarget = static_cast<double>(targetHorizontal);
+            const double verticalTarget = static_cast<double>(targetVertical);
+            if (motion.accelerateHorizontal)
+                actor.horizontalVelocity +=
+                    (horizontalTarget - actor.horizontalVelocity) * (subTicScale / 2.0);
             actor.horizontalVelocity +=
-                (targetHorizontal - actor.horizontalVelocity) * (subTicScale / 2.0);
-        actor.horizontalVelocity +=
-            (targetHorizontal - actor.horizontalVelocity) * (subTicScale / 5.0);
-
-        if (motion.accelerateVertical)
-            actor.verticalVelocity +=
-                (targetVertical - actor.verticalVelocity) * (subTicScale / 2.0);
-        if (!actor.conFallActiveThisTick && actor.verticalVelocity < 648.0)
-            actor.verticalVelocity +=
-                (targetVertical - actor.verticalVelocity) * (subTicScale / 5.0);
+                (horizontalTarget - actor.horizontalVelocity) * (subTicScale / 5.0);
+            if (motion.accelerateVertical)
+                actor.verticalVelocity +=
+                    (verticalTarget - actor.verticalVelocity) * (subTicScale / 2.0);
+            if (!actor.conFallActiveThisTick && actor.verticalVelocity < 648.0)
+                actor.verticalVelocity +=
+                    (verticalTarget - actor.verticalVelocity) * (subTicScale / 5.0);
+        }
     }
 
     // alterang() seeks periodically while moving and faces directly while stopped.

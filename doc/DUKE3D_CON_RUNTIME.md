@@ -152,7 +152,11 @@ USER/DEFS sound-definition loader.
 - Actor-body `move NAME [FLAGS...]` selects a compiled movement definition.
   Horizontal motion is collision-clipped through the engine geometry service;
   vertical motion is bounded by the current sector's ceiling and floor.
-  `fleeenemy` and `furthestdir` share the original two-direction
+  Full game-tic velocity convergence uses BUILD integer semantics: `geth` and
+  `getv` apply the signed half-delta (`>> 1`), followed by `alterang` baseline
+  one-fifth convergence (`/ 5`, truncating toward zero). Fractional sub-tic
+  updates retain a bounded interpolation fallback. `fleeenemy` and `furthestdir`
+  share the original two-direction
   `furthestangle` selection every 32 move tics. For non-player actors, the
   original 64-tic phase alternates a half-turn with a geometry scan. The scan
   uses `CLIPMASK1` and the original absolute-X-plus-absolute-Y distance
