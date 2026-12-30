@@ -743,7 +743,17 @@ void Duke3DWeaponSystem::FireHitscan(const WeaponProfile &profile)
         PlaySound("bullet_impact", &hit.position, hit.sector);
         if (worldObjects_ && hit.type == BuildRayHit::Type::Wall)
         {
-            (void)worldObjects_->ApplyWallImpact(hit.wall, hit.position, hit.sector);
+            const std::int32_t ownerSpriteIndex = player_->GetPlayerSpriteIndex();
+            const BuildSprite *sourceSprite = ownerSpriteIndex >= 0
+                ? imports_->sprites->Get(static_cast<std::size_t>(ownerSpriteIndex))
+                : nullptr;
+            const std::int32_t sourceAngle = imports_->geometry->GetAngle(
+                static_cast<std::int32_t>(std::lround(direction.x * 65536.0)),
+                static_cast<std::int32_t>(std::lround(direction.y * 65536.0)));
+            (void)worldObjects_->ApplyWallImpact(
+                hit.wall, hit.position, hit.sector, sourceAngle,
+                sourceSprite ? sourceSprite->position.z : camera.position.z,
+                ownerSpriteIndex);
             continue;
         }
         if (worldObjects_ && hit.type == BuildRayHit::Type::Ceiling)
@@ -1102,7 +1112,20 @@ void Duke3DWeaponSystem::UpdateProjectiles(double deltaSeconds)
                     worldObjects_->ApplyDamage(spriteIndex, projectile.damage);
             }
             if (worldObjects_ && hit.type == BuildRayHit::Type::Wall)
-                (void)worldObjects_->ApplyWallImpact(hit.wall, hit.position, hit.sector);
+            {
+                const BuildSprite *sourceSprite =
+                    projectile.ownerSpriteIndex >= 0
+                    ? imports_->sprites->Get(
+                        static_cast<std::size_t>(projectile.ownerSpriteIndex))
+                    : nullptr;
+                const std::int32_t sourceAngle = imports_->geometry->GetAngle(
+                    static_cast<std::int32_t>(std::lround(projectile.velocity.x)),
+                    static_cast<std::int32_t>(std::lround(projectile.velocity.y)));
+                (void)worldObjects_->ApplyWallImpact(
+                    hit.wall, hit.position, hit.sector, sourceAngle,
+                    sourceSprite ? sourceSprite->position.z : projectile.position.z,
+                    projectile.ownerSpriteIndex);
+            }
             else if (worldObjects_ && hit.type == BuildRayHit::Type::Ceiling)
                 (void)worldObjects_->ApplyCeilingImpact(hit.sector);
             ShowImpact(projectile, projectile.position, projectile.sector);

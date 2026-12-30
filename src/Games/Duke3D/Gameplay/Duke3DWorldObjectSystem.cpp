@@ -324,48 +324,18 @@ bool Duke3DWorldObjectSystem::ApplyDamage(std::size_t spriteIndex,
 
 bool Duke3DWorldObjectSystem::SpawnWallGlassFragments(
     std::int32_t wallIndex, std::int32_t sectorIndex, std::int32_t count,
-    std::uint8_t palette, bool colorizedPalette)
+    std::uint8_t palette, bool colorizedPalette, std::int32_t sourceAngle,
+    double sourceZ, std::int32_t ownerSpriteIndex)
 {
-    if (!imports_ || !imports_->world || !actors_ || wallIndex < 0 ||
-        static_cast<std::size_t>(wallIndex) >= imports_->world->walls.size() ||
-        count < 0 || count > 64)
-        return false;
-    if (sectorIndex < 0 && imports_->geometry)
-        sectorIndex = imports_->geometry->FindSectorOfWall(wallIndex);
-    if (sectorIndex < 0 ||
-        static_cast<std::size_t>(sectorIndex) >= imports_->world->sectors.size())
-        return false;
-
-    const BuildWall &wall = imports_->world->walls[static_cast<std::size_t>(wallIndex)];
-    if (wall.point2 >= imports_->world->walls.size()) return false;
-    const BuildWall &end = imports_->world->walls[wall.point2];
-    const BuildSector &sector =
-        imports_->world->sectors[static_cast<std::size_t>(sectorIndex)];
-    const double span = std::max(0.0,
-        static_cast<double>(sector.floorZ) - sector.ceilingZ);
-    for (std::int32_t piece = 0; piece < count; ++piece)
-    {
-        const double along = (static_cast<double>(piece) + 0.5) /
-            static_cast<double>(std::max(1, count));
-        const std::int32_t slot = (piece * 37) % std::max(1, count);
-        const double vertical = (static_cast<double>(slot) + 0.5) /
-            static_cast<double>(std::max(1, count));
-        const BuildVector3 point{
-            static_cast<double>(wall.x) +
-                static_cast<double>(end.x - wall.x) * along,
-            static_cast<double>(wall.y) +
-                static_cast<double>(end.y - wall.y) * along,
-            static_cast<double>(sector.ceilingZ) + span * vertical
-        };
-        if (!actors_->SpawnGlassFragmentsAt(point, sectorIndex, 1,
-                                             palette, colorizedPalette))
-            return false;
-    }
-    return true;
+    if (!actors_) return false;
+    return actors_->SpawnWallGlassFragments(
+        wallIndex, sectorIndex, count, palette, colorizedPalette,
+        sourceAngle, sourceZ, ownerSpriteIndex);
 }
 
 bool Duke3DWorldObjectSystem::ApplyWallImpact(
-    std::int32_t wallIndex, const BuildVector3 &position, std::int32_t sectorIndex)
+    std::int32_t wallIndex, const BuildVector3 &position, std::int32_t sectorIndex,
+    std::int32_t sourceAngle, double sourceZ, std::int32_t ownerSpriteIndex)
 {
     if (!imports_ || !imports_->world || wallIndex < 0 ||
         static_cast<std::size_t>(wallIndex) >= imports_->world->walls.size())
@@ -381,7 +351,8 @@ bool Duke3DWorldObjectSystem::ApplyWallImpact(
     if (ordinaryGlass || stainedGlass)
     {
         (void)SpawnWallGlassFragments(wallIndex, sectorIndex,
-            stainedGlass ? 64 : 10, wall.palette, stainedGlass);
+            stainedGlass ? 64 : 10, wall.palette, stainedGlass,
+            sourceAngle, sourceZ, ownerSpriteIndex);
         wall.flags = 0;
         if (ordinaryGlass)
             wall.overTexture = static_cast<std::int16_t>(BrokenGlassOverlayTile);
@@ -410,7 +381,8 @@ bool Duke3DWorldObjectSystem::ApplyWallImpact(
     }
     (void)position;
     (void)SpawnWallGlassFragments(wallIndex, sectorIndex, 30,
-                                  wall.palette, false);
+                                  wall.palette, false, sourceAngle,
+                                  sourceZ, ownerSpriteIndex);
     return true;
 }
 
@@ -476,8 +448,12 @@ std::size_t Duke3DWorldObjectSystem::ApplyRadiusGlassDamage(
         };
         if (!imports_->geometry->CanSee(position, sourceSector, target, wallSector))
             continue;
+        const std::int32_t sourceAngle = imports_->geometry->GetAngle(
+            static_cast<std::int32_t>(std::lround(closestX - position.x)),
+            static_cast<std::int32_t>(std::lround(closestY - position.y)));
         if (ApplyWallImpact(static_cast<std::int32_t>(index),
-                            { closestX, closestY, position.z }, wallSector))
+                            { closestX, closestY, position.z }, wallSector,
+                            sourceAngle, position.z))
             ++broken;
     }
 

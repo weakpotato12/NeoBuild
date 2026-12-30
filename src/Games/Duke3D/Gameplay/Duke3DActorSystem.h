@@ -47,6 +47,14 @@ enum class Duke3DActorEffect : std::uint8_t
     Expanded
 };
 
+enum class Duke3DGlassFragmentStyle : std::uint8_t
+{
+    Sprite,
+    Wall,
+    StainedWall,
+    Ceiling
+};
+
 struct Duke3DActorSaveState
 {
     std::size_t spriteIndex = 0;
@@ -133,8 +141,16 @@ public:
     bool SpawnConGlass(std::size_t parentSpriteIndex, std::int32_t count);
     bool SpawnGlassFragmentsAt(const BuildVector3 &position, std::int32_t sector,
                                std::int32_t count, std::uint8_t palette,
-                               bool colorizedPalette, bool ceilingShards = false,
+                               Duke3DGlassFragmentStyle style =
+                                   Duke3DGlassFragmentStyle::Sprite,
+                               std::int32_t sourceAngle = 0,
+                               double sourceZ = 0.0,
+                               std::int32_t tileVariant = -1,
                                std::int32_t ownerSpriteIndex = -1);
+    bool SpawnWallGlassFragments(std::int32_t wallIndex, std::int32_t sector,
+                                 std::int32_t count, std::uint8_t palette,
+                                 bool stainedGlass, std::int32_t sourceAngle,
+                                 double sourceZ, std::int32_t ownerSpriteIndex);
     bool SpawnCeilingGlass(std::int32_t sector, std::int32_t count);
     bool CanShootFromCon(std::size_t spriteIndex,
                          std::int32_t projectileTile) const noexcept;

@@ -1953,12 +1953,13 @@ bool Duke3DActorSystem::SpawnConGlass(
 
 bool Duke3DActorSystem::SpawnGlassFragmentsAt(
     const BuildVector3 &position, std::int32_t sectorIndex, std::int32_t count,
-    std::uint8_t palette, bool colorizedPalette, bool ceilingShards,
+    std::uint8_t palette, Duke3DGlassFragmentStyle style,
+    std::int32_t sourceAngle, double sourceZ, std::int32_t tileVariant,
     std::int32_t ownerSpriteIndex)
 {
     if (!imports_ || !imports_->world || !imports_->sprites ||
         !std::isfinite(position.x) || !std::isfinite(position.y) ||
-        !std::isfinite(position.z) || sectorIndex < 0 ||
+        !std::isfinite(position.z) || !std::isfinite(sourceZ) || sectorIndex < 0 ||
         static_cast<std::size_t>(sectorIndex) >= imports_->world->sectors.size() ||
         count < 0 || count > static_cast<std::int32_t>(MaximumConEffectCount) ||
         conEffectParticles_.size() + static_cast<std::size_t>(count) >
@@ -1990,32 +1991,95 @@ bool Duke3DActorSystem::SpawnGlassFragmentsAt(
         conEffectParticles_.resize(firstNewParticle);
     };
 
+    const BuildSector &sector =
+        imports_->world->sectors[static_cast<std::size_t>(sectorIndex)];
     for (std::int32_t piece = 0; piece < count; ++piece)
     {
-        const std::uint32_t angleRandom = NextConEffectRandom(conEffectRandomSeed_);
-        const std::uint32_t heightRandom = NextConEffectRandom(conEffectRandomSeed_);
-        const std::uint32_t shadeRandom = NextConEffectRandom(conEffectRandomSeed_);
-        const std::uint32_t horizontalRandom = NextConEffectRandom(conEffectRandomSeed_);
-        const std::uint32_t verticalRandom = NextConEffectRandom(conEffectRandomSeed_);
-        const std::int32_t angle = static_cast<std::int32_t>(angleRandom & 2047u);
-        const std::int32_t horizontalSpeed = ceilingShards
-            ? static_cast<std::int32_t>(horizontalRandom & 31u)
-            : 32 + static_cast<std::int32_t>(horizontalRandom & 63u);
-        const std::int32_t verticalSpeed = ceilingShards
-            ? 0 : -512 - static_cast<std::int32_t>(verticalRandom & 2047u);
+        std::uint32_t angleRandom = 0;
+        std::uint32_t heightRandom = 0;
+        std::uint32_t shadeRandom = 0;
+        std::uint32_t horizontalRandom = 0;
+        std::uint32_t verticalRandom = 0;
+        std::uint32_t paletteRandom = 0;
 
+        switch (style)
+        {
+        case Duke3DGlassFragmentStyle::Sprite:
+            angleRandom = NextConEffectRandom(conEffectRandomSeed_);
+            heightRandom = NextConEffectRandom(conEffectRandomSeed_);
+            shadeRandom = NextConEffectRandom(conEffectRandomSeed_);
+            horizontalRandom = NextConEffectRandom(conEffectRandomSeed_);
+            verticalRandom = NextConEffectRandom(conEffectRandomSeed_);
+            break;
+        case Duke3DGlassFragmentStyle::Ceiling:
+            angleRandom = NextConEffectRandom(conEffectRandomSeed_);
+            heightRandom = NextConEffectRandom(conEffectRandomSeed_);
+            horizontalRandom = NextConEffectRandom(conEffectRandomSeed_);
+            break;
+        case Duke3DGlassFragmentStyle::Wall:
+        case Duke3DGlassFragmentStyle::StainedWall:
+            heightRandom = NextConEffectRandom(conEffectRandomSeed_);
+            horizontalRandom = NextConEffectRandom(conEffectRandomSeed_);
+            verticalRandom = NextConEffectRandom(conEffectRandomSeed_);
+            if (style == Duke3DGlassFragmentStyle::StainedWall)
+                paletteRandom = NextConEffectRandom(conEffectRandomSeed_);
+            break;
+        }
+
+        std::int32_t angle = static_cast<std::int32_t>(angleRandom & 2047u);
+        if (style == Duke3DGlassFragmentStyle::Wall ||
+            style == Duke3DGlassFragmentStyle::StainedWall)
+            angle = (sourceAngle - 1024) & 2047;
+
+        std::int32_t horizontalSpeed = 32 +
+            static_cast<std::int32_t>(horizontalRandom & 63u);
+        std::int32_t verticalSpeed =
+            -512 - static_cast<std::int32_t>(verticalRandom & 2047u);
+        BuildVector3 fragmentPosition = position;
+        std::int8_t fragmentShade = static_cast<std::int8_t>(shadeRandom & 15u);
+        std::uint8_t fragmentPalette = palette;
+
+        if (style == Duke3DGlassFragmentStyle::Ceiling)
+        {
+            horizontalSpeed = static_cast<std::int32_t>(horizontalRandom & 31u);
+            verticalSpeed = 0;
+            fragmentPosition.z += static_cast<double>((heightRandom & 15u) << 8);
+            fragmentShade = -32;
+        } else if (style == Duke3DGlassFragmentStyle::Wall ||
+                   style == Duke3DGlassFragmentStyle::StainedWall)
+        {
+            const std::int64_t verticalSpan = std::llabs(
+                static_cast<std::int64_t>(sector.ceilingZ) - sector.floorZ);
+            const std::uint32_t zMask = static_cast<std::uint32_t>(
+                std::min<std::int64_t>(verticalSpan, INT32_MAX));
+            std::int64_t z = static_cast<std::int64_t>(sector.floorZ) -
+                static_cast<std::int64_t>(heightRandom & zMask);
+            if (z < -(32ll << 8) || z > (32ll << 8))
+            {
+                const std::uint32_t fallbackRandom =
+                    NextConEffectRandom(conEffectRandomSeed_);
+                z = static_cast<std::int64_t>(std::llround(sourceZ)) -
+                    (32ll << 8) + static_cast<std::int64_t>(fallbackRandom & ((64u << 8) - 1u));
+            }
+            fragmentPosition.z = static_cast<double>(z);
+            fragmentShade = -32;
+            verticalSpeed = style == Duke3DGlassFragmentStyle::StainedWall
+                ? -static_cast<std::int32_t>(verticalRandom & 2047u)
+                : -static_cast<std::int32_t>(verticalRandom & 1023u);
+            if (style == Duke3DGlassFragmentStyle::StainedWall)
+                fragmentPalette = static_cast<std::uint8_t>(paletteRandom & 7u);
+        }
+
+        const std::int32_t variant = tileVariant >= 0
+            ? tileVariant % 3 : (count - piece) % 3;
         BuildSprite visual;
-        visual.position = position;
-        if (ceilingShards)
-            visual.position.z += static_cast<double>((heightRandom & 15u) << 8);
+        visual.position = fragmentPosition;
         visual.sector = static_cast<std::int16_t>(sectorIndex);
         visual.status = ConEffectSpriteStatus;
-        visual.texture = static_cast<std::int16_t>(GlassPiecesTile + (piece % 3));
+        visual.texture = static_cast<std::int16_t>(GlassPiecesTile + variant);
         visual.flags = 0;
-        visual.palette = colorizedPalette
-            ? static_cast<std::uint8_t>(shadeRandom & 7u) : palette;
-        visual.shade = static_cast<std::int8_t>(
-            -32 + static_cast<std::int32_t>(shadeRandom & 15u));
+        visual.palette = fragmentPalette;
+        visual.shade = fragmentShade;
         visual.clipDistance = 0;
         visual.xRepeat = 36;
         visual.yRepeat = 36;
@@ -2057,6 +2121,77 @@ bool Duke3DActorSystem::SpawnGlassFragmentsAt(
         };
         particle.remaining = ConEffectLifetime;
         conEffectParticles_.push_back(particle);
+    }
+    return true;
+}
+
+bool Duke3DActorSystem::SpawnWallGlassFragments(
+    std::int32_t wallIndex, std::int32_t sectorIndex, std::int32_t count,
+    std::uint8_t palette, bool stainedGlass, std::int32_t sourceAngle,
+    double sourceZ, std::int32_t ownerSpriteIndex)
+{
+    if (!imports_ || !imports_->world || !imports_->geometry || !imports_->sprites ||
+        wallIndex < 0 ||
+        static_cast<std::size_t>(wallIndex) >= imports_->world->walls.size() ||
+        count < 0 || count > static_cast<std::int32_t>(MaximumConEffectCount) ||
+        !std::isfinite(sourceZ) ||
+        conEffectParticles_.size() + static_cast<std::size_t>(count) >
+            MaximumActiveConEffects)
+        return false;
+    if (count == 0) return true;
+    if (sectorIndex < 0)
+        sectorIndex = imports_->geometry->FindSectorOfWall(wallIndex);
+    if (sectorIndex < 0 ||
+        static_cast<std::size_t>(sectorIndex) >= imports_->world->sectors.size())
+        return false;
+
+    const BuildWall &wall = imports_->world->walls[static_cast<std::size_t>(wallIndex)];
+    if (wall.point2 >= imports_->world->walls.size())
+        return false;
+    const BuildWall &end = imports_->world->walls[wall.point2];
+    const std::int64_t wallDeltaX = static_cast<std::int64_t>(end.x) - wall.x;
+    const std::int64_t wallDeltaY = static_cast<std::int64_t>(end.y) - wall.y;
+    const auto sign = [](std::int64_t value) noexcept
+    {
+        return (value > 0) - (value < 0);
+    };
+
+    // Match lotsofglass/lotsofcolourglass: start one map unit off the wall's
+    // interior normal, then use integer division by count + 1 for each shard.
+    std::int64_t x = static_cast<std::int64_t>(wall.x) - sign(wallDeltaY);
+    std::int64_t y = static_cast<std::int64_t>(wall.y) + sign(wallDeltaX);
+    const std::int64_t stepX = wallDeltaX / (static_cast<std::int64_t>(count) + 1);
+    const std::int64_t stepY = wallDeltaY / (static_cast<std::int64_t>(count) + 1);
+    const std::size_t firstNewParticle = conEffectParticles_.size();
+    const auto rollback = [this, firstNewParticle]()
+    {
+        for (std::size_t index = conEffectParticles_.size();
+             index > firstNewParticle; --index)
+            HideProjectileSprite(conEffectParticles_[index - 1].spriteIndex);
+        conEffectParticles_.resize(firstNewParticle);
+    };
+
+    const Duke3DGlassFragmentStyle style = stainedGlass
+        ? Duke3DGlassFragmentStyle::StainedWall
+        : Duke3DGlassFragmentStyle::Wall;
+    for (std::int32_t piece = count; piece > 0; --piece)
+    {
+        x += stepX;
+        y += stepY;
+        const std::int32_t fragmentSector = imports_->geometry->FindSector(
+            { static_cast<double>(x), static_cast<double>(y) }, sectorIndex);
+        if (fragmentSector < 0 ||
+            static_cast<std::size_t>(fragmentSector) >= imports_->world->sectors.size())
+            continue;
+
+        if (!SpawnGlassFragmentsAt(
+                { static_cast<double>(x), static_cast<double>(y), sourceZ },
+                fragmentSector, 1, palette, style, sourceAngle, sourceZ,
+                piece % 3, ownerSpriteIndex))
+        {
+            rollback();
+            return false;
+        }
     }
     return true;
 }
@@ -2125,7 +2260,8 @@ bool Duke3DActorSystem::SpawnCeilingGlass(std::int32_t sectorIndex,
                 static_cast<double>(sector.ceilingZ)
             };
             if (!SpawnGlassFragmentsAt(position, sectorIndex, 1,
-                                       sector.ceilingPalette, false, true))
+                                       sector.ceilingPalette,
+                                       Duke3DGlassFragmentStyle::Ceiling))
             {
                 rollback();
                 return false;
@@ -3468,7 +3604,17 @@ void Duke3DActorSystem::UpdateProjectiles(double deltaSeconds,
                     (void)worldObjects_->ApplyDamage(hitSpriteIndex,
                                                      projectile.damage);
             } else if (worldObjects_ && hit.type == BuildRayHit::Type::Wall)
-                (void)worldObjects_->ApplyWallImpact(hit.wall, hit.position, hit.sector);
+            {
+                const BuildSprite *sourceSprite = imports_->sprites->Get(
+                    projectile.ownerSprite);
+                const std::int32_t sourceAngle = imports_->geometry->GetAngle(
+                    static_cast<std::int32_t>(std::lround(projectile.velocity.x)),
+                    static_cast<std::int32_t>(std::lround(projectile.velocity.y)));
+                (void)worldObjects_->ApplyWallImpact(
+                    hit.wall, hit.position, hit.sector, sourceAngle,
+                    sourceSprite ? sourceSprite->position.z : projectile.position.z,
+                    static_cast<std::int32_t>(projectile.ownerSprite));
+            }
             else if (worldObjects_ && hit.type == BuildRayHit::Type::Ceiling)
                 (void)worldObjects_->ApplyCeilingImpact(hit.sector);
             impacted = true;
