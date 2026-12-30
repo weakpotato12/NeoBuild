@@ -173,6 +173,18 @@ bool AddActorMoveFlag(const std::string &name, Duke3DActorMotion &motion)
     return true;
 }
 
+bool IsSupportedActionViewType(std::int32_t viewType) noexcept
+{
+    switch (viewType)
+    {
+    case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8:
+    case 9: case 12: case 16:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool AddActorMoveFlagsFromMask(std::uint32_t flags,
                                Duke3DActorMotion &motion)
 {
@@ -1037,10 +1049,12 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
 
 bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
                                           std::int32_t baseTile,
-                                          std::int32_t *tile) const noexcept
+                                          std::int32_t *tile,
+                                          bool *mirrorView) const noexcept
 {
     if (!tile || baseTile < 0 || baseTile > INT16_MAX)
         return false;
+    if (mirrorView) *mirrorView = false;
 
     const auto actor = actorStates_.find(spriteIndex);
     if (actor == actorStates_.end() || actor->second.action.empty())
@@ -1061,15 +1075,106 @@ bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
     const std::int64_t actionCount = std::max(0, actor->second.actionCount);
     const std::int64_t frame = (actionCount / frameDelay) %
         static_cast<std::int64_t>(definition.frameCount);
+
+    std::int64_t viewIndex = 0;
+    bool mirrored = false;
+    if (definition.viewType > 1 && imports_ && imports_->world &&
+        imports_->geometry && spriteIndex < imports_->world->sprites.size())
+    {
+        const BuildSprite &sprite = imports_->world->sprites[spriteIndex];
+        const BuildVector3 &viewPosition = imports_->world->camera.position;
+        const auto toInt32 = [](double value)
+        {
+            return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                static_cast<std::int64_t>(std::llround(value)),
+                INT32_MIN, INT32_MAX));
+        };
+        const std::int32_t deltaX = toInt32(viewPosition.x - sprite.position.x);
+        const std::int32_t deltaY = toInt32(viewPosition.y - sprite.position.y);
+        const std::int32_t viewAngle =
+            imports_->geometry->GetAngle(deltaX, deltaY) & 2047;
+        const std::int32_t relativeAngle =
+            (viewAngle - static_cast<std::int32_t>(sprite.angle)) & 2047;
+        const std::int32_t octant = ((relativeAngle + 128) >> 8) & 7;
+
+        switch (definition.viewType)
+        {
+        case 2:
+            viewIndex = octant & 1;
+            break;
+        case 3:
+        {
+            static constexpr std::int8_t views[8] = { 0, 1, 2, 1, 0, 1, 2, 1 };
+            viewIndex = views[octant];
+            mirrored = octant >= 4;
+            break;
+        }
+        case 4:
+        {
+            static constexpr std::int8_t views[8] = { 0, 1, 2, 3, 2, 1, 0, 1 };
+            viewIndex = views[octant];
+            mirrored = octant >= 4;
+            break;
+        }
+        case 5:
+        {
+            static constexpr std::int8_t views[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
+            viewIndex = views[octant];
+            mirrored = octant >= 5;
+            break;
+        }
+        case 6:
+        {
+            static constexpr std::int8_t views[8] = { 0, 1, 2, 3, 4, 5, 4, 3 };
+            viewIndex = views[octant];
+            mirrored = octant >= 6;
+            break;
+        }
+        case 7:
+        {
+            static constexpr std::int8_t views[8] = { 0, 1, 2, 3, 4, 5, 6, 5 };
+            viewIndex = views[octant];
+            mirrored = octant >= 7;
+            break;
+        }
+        case 8:
+            viewIndex = octant;
+            break;
+        case 9:
+        {
+            const std::int32_t direction = ((relativeAngle + 64) >> 7) & 15;
+            viewIndex = direction <= 8 ? direction : 16 - direction;
+            mirrored = direction >= 9;
+            break;
+        }
+        case 12:
+            viewIndex = ((static_cast<std::int64_t>(relativeAngle) * 12 + 1024) /
+                         2048) % 12;
+            break;
+        case 16:
+            viewIndex = ((relativeAngle + 64) >> 7) & 15;
+            break;
+        default:
+            break;
+        }
+    }
+
+    // Each directional view owns a complete animation-frame run. The
+    // increment changes frames inside that run, not the start of the next view.
+    const std::int64_t frameStride =
+        static_cast<std::int64_t>(definition.frameCount) *
+        std::max<std::int64_t>(1, std::abs(
+            static_cast<std::int64_t>(definition.frameIncrement)));
     const std::int64_t relativeFrame =
         static_cast<std::int64_t>(definition.startFrame) +
-        frame * definition.frameIncrement;
+        viewIndex * frameStride + frame * definition.frameIncrement;
     const std::int64_t resolvedTile = static_cast<std::int64_t>(baseTile) +
         relativeFrame;
     if (resolvedTile < 0 || resolvedTile > INT16_MAX)
         return false;
 
     *tile = static_cast<std::int32_t>(resolvedTile);
+    if (mirrorView) *mirrorView = mirrored;
     return true;
 }
 
@@ -2560,8 +2665,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             definition.viewType = parameters[2];
             definition.frameIncrement = parameters[3];
             definition.delay = parameters[4];
-            if (definition.frameCount < 1 || definition.viewType < 0 ||
-                definition.viewType > 8 || definition.delay < 0)
+            if (definition.frameCount < 1 ||
+                !IsSupportedActionViewType(definition.viewType) ||
+                definition.delay < 0)
                 return fail(commandToken, "action declaration has invalid frame, view type or delay values");
             if (actions_.find(name) == actions_.end() &&
                 actions_.size() >= MaximumDefinitions)
