@@ -2746,6 +2746,13 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
             }
         }
         sprite.angle = static_cast<std::int16_t>(furthestAngle);
+        if (motion.furthestDirection)
+        {
+            const std::size_t playerSpriteIndex = player.GetPlayerSpriteIndex();
+            if (playerSpriteIndex < imports_->world->sprites.size() &&
+                playerSpriteIndex <= static_cast<std::size_t>(INT16_MAX))
+                sprite.owner = static_cast<std::int16_t>(playerSpriteIndex);
+        }
     }
 
     double horizontalDistance = actor.horizontalVelocity * ticScale;
