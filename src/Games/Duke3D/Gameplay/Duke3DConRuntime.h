@@ -148,6 +148,7 @@ private:
         SetVariableFromVariable,
         AddVariableFromVariable,
         ModifyVariable,
+        RandomVariable,
         AddHealth,
         AddPlayerHealth,
         AddPlayerAmmo,
@@ -396,6 +397,7 @@ private:
     std::size_t activeActorSpriteIndex_ = static_cast<std::size_t>(-1);
     bool actorScriptRunning_ = false;
     bool activeActorStateErasePending_ = false;
+    std::uint32_t randomSeed_ = 0x6d2b79f5u;
     std::vector<Handler> handlers_;
     std::vector<Instruction> startup_;
     std::map<std::int32_t, std::int32_t> actorStrengths_;
