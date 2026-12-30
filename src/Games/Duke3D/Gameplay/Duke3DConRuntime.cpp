@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <optional>
@@ -177,7 +178,7 @@ bool IsSupportedActionViewType(std::int32_t viewType) noexcept
 {
     switch (viewType)
     {
-    case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8:
+    case 0: case 1: case 2: case 3: case 4: case 5: case 7: case 8:
     case 9: case 12: case 16:
         return true;
     default:
@@ -1127,13 +1128,6 @@ bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
             static constexpr std::int8_t views[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
             viewIndex = views[octant];
             mirrored = octant >= 5;
-            break;
-        }
-        case 6:
-        {
-            static constexpr std::int8_t views[8] = { 0, 1, 2, 3, 4, 5, 4, 3 };
-            viewIndex = views[octant];
-            mirrored = octant >= 6;
             break;
         }
         case 7:
