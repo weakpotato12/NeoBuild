@@ -1,6 +1,7 @@
 #include "Duke3DSaveSystem.h"
 
 #include "Duke3DActorSystem.h"
+#include "Duke3DConRuntime.h"
 #include "Duke3DScriptRuntime.h"
 #include "Duke3DPickupSystem.h"
 #include "Duke3DWorldInteraction.h"
@@ -23,7 +24,9 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 16;
+constexpr std::uint32_t SaveVersion = 17;
+constexpr std::uint32_t MaximumConVariableCount = 256;
+constexpr std::uint32_t MaximumConActorCount = 4096;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
 constexpr std::uint32_t MaximumVariableCount = 64;
 constexpr std::uint32_t MaximumActorCount = 4096;
@@ -139,6 +142,52 @@ private:
     const std::vector<std::uint8_t> &bytes_;
     std::size_t position_ = 0;
 };
+
+
+void WriteConMotion(ByteWriter &writer, const Duke3DActorMotion &motion)
+{
+    writer.I32(motion.horizontalSpeed);
+    writer.I32(motion.verticalSpeed);
+    writer.I32(motion.moveCounter);
+    writer.U8(motion.accelerateHorizontal ? 1 : 0);
+    writer.U8(motion.accelerateVertical ? 1 : 0);
+    writer.U8(motion.facePlayer ? 1 : 0);
+    writer.U8(motion.facePlayerSlow ? 1 : 0);
+    writer.U8(motion.facePlayerSmart ? 1 : 0);
+    writer.U8(motion.jumpToPlayer ? 1 : 0);
+    writer.U8(motion.spin ? 1 : 0);
+    writer.U8(motion.seekPlayer ? 1 : 0);
+    writer.U8(motion.fleeEnemy ? 1 : 0);
+    writer.U8(motion.furthestDirection ? 1 : 0);
+    writer.U8(motion.randomAngle ? 1 : 0);
+    writer.U8(motion.dodgeBullet ? 1 : 0);
+    writer.U8(motion.supported ? 1 : 0);
+}
+
+bool ReadConMotion(ByteReader &reader, Duke3DActorMotion &motion)
+{
+    std::array<std::uint8_t, 13> flags{};
+    if (!reader.I32(motion.horizontalSpeed) ||
+        !reader.I32(motion.verticalSpeed) ||
+        !reader.I32(motion.moveCounter))
+        return false;
+    for (std::uint8_t &flag : flags)
+        if (!reader.U8(flag) || flag > 1) return false;
+    motion.accelerateHorizontal = flags[0] != 0;
+    motion.accelerateVertical = flags[1] != 0;
+    motion.facePlayer = flags[2] != 0;
+    motion.facePlayerSlow = flags[3] != 0;
+    motion.facePlayerSmart = flags[4] != 0;
+    motion.jumpToPlayer = flags[5] != 0;
+    motion.spin = flags[6] != 0;
+    motion.seekPlayer = flags[7] != 0;
+    motion.fleeEnemy = flags[8] != 0;
+    motion.furthestDirection = flags[9] != 0;
+    motion.randomAngle = flags[10] != 0;
+    motion.dodgeBullet = flags[11] != 0;
+    motion.supported = flags[12] != 0;
+    return true;
+}
 
 std::uint64_t HashBytes(const std::uint8_t *data, std::size_t size) noexcept
 {
@@ -337,6 +386,7 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
                             const Duke3DWorldInteraction &interactions,
                             const Duke3DPickupSystem &pickups,
                             const Duke3DScriptRuntime &scripts,
+                            const Duke3DConRuntime &conRuntime,
                             const Duke3DWorldSimulation &worldSimulation,
                             const Duke3DWorldObjectSystem &worldObjects,
                             const Duke3DEpisodeSystem &episode,
@@ -510,6 +560,7 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
                             Duke3DWorldInteraction &interactions,
                             Duke3DPickupSystem &pickups,
                             Duke3DScriptRuntime &scripts,
+                            Duke3DConRuntime &conRuntime,
                             Duke3DWorldSimulation &worldSimulation,
                             Duke3DWorldObjectSystem &worldObjects,
                             Duke3DEpisodeSystem &episode,
