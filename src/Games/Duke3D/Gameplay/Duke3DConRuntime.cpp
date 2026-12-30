@@ -1341,12 +1341,19 @@ bool Duke3DConRuntime::CanRestoreSaveState(
     return true;
 }
 
-void Duke3DConRuntime::RestoreSaveState(
-    const Duke3DConRuntimeSaveState &state)
+void Duke3DConRuntime::ResetSaveState()
 {
     variables_ = globalVariableDefaults_;
     playerVariables_ = playerVariableDefaults_;
     actorStates_.clear();
+    randomSeed_ = 0x6d2b79f5u;
+    startupRun_ = false;
+}
+
+void Duke3DConRuntime::RestoreSaveState(
+    const Duke3DConRuntimeSaveState &state)
+{
+    ResetSaveState();
     randomSeed_ = state.randomSeed;
     startupRun_ = state.startupRun;
 
