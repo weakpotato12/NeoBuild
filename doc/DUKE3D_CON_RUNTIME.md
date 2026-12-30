@@ -69,7 +69,7 @@ USER/DEFS sound-definition loader.
   `strength` and `addstrength` commands can set or adjust live actor health.
 - `useractor TYPE TILE [STRENGTH] [ACTION] [MOVE] [FLAGS...] ... enda`
   compiles a body and registers a generic passive or hostile actor definition.
-  The bounded parser accepts numeric types 0–2 and the names
+  The bounded parser accepts numeric type flags 0–3 and the names
   `notbadguy`/`item`, `enemy`/`badguy`, and `badguyjunk`. Its supported
   header fields and movement flags follow the `actor` rules above. Numeric
   type 0 is passive; types 1–3 are hostile. Bit 1 (numeric value 2) adds the
@@ -109,8 +109,10 @@ USER/DEFS sound-definition loader.
   register the corresponding NeoBuild map-start, fixed-update, actor-kill and
   pickup handlers. These event names/dispatch points are a bounded subset,
   not full native event sequencing.
-- Top-level `action NAME START FRAMES VIEWTYPE INCREMENT DELAY` definitions
-  compile into bounded animation descriptors. Actor `action NAME` commands
+- Top-level `action NAME [START [FRAMES [VIEWTYPE [INCREMENT [DELAY]]]]]`
+  definitions compile into bounded animation descriptors. Omitted values
+  default to `0, 1, 0, 1, 0`, so stock one-frame declarations such as
+  `action RUBCAN` remain valid. Actor `action NAME` commands
   select the descriptor; frames remain relative to the actor's stable source
   tile. Frame increments may be negative or greater than one. Directional
   selection supports view types 2 (8 directions/2 tiles), 3 and 4 (16
@@ -125,14 +127,20 @@ USER/DEFS sound-definition loader.
   and so on). This is a bounded implementation of the documented art layouts,
   not a bit-exact comparison with the original executable's renderer or tic
   scheduling.
-- Top-level `move NAME HORIZONTAL [VERTICAL]` definitions compile into
-  horizontal and vertical velocity targets; omitted components default to zero.
+- Top-level `move NAME [HORIZONTAL [VERTICAL]]` definitions compile into
+  horizontal and vertical velocity targets; both components default to zero.
+  Stock stationary declarations such as `move RESPAWN_ACTOR_FLAG` therefore
+  define a zero-velocity move rather than an unsupported statement.
 - Top-level `ai NAME ACTION MOVE [FLAGS...]` definitions bind an action,
   movement definition and supported movement flags. `ai NAME` in an actor
   body selects all three and resets the associated actor counters. The current
   flag subset is `geth`, `getv`, `faceplayer`, `faceplayerslow`,
   `faceplayersmart`, `jumptoplayer`, `spin`, `randomangle`,
-  `seekplayer`, `fleeenemy` and `furthestdir`.
+  `seekplayer`, `fleeenemy`, `fleeplayer`, `looking`, `furthestdir` and
+  `dodgebullet`. `fleeplayer` and `looking` use the documented bounded
+  single-player mappings; the older numeric `looking` bit 2048 is only accepted
+  as an actor-header movement bit, while Atomic numeric bit 1024 remains
+  `furthestdir`.
 - Actor-body `move NAME [FLAGS...]` selects a compiled movement definition.
   Horizontal motion is collision-clipped through the engine geometry service;
   vertical motion is bounded by the current sector's ceiling and floor.

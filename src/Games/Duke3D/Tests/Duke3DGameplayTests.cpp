@@ -2680,8 +2680,8 @@ static void TestConActorSpawn()
         "    ifspawnedby 32005 setvar child_owner_matched 1\n"
         "    strength 12\n"
         "enda\n"
-        "action LEGACY_IDLE 0\n"
-        "move LEGACY_STOPPED 0 0\n"
+        "action LEGACY_IDLE\n"
+        "move LEGACY_STOPPED\n"
         "ai LEGACY_LOOK LEGACY_IDLE LEGACY_STOPPED looking\n"
         "ai LEGACY_FLEE LEGACY_IDLE LEGACY_STOPPED fleeplayer\n"
         "move FURTHEST_MOVE 0 0\n"
@@ -2748,8 +2748,14 @@ static void TestConActorSpawn()
                 static_cast<std::int16_t>(player.GetPlayerSpriteIndex()),
             "furthestdir assigns the player sprite as the actor owner on its decision tic");
     Duke3DActorMotion lookingMotion;
+    std::int32_t lookingActionTile = -1;
     Require(runtime.GetActorMotion(static_cast<std::size_t>(lookingActorIndex),
-                                   &lookingMotion) && lookingMotion.facePlayer,
+                                   &lookingMotion) && lookingMotion.facePlayer &&
+                runtime.GetActorActionTile(static_cast<std::size_t>(lookingActorIndex),
+                                           32009, &lookingActionTile) &&
+                lookingActionTile == 32009,
+            "operand-free action/move declarations default to one standing frame and zero velocity");
+    Require(lookingMotion.facePlayer,
             "legacy looking flag is accepted and resolves to the bounded player-facing turn");
     Duke3DActorMotion fleeingMotion;
     Require(runtime.GetActorMotion(static_cast<std::size_t>(fleeingActorIndex),
