@@ -3349,7 +3349,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             seed = seed * 1664525u + 1013904223u;
             const std::uint64_t range = static_cast<std::uint64_t>(maximum) + 1u;
             const std::int32_t value = static_cast<std::int32_t>(
-                static_cast<std::uint64_t>((seed >> 16) & 0xffffu) % range);
+                static_cast<std::uint64_t>(seed) % range);
             if (!writeVariable(instruction.name, value)) return false;
             break;
         }
