@@ -158,8 +158,9 @@ USER/DEFS sound-definition loader.
   uses `CLIPMASK1` and the original absolute-X-plus-absolute-Y distance
   comparison. Only `furthestdir` assigns the player sprite as owner; `fleeenemy`
   retains its previous owner. Legacy `fleeplayer` maps to this single-player
-  flee behavior. The movement counter advances after the CON body, matching
-  the original script/move ordering.
+  flee behavior. `spin` and `jumptoplayer` use the shared BUILD sine table
+  with the original integer `>> 6` / `>> 5` impulses. The movement counter
+  advances after the CON body, matching the original script/move ordering.
  `dodgebullet` tests same-sector projectiles for the original forward-arc,
   incoming-direction and cross-product threshold, then turns by one of the two
   original 512/1536 angle offsets. Its random bit comes from the actor-local

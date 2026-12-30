@@ -3025,9 +3025,10 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
 
     if (motion.spin)
     {
-        const std::int32_t phase = (motion.moveCounter << 3) & 2047;
-        const std::int32_t spinStep = static_cast<std::int32_t>(std::lround(
-            std::sin(static_cast<double>(phase) * AngleScale) * 256.0 * ticScale));
+        const std::size_t phase = static_cast<std::size_t>(
+            (motion.moveCounter << 3) & 2047);
+        // Atomic uses the shared BUILD sine table and arithmetic >> 6.
+        const std::int32_t spinStep = imports_->world->sineTable[phase] >> 6;
         sprite.angle = static_cast<std::int16_t>(
             (static_cast<std::int32_t>(sprite.angle) + spinStep) & 2047);
     }
@@ -3044,9 +3045,10 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
 
     if (motion.jumpToPlayer && motion.moveCounter < 16)
     {
-        const std::int32_t phase = (512 + (motion.moveCounter << 4)) & 2047;
-        actor.verticalVelocity -= std::sin(static_cast<double>(phase) * AngleScale) *
-            512.0 * ticScale;
+        const std::size_t phase = static_cast<std::size_t>(
+            (512 + (motion.moveCounter << 4)) & 2047);
+        // Atomic applies the integer sine-table impulse with arithmetic >> 5.
+        actor.verticalVelocity -= imports_->world->sineTable[phase] >> 5;
     }
 
     if (motion.facePlayerSmart)

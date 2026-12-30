@@ -2661,6 +2661,11 @@ static void TestConActorSpawn()
     stoppedActor.texture = 32011;
     const std::int32_t stoppedActorIndex = imports.sprites->Create(stoppedActor);
     Require(stoppedActorIndex >= 0, "explicit zero-speed move actor sprite is created");
+    BuildSprite spinActor = parent;
+    spinActor.position.x += 1280.0;
+    spinActor.texture = 32012;
+    const std::int32_t spinActorIndex = imports.sprites->Create(spinActor);
+    Require(spinActorIndex >= 0, "integer-sine spin actor sprite is created");
 
     Duke3DPlayerController player;
     Require(player.Initialize(imports), "player initializes for CON actor-spawn test");
@@ -2691,6 +2696,7 @@ static void TestConActorSpawn()
         "action LEGACY_STATIC -20 0 5 1 1\n"
         "move LEGACY_STOPPED\n"
         "move FURTHEST_MOVE 0 0\n"
+        "move SPIN_STOP 0 0\n"
         "actor 32008 20 LEGACY_IDLE FURTHEST_MOVE furthestdir\n"
         "enda\n"
         "actor 32009 20 LEGACY_STATIC LEGACY_STOPPED looking\n"
@@ -2698,6 +2704,8 @@ static void TestConActorSpawn()
         "actor 32010 20 LEGACY_IDLE LEGACY_STOPPED fleeplayer\n"
         "enda\n"
         "actor 32011 20 LEGACY_IDLE LEGACY_STOPPED\n"
+        "enda\n"
+        "actor 32012 20 LEGACY_IDLE SPIN_STOP spin\n"
         "enda\n";
     std::string error;
     Duke3DConRuntime runtime;
@@ -2747,6 +2755,13 @@ static void TestConActorSpawn()
     Require(updatedChild != afterChildUpdate.end() && updatedChild->health == 12,
             "spawned actor script health changes are retained by actor save-state capture");
 
+    Duke3DActorMotion spinMotionBefore;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(spinActorIndex),
+                                   &spinMotionBefore) && spinMotionBefore.spin,
+            "legacy spin flag is active before integer sine-table verification");
+    const std::int32_t initialSpinCounter = spinMotionBefore.moveCounter;
+    const std::int32_t initialSpinAngle =
+        static_cast<std::int32_t>(world.sprites[static_cast<std::size_t>(spinActorIndex)].angle) & 2047;
     Duke3DActorMotion furthestMotionBefore;
     Require(runtime.GetActorMotion(static_cast<std::size_t>(furthestActorIndex),
                                    &furthestMotionBefore),
@@ -2790,6 +2805,16 @@ static void TestConActorSpawn()
     Require(runtime.GetActorMotion(static_cast<std::size_t>(furthestActorIndex),
                                    &furthestMotion) && furthestMotion.moveCounter == initialMoveCounter + 40,
             "the movement counter advances once after each completed actor CON update");
+    std::int32_t expectedSpinAngle = initialSpinAngle;
+    for (std::int32_t tic = initialSpinCounter + 1;
+         tic <= initialSpinCounter + 40; ++tic)
+    {
+        const std::size_t phase = static_cast<std::size_t>((tic << 3) & 2047);
+        expectedSpinAngle = (expectedSpinAngle + (world.sineTable[phase] >> 6)) & 2047;
+    }
+    Require((static_cast<std::int32_t>(world.sprites[static_cast<std::size_t>(spinActorIndex)].angle) & 2047) ==
+                expectedSpinAngle,
+            "spin advances from the shared BUILD sine table with the original integer >> 6 step");
     Duke3DActorMotion stoppedMotion;
     Require(runtime.GetActorMotion(static_cast<std::size_t>(stoppedActorIndex),
                                    &stoppedMotion) &&
@@ -2801,7 +2826,7 @@ static void TestConActorSpawn()
     actors.ResetTransientState();
     world.sprites.erase(world.sprites.begin() +
                         static_cast<std::ptrdiff_t>(childIndex));
-    Require(actors.BuildActorsFromMap() == 5 &&
+    Require(actors.BuildActorsFromMap() == 6 &&
                 actors.IsActor(static_cast<std::size_t>(furthestActorIndex)) &&
                 actors.IsActor(static_cast<std::size_t>(lookingActorIndex)) &&
                 actors.IsActor(static_cast<std::size_t>(fleeingActorIndex)),
