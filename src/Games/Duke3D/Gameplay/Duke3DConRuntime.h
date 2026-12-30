@@ -131,7 +131,7 @@ public:
     bool CanRestoreSaveState(const Duke3DConRuntimeSaveState &state,
                              std::size_t spriteCount,
                              std::string *error = nullptr) const;
-    void ResetSaveState();
+    void ResetSaveState(bool startupAlreadyRun = false);
     void RestoreSaveState(const Duke3DConRuntimeSaveState &state);
     void ForgetActorState(std::size_t spriteIndex) noexcept;
     void TriggerActorKilled();
