@@ -1,6 +1,6 @@
 # Game module parity
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 ## Scope
 
@@ -95,9 +95,9 @@ without co-op weapon-record state. `ifdeployed` reads the live single-player
 decoy state; its remaining duration and deployment location are saved, while
 multiplayer ownership and network synchronization remain unsupported. The stay-put marker
 used by `ifactornotstayput` is initialized from supported stock actor tiles,
-`useractor` type-2 metadata and the optional actor-definition flag; CON and
+`useractor` type-2/3 metadata and the optional actor-definition flag; CON and
 native-AI clip movement enforce the sector restriction.
-Useractor type 0 is passive and types 1–2 are registered as hostile, but
+Useractor type 0 is passive and types 1–3 are registered as hostile, but
 type-specific original AI and initialization are not reproduced. `addphealth` now bypasses armor, respects player god mode and supports the
 `ATOMICHEALTH` double-health cap when that tile is defined. `gamevar` global/per-player/per-actor scopes, read-only flags and arithmetic operators plus `onevent` remain bounded NeoBuild extensions. Generated tests cover the implemented slice but do not compare output against the original executable. The supplied shareware GRP startup check proves only that its CON data can be expanded/loaded within the bounded subset; unsupported stock instructions remain skipped. | 
 | Player (PLAYER.C) | Physics Parts 1A–1E are merged: horizontal momentum; normal jump/fall; movement/collision/traversal; underwater, scuba, oxygen/drowning, jetpack and crouch; fall reactions, knockback, death movement lock and respawn cleanup | **Partial.** Uses floating-point collision, not bit-exact BUILD fixed-point. Wall-aligned sprite collision and full moving-sector carry/pushers remain open. Fall damage uses a player-local random seed, not original shared RNG call order. Toilet-specific transporter behavior, full landing/death sound/palette/animation, matched camera/eye-height traces and DMO timing remain incomplete. Ladder traversal is a NeoBuild extension, not confirmed Atomic v1.5 behavior. |
@@ -111,7 +111,7 @@ type-specific original AI and initialization are not reproduced. `addphealth` no
 | Music | Map-to-MIDI manifest and shareware Episode 1 map mapping; Standard MIDI through the engine's required FluidSynth backend | **Partial/unverified.** Map/track coverage, timing and SoundFont timbre/output have not been compared across editions. FluidSynth is separate from sound effects and has no fallback synthesizer. |
 | Intro animation (ANIMLIB.C) | Engine-owned bounded LPF/ANIM decoder/player; Duke3D selects registered/Atomic LOGO.ANM; shareware retains its ART-card sequence | **Implemented path; real-asset result unverified.** Tests use synthetic ANM fixtures. No commercial LOGO.ANM is bundled, so real palette, timing and visual output have not been compared. |
 | Demo recording/playback | Engine-owned single-player DMO service, Record menu path and console commands; native `.DMO` is the only replay format | **Partial.** The newer layout (version 117/28, packed 10-byte records) is tested with generated fixtures, and the supplied retail Atomic DEMO1/2/3 (headers name E3L11, E4L11 and E4L2; 2706/3936/3237 tics) decode and start playback from the console. The supplied shareware 1.0/1.1 DEMO1/2/3 files (9-byte header, 10-byte records) decode in the engine service (E1L2, E1L6, E1L1; 2933/1645/4090 tics). Legacy tics use camera-relative movement through the player momentum model at 30 Hz, with doubled turn and halved look units. `TestLegacyDmoFiles` covers decoded records, tic delivery and malformed/truncated/trailing stream rejection; `TestLegacyDmoPlayerSynchronization` covers camera-relative axes, action-bit press/release for jump/crouch/run, and turn/look scaling. Stock-demo visual determinism remains unverified and earlier stock DEMO3 inspection showed divergence from the original simulation. The custom `.D3D` format has no playback path. Multiplayer demos are unsupported. |
-| Save/load | Versioned NeoBuild save format v19, including spawned actors, actor sleep/wake state, Holoduke deployment and timed player-shrink state, actorstayput overrides, CON global/player/actor variables and active actor script/action/move/counter/random state; mutable wall cstat/texture/overtexture and sector ceiling/floor textures; quick save/load, eight numbered slots and transactional restore | **Not original-compatible.** The project-specific format does not store every transient gameplay, animation or input state. Older v7–v18 saves remain readable with declaration-default CON state where applicable (without replaying `gamestartup`); original Duke3D save compatibility and multiplayer/network state are not implemented. |
+| Save/load | Versioned NeoBuild save format v20, including spawned actors, actor sleep/wake state, Holoduke deployment and timed player-shrink state, actorstayput overrides, CON global/player/actor variables, action-frame offsets and the original movement/action counter timing; mutable wall cstat/texture/overtexture and sector ceiling/floor textures; quick save/load, eight numbered slots and transactional restore | **Not original-compatible.** The project-specific format does not store every transient gameplay, animation or input state. Older v7–v19 saves remain readable; pre-v20 CON counters are migrated to the shared movement counter and the action animation restarts at its initial pose. Original Duke3D save compatibility and multiplayer/network state are not implemented. |
 | Multiplayer | No original-compatible game sessions or network gameplay | **Missing.** |
 
 ### KenBuild
