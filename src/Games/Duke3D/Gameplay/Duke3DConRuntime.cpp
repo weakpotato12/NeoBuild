@@ -124,7 +124,7 @@ bool IsRecognizedConControl(const std::string &operation)
         "ifawayfromwall", "ifinrange", "ifpdistg", "ifpdistl", "ifpinventory",
         "addphealth", "addweapon", "addkills", "addstrength", "tossweapon",
         "money", "endofgame", "respawnhitag", "count", "palfrom", "stopsound",
-        "mikesnd",
+        "mikesnd", "betaname",
         "resetplayer", "clipdist", "pstomp", "seekplayer", "globalsound"
     };
     for (const char *name : operations)
@@ -621,6 +621,7 @@ void Duke3DConRuntime::Shutdown() noexcept
     actorStrengths_.clear();
     quotes_.clear();
     message_.clear();
+    betaName_.clear();
     unsupportedCommandCount_ = 0;
     startupRun_ = false;
     messageSerial_ = 0;
@@ -1381,7 +1382,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
     const auto isKeyword = [&](const std::string &operation)
     {
         if (operation == "define" || operation == "gamevar" ||
-            operation == "var" || operation == "definequote" || operation == "actor" ||
+            operation == "var" || operation == "definequote" ||
+            operation == "betaname" || operation == "actor" ||
             operation == "useractor" || operation == "state" ||
             operation == "gamestartup" || operation == "onevent" ||
             operation == "enda" || operation == "ends" ||
@@ -2418,7 +2420,21 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             continue;
         }
 
-        if (command == "define" && cursor + 2 < tokens.size())
+        if (command == "betaname")
+        {
+            const std::size_t declarationLine = commandToken.line;
+            std::string value;
+            ++cursor;
+            while (cursor < tokens.size() && tokens[cursor].line == declarationLine)
+            {
+                if (!value.empty()) value.push_back(' ');
+                value += tokens[cursor].value;
+                ++cursor;
+            }
+            if (value.size() > 79)
+                return fail(commandToken, "betaname exceeds the original 79-byte limit");
+            betaName_ = std::move(value);
+        } else if (command == "define" && cursor + 2 < tokens.size())
         {
             std::int32_t value = 0;
             if (!parseValue(tokens[cursor + 2], value) ||
