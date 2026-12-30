@@ -1771,6 +1771,10 @@ static void TestConNestedConditionParsing()
         "gamevar overflow_value 2147483647 0\n"
         "gamevar random_value 0 0\n"
         "gamevar random_from_var 0 0\n"
+        "gamevar cond_checks 0 0\n"
+        "gamevar cond_left 6 0\n"
+        "gamevar cond_right 2 0\n"
+        "gamevar unsigned_left -1 0\n"
         "state variable_math\n"
         "    subvar math_value 3\n"
         "    mulvar math_value 2\n"
@@ -1798,6 +1802,16 @@ static void TestConNestedConditionParsing()
         "    addvar overflow_value 1\n"
         "    randvar random_value 20\n"
         "    randvarvar random_from_var source_value\n"
+        "    ife cond_left 6 addvar cond_checks 1\n"
+        "    ifge cond_left 6 addvar cond_checks 2\n"
+        "    ifle cond_right cond_left addvar cond_checks 4\n"
+        "    ifand cond_left 2 addvar cond_checks 8\n"
+        "    ifor cond_left 0 addvar cond_checks 16\n"
+        "    ifxor cond_left 7 addvar cond_checks 32\n"
+        "    ifboth cond_left cond_right addvar cond_checks 64\n"
+        "    ifeither cond_left 0 addvar cond_checks 128\n"
+        "    ifvara unsigned_left 1 addvar cond_checks 256\n"
+        "    ifvarvarbe cond_right cond_left addvar cond_checks 512\n"
         "    setvarvar copied_value source_value\n"
         "    addvarvar copied_value source_value\n"
         "    subvarvar copied_value source_value\n"
@@ -1831,6 +1845,8 @@ static void TestConNestedConditionParsing()
             "legacy and modern variable arithmetic, copy and bitwise operators execute");
     Require(variableRuntime.GetVariables().at("overflow_value") == INT32_MIN,
             "CON gamevar arithmetic wraps to signed 32-bit values");
+    Require(variableRuntime.GetVariables().at("cond_checks") == 1023,
+            "CON gamevar conditions support comparisons, unsigned bounds, bit tests and logical tests");
     Require(variableRuntime.GetVariables().at("random_value") >= 0 &&
             variableRuntime.GetVariables().at("random_value") <= 20 &&
             variableRuntime.GetVariables().at("random_from_var") >= 0 &&
