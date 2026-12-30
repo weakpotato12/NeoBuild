@@ -467,7 +467,7 @@ approximate action and movement implementations.
 The parser has a bounded keyword/operand catalog and is not a complete Atomic
 CON grammar or preprocessor. It does not provide general expressions, gamearrays,
 engine-backed system variables, complete original per-player selection semantics,
-variable persistence/serialization, network replication, exact action-view
+original save/network serialization and replication, exact action-view
 boundary/tic ordering and interpolation, complete AI flag semantics, native
 actor-local physics outside the registered-actor fall path, broad projectile/weapon
 scripting, unrestricted actor construction and tile-specific spawn initialization,
@@ -504,9 +504,12 @@ missing includes, unterminated strings/comments, malformed recognized
 declarations, unmatched braces and unclosed actor/state/event blocks reject
 the CON load.
 
-Save format version 19 adds CON runtime persistence after the existing
-supplemental-script variable block and stores mutable wall flags, wall base and
-overlay textures, and sector ceiling/floor textures as runtime state. The v19
+Save format version 19 adds NeoBuild-specific CON runtime persistence after the
+supplemental-script variable block. It stores global and per-player gamevars,
+per-actor gamevars and script/action/move/counter/random state, in addition to
+mutable wall flags, wall base and overlay textures, and sector ceiling/floor
+textures as runtime state. This does not provide original Duke3D save-file or
+network-session serialization. The v19
 map identity check excludes those mutable surface fields so a broken surface
 does not invalidate its own save. Versions 7–18 remain readable; older saves
 retain their historical map validation and versions before v17 load freshly
@@ -667,8 +670,9 @@ slope-aware.
 definition copy when necessary, and is persisted by save version 12. The save
 reader remains compatible with versions 7 through 11. `DUKE3D.CFG` now reads
 and writes `respawn_monsters`, `respawn_items` and `respawn_inventory`.
-Useractor type 0 remains passive; types 1 and 2 are registered as hostile
-actor definitions. The added predicate group and `cactor` path have synthetic
-regression fixtures but have not been compared exhaustively against the
-original executable. The current actor stay-put marker is not populated from
-map-specific original state.
+Useractor type 0 remains passive; types 1–3 are registered as hostile, and
+types 2–3 additionally receive the stay-put sector restriction. Synthetic
+regressions cover these type bits, but they do not establish full original
+initialization or AI parity. Built-in stay-put markers are initialized for the
+currently enumerated stock classes; the enumeration is not proven exhaustive
+against every edition/map-specific case.
