@@ -91,7 +91,8 @@ public:
                   bool *ownsActorUpdate = nullptr,
                   std::int32_t damageSourceTile = -1);
     bool GetActorActionTile(std::size_t spriteIndex, std::int32_t baseTile,
-                            std::int32_t *tile) const noexcept;
+                            std::int32_t *tile,
+                            bool *mirrorView = nullptr) const noexcept;
     bool GetActorMotion(std::size_t spriteIndex,
                         Duke3DActorMotion *motion) const noexcept;
     bool ConsumeActorRandomAngle(std::size_t spriteIndex,
