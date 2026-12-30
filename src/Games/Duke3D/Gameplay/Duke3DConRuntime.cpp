@@ -1735,10 +1735,11 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "andvarvar" ? VariableOperator::BitAnd
                 : operation == "orvarvar" ? VariableOperator::BitOr
                                            : VariableOperator::BitXor;
+            if (cursor + 2 >= tokens.size())
+                return fail(commandToken, "missing variable-to-variable operator operands");
             instruction.name = Lowercase(tokens[cursor + 1].value);
             instruction.sourceVariable = Lowercase(tokens[cursor + 2].value);
-            if (cursor + 2 >= tokens.size() || !IsName(instruction.name) ||
-                !IsName(instruction.sourceVariable))
+            if (!IsName(instruction.name) || !IsName(instruction.sourceVariable))
                 return fail(commandToken, "invalid variable-to-variable operator operands");
             cursor += 3;
         } else if (operation == "subvar" || operation == "mulvar" ||
@@ -1755,8 +1756,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 : operation == "andvar" ? VariableOperator::BitAnd
                 : operation == "orvar" ? VariableOperator::BitOr
                                         : VariableOperator::BitXor;
+            if (cursor + 2 >= tokens.size())
+                return fail(commandToken, "missing gamevar operator operands");
             instruction.name = Lowercase(tokens[cursor + 1].value);
-            if (cursor + 2 >= tokens.size() || !IsName(instruction.name) ||
+            if (!IsName(instruction.name) ||
                 !parseValue(tokens[cursor + 2], instruction.value))
                 return fail(commandToken, "invalid gamevar operator operands");
             cursor += 3;
