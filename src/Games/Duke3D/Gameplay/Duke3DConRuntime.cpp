@@ -1776,6 +1776,67 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 !parseValue(tokens[cursor + 2], instruction.value))
                 return fail(commandToken, "invalid gamevar operator operands");
             cursor += 3;
+        } else if (operation == "set" && cursor + 2 < tokens.size())
+        {
+            instruction.name = Lowercase(tokens[cursor + 1].value);
+            if (!IsName(instruction.name))
+                return fail(commandToken, "invalid set destination gamevar");
+            if (parseValue(tokens[cursor + 2], instruction.value))
+                instruction.operation = Operation::SetVariable;
+            else if (IsName(tokens[cursor + 2].value))
+            {
+                instruction.operation = Operation::SetVariableFromVariable;
+                instruction.sourceVariable = Lowercase(tokens[cursor + 2].value);
+            } else
+                return fail(commandToken, "invalid set source value");
+            cursor += 3;
+        } else if (operation == "add" || operation == "sub" ||
+                   operation == "mul" || operation == "div" ||
+                   operation == "mod" || operation == "and" ||
+                   operation == "or" || operation == "xor")
+        {
+            if (cursor + 2 >= tokens.size())
+                return fail(commandToken, "missing gamevar operator operands");
+            instruction.operation = Operation::ModifyVariable;
+            instruction.variableOperator = operation == "add"
+                ? VariableOperator::Add
+                : operation == "sub" ? VariableOperator::Subtract
+                : operation == "mul" ? VariableOperator::Multiply
+                : operation == "div" ? VariableOperator::Divide
+                : operation == "mod" ? VariableOperator::Modulo
+                : operation == "and" ? VariableOperator::BitAnd
+                : operation == "or" ? VariableOperator::BitOr
+                                     : VariableOperator::BitXor;
+            instruction.name = Lowercase(tokens[cursor + 1].value);
+            if (!IsName(instruction.name))
+                return fail(commandToken, "invalid gamevar operator destination");
+            if (parseValue(tokens[cursor + 2], instruction.value))
+                instruction.variableOperand = false;
+            else if (IsName(tokens[cursor + 2].value))
+            {
+                instruction.variableOperand = true;
+                instruction.sourceVariable = Lowercase(tokens[cursor + 2].value);
+            } else
+                return fail(commandToken, "invalid gamevar operator source");
+            cursor += 3;
+        } else if (operation == "rand" || operation == "randvar" ||
+                   operation == "randvarvar")
+        {
+            if (cursor + 2 >= tokens.size())
+                return fail(commandToken, "missing randvar operands");
+            instruction.operation = Operation::RandomVariable;
+            instruction.name = Lowercase(tokens[cursor + 1].value);
+            if (!IsName(instruction.name))
+                return fail(commandToken, "invalid randvar destination");
+            if (operation == "randvarvar")
+            {
+                instruction.variableOperand = true;
+                instruction.sourceVariable = Lowercase(tokens[cursor + 2].value);
+                if (!IsName(instruction.sourceVariable))
+                    return fail(commandToken, "invalid randvar source gamevar");
+            } else if (!parseValue(tokens[cursor + 2], instruction.value))
+                return fail(commandToken, "invalid randvar maximum");
+            cursor += 3;
         } else if (operation == "quote" && cursor + 1 < tokens.size())
         {
             instruction.operation = Operation::Message;
