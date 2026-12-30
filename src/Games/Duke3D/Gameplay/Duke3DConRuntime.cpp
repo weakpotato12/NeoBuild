@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -49,6 +50,12 @@ struct Token
 };
 
 using TokenLines = std::vector<std::vector<Token>>;
+
+std::int32_t WrapInt32(std::int64_t value) noexcept
+{
+    return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(
+        static_cast<std::uint64_t>(value)));
+}
 
 std::string Lowercase(std::string value)
 {
@@ -2202,28 +2209,36 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 return fail(commandToken, "invalid or excessive define declaration");
             constants_[Lowercase(tokens[cursor + 1].value)] = value;
             cursor += 3;
-        } else if (command == "gamevar" &&
-                   cursor + 2 < tokens.size())
+        } else if ((command == "gamevar" || command == "var") &&
+                   cursor + 1 < tokens.size())
         {
             std::int32_t value = 0;
             std::int32_t flags = 0;
-            if (!IsName(tokens[cursor + 1].value) ||
-                !parseValue(tokens[cursor + 2], value))
-                return fail(commandToken, "invalid gamevar declaration");
+            if (!IsName(tokens[cursor + 1].value))
+                return fail(commandToken, "invalid gamevar name");
             const std::string name = Lowercase(tokens[cursor + 1].value);
-            std::size_t consumed = 3;
-            if (cursor + 3 < tokens.size() &&
-                tokens[cursor + 3].line == commandToken.line &&
-                parseValue(tokens[cursor + 3], flags))
-                consumed = 4;
+            std::size_t consumed = 2;
+            if (cursor + consumed < tokens.size() &&
+                tokens[cursor + consumed].line == commandToken.line &&
+                parseValue(tokens[cursor + consumed], value))
+                ++consumed;
+            while (cursor + consumed < tokens.size() &&
+                   tokens[cursor + consumed].line == commandToken.line)
+            {
+                std::int32_t flag = 0;
+                if (!parseValue(tokens[cursor + consumed], flag))
+                    break;
+                if (flag < 0 || (flags & flag) != 0)
+                    return fail(commandToken, "invalid or duplicate gamevar flag");
+                flags |= flag;
+                ++consumed;
+            }
             constexpr std::int32_t PerPlayerFlag = 1;
             constexpr std::int32_t PerActorFlag = 2;
-            constexpr std::int32_t SystemFlag = 4;
-            constexpr std::int32_t ReadOnlyFlag = 8;
+            constexpr std::int32_t ReadOnlyFlag = 4096;
             constexpr std::int32_t SupportedFlags =
-                PerPlayerFlag | PerActorFlag | SystemFlag | ReadOnlyFlag;
-            if (flags < 0 || (flags & ~SupportedFlags) != 0 ||
-                (flags & SystemFlag) != 0 ||
+                PerPlayerFlag | PerActorFlag | ReadOnlyFlag;
+            if ((flags & ~SupportedFlags) != 0 ||
                 (flags & (PerPlayerFlag | PerActorFlag)) ==
                     (PerPlayerFlag | PerActorFlag))
                 return fail(commandToken, "unsupported or conflicting gamevar flags");
@@ -3055,8 +3070,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
         {
             const std::int64_t sum =
                 static_cast<std::int64_t>(readVariable(instruction.name)) + instruction.value;
-            if (!writeVariable(instruction.name, static_cast<std::int32_t>(
-                    std::clamp<std::int64_t>(sum, INT32_MIN, INT32_MAX))))
+            if (!writeVariable(instruction.name, WrapInt32(sum)))
                 return false;
             break;
         }
@@ -3071,8 +3085,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             const std::int32_t sourceValue = readVariable(instruction.sourceVariable);
             const std::int64_t sum =
                 static_cast<std::int64_t>(readVariable(instruction.name)) + sourceValue;
-            if (!writeVariable(instruction.name, static_cast<std::int32_t>(
-                    std::clamp<std::int64_t>(sum, INT32_MIN, INT32_MAX))))
+            if (!writeVariable(instruction.name, WrapInt32(sum)))
                 return false;
             break;
         }
@@ -3105,8 +3118,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 result = static_cast<std::uint32_t>(left) ^ static_cast<std::uint32_t>(right);
                 break;
             }
-            if (!writeVariable(instruction.name, static_cast<std::int32_t>(
-                    std::clamp<std::int64_t>(result, INT32_MIN, INT32_MAX))))
+            if (!writeVariable(instruction.name, WrapInt32(result)))
                 return false;
             break;
         }
