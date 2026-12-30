@@ -3512,6 +3512,11 @@ static void TestScriptRuntime()
     stayPutUserActorSprite.position.y += 768.0;
     world.sprites.push_back(stayPutUserActorSprite);
     const std::size_t stayPutUserActorIndex = world.sprites.size() - 1;
+    BuildSprite passiveUserActorSprite = conActor;
+    passiveUserActorSprite.texture = 32003;
+    passiveUserActorSprite.position.y += 1024.0;
+    world.sprites.push_back(passiveUserActorSprite);
+    const std::size_t passiveUserActorIndex = world.sprites.size() - 1;
     BuildSprite rangedConActor = conActor;
     rangedConActor.texture = 1820;
     rangedConActor.position.x += 16384.0;
@@ -5174,6 +5179,8 @@ static void TestScriptRuntime()
         "    ifaction useractor_pose setvar useractor_header_action_seen 1\n"
         "    ifmove useractor_move setvar useractor_header_move_seen 1\n"
         "    state inner_state\n"
+        "enda\n"
+        "useractor item 32003 20\n"
         "enda\n";
     Duke3DConRuntime userActorCon;
     Require(userActorCon.LoadFromText(imports, player, interactions, actors,
@@ -5185,6 +5192,10 @@ static void TestScriptRuntime()
     Require(actors.IsBadGuy(userActorIndex) &&
                 actors.IsActorNotStayPut(userActorIndex),
             "useractor type 1 is hostile without the stay-put sector restriction");
+    Require(actors.IsActor(passiveUserActorIndex) &&
+                !actors.IsBadGuy(passiveUserActorIndex) &&
+                actors.IsActorNotStayPut(passiveUserActorIndex),
+            "useractor type 0 remains passive and does not acquire the stay-put restriction");
     Require(userActorCon.RunActor(userActorIndex, 32000, 100.0),
             "useractor tile invokes its declared state program");
     std::int32_t userActorFrame = 0;
