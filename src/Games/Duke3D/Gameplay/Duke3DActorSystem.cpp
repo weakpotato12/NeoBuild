@@ -1731,7 +1731,8 @@ bool Duke3DActorSystem::ApplyConHitRadius(
             (void)worldObjects_->ApplyDamage(index, damageAtDistance(distance));
         }
         (void)worldObjects_->ApplyRadiusGlassDamage(
-            sourceOrigin, source->sector, static_cast<double>(radius));
+            sourceOrigin, source->sector, static_cast<double>(radius),
+            static_cast<std::int32_t>(spriteIndex));
     }
     return true;
 }
@@ -2197,12 +2198,17 @@ bool Duke3DActorSystem::SpawnWallGlassFragments(
     return true;
 }
 
-bool Duke3DActorSystem::SpawnCeilingGlass(std::int32_t sectorIndex,
-                                           std::int32_t count)
+bool Duke3DActorSystem::SpawnCeilingGlass(
+    std::int32_t sectorIndex, std::int32_t count,
+    std::int32_t ownerSpriteIndex)
 {
-    if (!imports_ || !imports_->world || sectorIndex < 0 ||
+    if (!imports_ || !imports_->world || !imports_->sprites || sectorIndex < 0 ||
         static_cast<std::size_t>(sectorIndex) >= imports_->world->sectors.size() ||
-        count < 0 || count > static_cast<std::int32_t>(MaximumConEffectCount))
+        count < 0 || count > static_cast<std::int32_t>(MaximumConEffectCount) ||
+        ownerSpriteIndex < -1 ||
+        (ownerSpriteIndex >= 0 &&
+         (ownerSpriteIndex > INT16_MAX ||
+          static_cast<std::size_t>(ownerSpriteIndex) >= imports_->world->sprites.size())))
         return false;
     if (count == 0) return true;
 
@@ -2213,9 +2219,9 @@ bool Duke3DActorSystem::SpawnCeilingGlass(std::int32_t sectorIndex,
             imports_->world->walls.size())
         return false;
 
-    // Atomic emits N shards between each sequential wall pair, excluding the
-    // final closing edge. Preserve that layout when possible, but reduce the
-    // batch evenly for complex sectors or a nearly-full transient pool.
+    // Atomic ceilingglass emits N shards between each sequential wall pair,
+    // excluding the final closing edge. Reduce the total evenly only when the
+    // native per-edge batch would exceed the shared transient-particle budgets.
     const std::size_t edgeCount = sector.wallCount - 1;
     const std::size_t requestedPieces =
         edgeCount * static_cast<std::size_t>(count);
@@ -2249,20 +2255,30 @@ bool Duke3DActorSystem::SpawnCeilingGlass(std::int32_t sectorIndex,
             static_cast<std::size_t>(sector.firstWall) + edge;
         const BuildWall &wall = imports_->world->walls[wallIndex];
         const BuildWall &end = imports_->world->walls[wallIndex + 1];
-        const double divisor = static_cast<double>(edgePieceCount + 1);
-        const double stepX = static_cast<double>(end.x - wall.x) / divisor;
-        const double stepY = static_cast<double>(end.y - wall.y) / divisor;
+        const std::int64_t stepX =
+            (static_cast<std::int64_t>(end.x) - wall.x) /
+            static_cast<std::int64_t>(edgePieceCount + 1);
+        const std::int64_t stepY =
+            (static_cast<std::int64_t>(end.y) - wall.y) /
+            static_cast<std::int64_t>(edgePieceCount + 1);
+        std::int64_t x = wall.x;
+        std::int64_t y = wall.y;
         for (std::size_t piece = 0; piece < edgePieceCount; ++piece)
         {
-            const double distance = static_cast<double>(piece + 1);
+            x += stepX;
+            y += stepY;
             const BuildVector3 position{
-                static_cast<double>(wall.x) + stepX * distance,
-                static_cast<double>(wall.y) + stepY * distance,
+                static_cast<double>(x),
+                static_cast<double>(y),
                 static_cast<double>(sector.ceilingZ)
             };
-            if (!SpawnGlassFragmentsAt(position, sectorIndex, 1,
-                                       sector.ceilingPalette,
-                                       Duke3DGlassFragmentStyle::Ceiling))
+            // The stock loop counts j down from N to 1 and uses j modulo 3.
+            const std::int32_t tileVariant =
+                static_cast<std::int32_t>((edgePieceCount - piece) % 3);
+            if (!SpawnGlassFragmentsAt(
+                    position, sectorIndex, 1, sector.ceilingPalette,
+                    Duke3DGlassFragmentStyle::Ceiling, 0, 0.0,
+                    tileVariant, ownerSpriteIndex))
             {
                 rollback();
                 return false;
@@ -3617,7 +3633,8 @@ void Duke3DActorSystem::UpdateProjectiles(double deltaSeconds,
                     static_cast<std::int32_t>(projectile.ownerSprite));
             }
             else if (worldObjects_ && hit.type == BuildRayHit::Type::Ceiling)
-                (void)worldObjects_->ApplyCeilingImpact(hit.sector);
+                (void)worldObjects_->ApplyCeilingImpact(
+                    hit.sector, static_cast<std::int32_t>(projectile.ownerSprite));
             impacted = true;
         }
 

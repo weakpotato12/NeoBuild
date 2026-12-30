@@ -61,9 +61,11 @@ public:
     bool ApplyWallImpact(std::int32_t wallIndex, const BuildVector3 &position,
                          std::int32_t sector, std::int32_t sourceAngle = 0,
                          double sourceZ = 0.0, std::int32_t ownerSpriteIndex = -1);
-    bool ApplyCeilingImpact(std::int32_t sector);
+    bool ApplyCeilingImpact(std::int32_t sector,
+                            std::int32_t ownerSpriteIndex = -1);
     std::size_t ApplyRadiusGlassDamage(const BuildVector3 &position,
-                                       std::int32_t sector, double radius);
+                                       std::int32_t sector, double radius,
+                                       std::int32_t ownerSpriteIndex = -1);
     void DetonateExplosive(std::size_t explosiveIndex) noexcept;
 
     SaveState CaptureSaveState() const;

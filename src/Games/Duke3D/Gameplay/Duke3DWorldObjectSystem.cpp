@@ -386,7 +386,8 @@ bool Duke3DWorldObjectSystem::ApplyWallImpact(
     return true;
 }
 
-bool Duke3DWorldObjectSystem::ApplyCeilingImpact(std::int32_t sectorIndex)
+bool Duke3DWorldObjectSystem::ApplyCeilingImpact(
+    std::int32_t sectorIndex, std::int32_t ownerSpriteIndex)
 {
     if (!imports_ || !imports_->world || sectorIndex < 0 ||
         static_cast<std::size_t>(sectorIndex) >= imports_->world->sectors.size())
@@ -396,12 +397,14 @@ bool Duke3DWorldObjectSystem::ApplyCeilingImpact(std::int32_t sectorIndex)
     const std::int32_t brokenTile = GetBrokenWallLightTile(sector.ceilingTexture);
     if (brokenTile < 0) return false;
     sector.ceilingTexture = static_cast<std::int16_t>(brokenTile);
-    if (actors_) (void)actors_->SpawnCeilingGlass(sectorIndex, 10);
+    if (actors_)
+        (void)actors_->SpawnCeilingGlass(sectorIndex, 10, ownerSpriteIndex);
     return true;
 }
 
 std::size_t Duke3DWorldObjectSystem::ApplyRadiusGlassDamage(
-    const BuildVector3 &position, std::int32_t sourceSector, double radius)
+    const BuildVector3 &position, std::int32_t sourceSector, double radius,
+    std::int32_t ownerSpriteIndex)
 {
     if (!imports_ || !imports_->world || !imports_->geometry ||
         !std::isfinite(position.x) || !std::isfinite(position.y) ||
@@ -453,7 +456,7 @@ std::size_t Duke3DWorldObjectSystem::ApplyRadiusGlassDamage(
             static_cast<std::int32_t>(std::lround(closestY - position.y)));
         if (ApplyWallImpact(static_cast<std::int32_t>(index),
                             { closestX, closestY, position.z }, wallSector,
-                            sourceAngle, position.z))
+                            sourceAngle, position.z, ownerSpriteIndex))
             ++broken;
     }
 
@@ -488,7 +491,8 @@ std::size_t Duke3DWorldObjectSystem::ApplyRadiusGlassDamage(
         };
         if (imports_->geometry->CanSee(
                 position, sourceSector, target, static_cast<std::int32_t>(index)) &&
-            ApplyCeilingImpact(static_cast<std::int32_t>(index)))
+            ApplyCeilingImpact(static_cast<std::int32_t>(index),
+                               ownerSpriteIndex))
             ++broken;
     }
     return broken;
@@ -520,7 +524,8 @@ void Duke3DWorldObjectSystem::DetonateExplosive(std::size_t explosiveIndex) noex
         sourceSprite->flags = static_cast<std::uint16_t>(sourceSprite->flags | HiddenSpriteFlag);
 
         if (actors_) actors_->ApplyRadiusDamage(origin, sector, radius, damage);
-        (void)ApplyRadiusGlassDamage(origin, sector, radius);
+        (void)ApplyRadiusGlassDamage(origin, sector, radius,
+            sourceSprite->owner >= 0 ? sourceSprite->owner : -1);
 
         if (player_ && imports_->world && imports_->world->camera.sector == sector)
         {

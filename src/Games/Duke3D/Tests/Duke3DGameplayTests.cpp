@@ -5679,11 +5679,43 @@ static void TestNativeGlassBreakage()
     Require(glassPieceCount() == beforeWallLightShards + 30,
             "wall-light shattering uses the wall-fragment helper with its 30-piece count");
     world.sectors[0].ceilingTexture = 703;
-    Require(objects.ApplyCeilingImpact(0) &&
+    const std::size_t firstCeilingShardIndex = world.sprites.size();
+    const std::size_t beforeCeilingShards = glassPieceCount();
+    Require(objects.ApplyCeilingImpact(0, glassOwnerIndex) &&
                 world.sectors[0].ceilingTexture == 704,
             "ceiling light changes to WALLLIGHTBUST1");
-    Require(glassPieceCount() >= afterOrdinary + 64 + 30 + 30,
-            "wall and ceiling lights emit transient glass fragments");
+    Require(glassPieceCount() == beforeCeilingShards + 30,
+            "ceiling glass emits ten shards on each sequential edge, excluding the closing edge");
+
+    const BuildSprite *firstCeilingShard =
+        firstCeilingShardIndex < world.sprites.size()
+        ? &world.sprites[firstCeilingShardIndex] : nullptr;
+    Require(firstCeilingShard && firstCeilingShard->status == 102 &&
+                firstCeilingShard->texture == 1032 &&
+                firstCeilingShard->position.x == -3352.0 &&
+                firstCeilingShard->position.y == -4096.0 &&
+                firstCeilingShard->owner == glassOwnerIndex &&
+                firstCeilingShard->shade == -32 &&
+                firstCeilingShard->zVelocity == 0 &&
+                firstCeilingShard->xVelocity >= 0 &&
+                firstCeilingShard->xVelocity <= 31,
+            "ceiling shards preserve the integer first-edge position, descending tile cycle, owner and native launch metadata");
+
+    std::int32_t ceilingShardCount = 0;
+    for (std::size_t index = firstCeilingShardIndex; index < world.sprites.size(); ++index)
+    {
+        const BuildSprite &sprite = world.sprites[index];
+        if (sprite.status != 102 || sprite.extra != INT16_MIN ||
+            sprite.texture < 1031 || sprite.texture > 1033)
+            continue;
+        ++ceilingShardCount;
+        Require(sprite.owner == glassOwnerIndex && sprite.shade == -32 &&
+                    sprite.zVelocity == 0 && sprite.xVelocity >= 0 &&
+                    sprite.xVelocity <= 31,
+                "every ceiling shard keeps the firing sprite as owner and the native ceiling launch profile");
+    }
+    Require(ceilingShardCount == 30,
+            "ceiling fragments remain owner-linked transient sprites");
 
     world.walls[1].overTexture = 503;
     world.walls[1].flags = 0x0051u;

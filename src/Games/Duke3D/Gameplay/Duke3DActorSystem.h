@@ -151,7 +151,8 @@ public:
                                  std::int32_t count, std::uint8_t palette,
                                  bool stainedGlass, std::int32_t sourceAngle,
                                  double sourceZ, std::int32_t ownerSpriteIndex);
-    bool SpawnCeilingGlass(std::int32_t sector, std::int32_t count);
+    bool SpawnCeilingGlass(std::int32_t sector, std::int32_t count,
+                           std::int32_t ownerSpriteIndex = -1);
     bool CanShootFromCon(std::size_t spriteIndex,
                          std::int32_t projectileTile) const noexcept;
     bool ShootFromCon(std::size_t spriteIndex,
