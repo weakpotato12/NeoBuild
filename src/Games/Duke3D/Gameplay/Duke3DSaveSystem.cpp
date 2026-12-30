@@ -24,7 +24,7 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 19;
+constexpr std::uint32_t SaveVersion = 20;
 constexpr std::uint32_t MaximumConVariableCount = 256;
 constexpr std::uint32_t MaximumConActorCount = 4096;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
@@ -590,6 +590,7 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
             return Fail(error, "CON actor state name is too long");
         WriteConMotion(writer, actor.motion);
         writer.I32(actor.count);
+        writer.I32(actor.actionFrameOffset);
         writer.I32(actor.actionCount);
         writer.I32(actor.moveCount);
         writer.U32(actor.randomSeed);
@@ -1050,8 +1051,10 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
             if (!reader.U32(actor.spriteIndex) || !reader.I32(actor.scriptTile) ||
                 !reader.String(actor.action, 64) || !reader.String(actor.ai, 64) ||
                 !reader.String(actor.move, 64) || !ReadConMotion(reader, actor.motion) ||
-                !reader.I32(actor.count) || !reader.I32(actor.actionCount) ||
-                !reader.I32(actor.moveCount) || !reader.U32(actor.randomSeed) ||
+                !reader.I32(actor.count) ||
+                (version >= 20 && !reader.I32(actor.actionFrameOffset)) ||
+                !reader.I32(actor.actionCount) || !reader.I32(actor.moveCount) ||
+                !reader.U32(actor.randomSeed) ||
                 !reader.U8(randomAnglePending) || randomAnglePending > 1)
                 return Fail(error, "CON actor script state is incomplete");
             actor.randomAnglePending = randomAnglePending != 0;
@@ -1070,6 +1073,20 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
                 for (unsigned char character : name)
                     if (!std::isalnum(character) && character != '_')
                         return Fail(error, "CON actor-local variable name is invalid");
+            }
+        }
+        if (version < 20)
+        {
+            // Versions 17–19 stored a separate ifcount slot and advanced
+            // actioncount once per script update. Merge the old ifcount value
+            // into Atomic's shared movement counter and restart the action
+            // frame/delay phase at its initial pose.
+            for (Duke3DConActorSaveState &actor : conState.actors)
+            {
+                actor.moveCount = actor.count;
+                actor.count = 0;
+                actor.actionFrameOffset = 0;
+                actor.actionCount = 0;
             }
         }
         if (!conRuntime.CanRestoreSaveState(conState, spriteCount, error))

@@ -4704,6 +4704,100 @@ static void TestScriptRuntime()
                 nativeActorCon.GetActorVariable(conActorIndex, "weapon_result") == 2,
             "ifwasweapon distinguishes a later KNEE source from the earlier RPG source");
 
+    const std::int16_t originalConActorLotag =
+        world.sprites[static_cast<std::size_t>(conActorIndex)].lotag;
+    world.sprites[static_cast<std::size_t>(conActorIndex)].lotag = 0;
+    const std::string actionTimingSource =
+        "gamevar action_switched 0 2\n"
+        "gamevar movement_first 0 2\n"
+        "gamevar movement_second 0 2\n"
+        "gamevar action_first 0 2\n"
+        "gamevar action_second 0 2\n"
+        "action TIMER_ACTION 0 4 1 1 4\n"
+        "action NEXT_ACTION 20 4 1 1 4\n"
+        "move TIMER_STOP 0 0\n"
+        "actor 1680 42 TIMER_ACTION TIMER_STOP\n"
+        "    ifcount 0 setvar movement_first 1\n"
+        "    ifvare action_switched 0\n"
+        "    {\n"
+        "        action NEXT_ACTION\n"
+        "        setvar action_switched 1\n"
+        "    }\n"
+        "    ifactioncount 0 setvar action_first 1\n"
+        "    ifcount 1 setvar movement_second 1\n"
+        "    ifactioncount 1 setvar action_second 1\n"
+        "enda\n";
+    Duke3DConRuntime actionTimingRuntime;
+    Require(actionTimingRuntime.LoadFromText(imports, player, interactions, actors, actionTimingSource, &error),
+            "Atomic action delay fixture compiles");
+    Require(actionTimingRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0),
+            "first timed action update executes");
+    std::int32_t timedActionTile = -1;
+    Require(actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "movement_first") == 1 &&
+                actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "action_first") == 1 &&
+                actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "movement_second") == 0 &&
+                actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "action_second") == 0 &&
+                world.sprites[static_cast<std::size_t>(conActorIndex)].lotag == 4 &&
+                actionTimingRuntime.GetActorActionTile(static_cast<std::size_t>(conActorIndex), 1680, &timedActionTile) &&
+                timedActionTile == 1700,
+            "action selection resets only action counters; delay four waits another clock update");
+    Require(actionTimingRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0),
+            "second timed action update executes");
+    Require(actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "movement_second") == 1 &&
+                actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "action_second") == 1 &&
+                world.sprites[static_cast<std::size_t>(conActorIndex)].lotag == 0 &&
+                actionTimingRuntime.GetActorActionTile(static_cast<std::size_t>(conActorIndex), 1680, &timedActionTile) &&
+                timedActionTile == 1701,
+            "the four-unit sprite clock advances frame and ifactioncount on its threshold");
+    const Duke3DConRuntimeSaveState savedTimingState = actionTimingRuntime.CaptureSaveState();
+    Require(savedTimingState.actors.size() == 1 && savedTimingState.actors[0].actionFrameOffset == 1,
+            "CON save state captures the accumulated action frame offset");
+    Require(actionTimingRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0) &&
+                actionTimingRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0),
+            "timed action advances beyond its saved frame");
+    actionTimingRuntime.RestoreSaveState(savedTimingState);
+    Require(actionTimingRuntime.GetActorActionTile(static_cast<std::size_t>(conActorIndex), 1680, &timedActionTile) &&
+                timedActionTile == 1701,
+            "restoring CON save state restores the accumulated action frame offset");
+
+    const std::string movementCountSource =
+        "gamevar count_started 0 2\n"
+        "gamevar count_at_five 0 2\n"
+        "gamevar count_at_six 0 2\n"
+        "gamevar reset_done 0 2\n"
+        "gamevar count_after_reset 0 2\n"
+        "actor 1680 42\n"
+        "    ifvare count_started 0\n"
+        "    {\n"
+        "        count 5\n"
+        "        setvar count_started 1\n"
+        "    }\n"
+        "    ifcount 5 setvar count_at_five 1\n"
+        "    ifcount 6\n"
+        "    {\n"
+        "        setvar count_at_six 1\n"
+        "        resetcount\n"
+        "        setvar reset_done 1\n"
+        "    }\n"
+        "    ifvare reset_done 1 ifcount 1 setvar count_after_reset 1\n"
+        "enda\n";
+    Duke3DConRuntime movementCountRuntime;
+    Require(movementCountRuntime.LoadFromText(imports, player, interactions, actors, movementCountSource, &error),
+            "shared movement/count counter fixture compiles");
+    Require(movementCountRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0) &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_at_five") == 1 &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_at_six") == 0 &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_after_reset") == 0,
+            "count writes the movement counter before ifcount observes it");
+    Require(movementCountRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0) &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_at_six") == 1 &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_after_reset") == 0,
+            "the movement counter advances after the actor body and resetcount clears it immediately");
+    Require(movementCountRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0) &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_after_reset") == 1,
+            "ifcount observes the reset movement counter on the following actor update");
+    world.sprites[static_cast<std::size_t>(conActorIndex)].lotag = originalConActorLotag;
+
     const std::string actorHitRadiusSource =
         "actor 1680 42\n"
         "    hitradius 1024 1 2 3 4\n"
@@ -8073,7 +8167,7 @@ static void TestSaveAndLoad()
                 world.walls[0].texture == savedWallTexture &&
                 world.walls[0].overTexture == savedWallOverTexture &&
                 world.sectors[0].ceilingTexture == savedCeilingTexture,
-            "save version 19 restores wall glass and ceiling light surface state");
+            "save version 20 retains version 19 wall glass and ceiling light surface state");
     Require(worldSimulation.GetActiveWallMoverCount() == 1,
             "load restores moving wall motion progress");
     Require(world.sprites.size() == 3,

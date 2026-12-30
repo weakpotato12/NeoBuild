@@ -74,7 +74,9 @@ struct Duke3DConActorSaveState
     std::string ai;
     std::string move;
     Duke3DActorMotion motion;
+    // Retained for decoding save formats 17–19; version 20 writes zero here.
     std::int32_t count = 0;
+    std::int32_t actionFrameOffset = 0;
     std::int32_t actionCount = 0;
     std::int32_t moveCount = 0;
     std::uint32_t randomSeed = 1;
@@ -318,7 +320,7 @@ private:
         std::string ai;
         std::string move;
         Duke3DActorMotion motion;
-        std::int32_t count = 0;
+        std::int32_t actionFrameOffset = 0;
         std::int32_t actionCount = 0;
         std::int32_t moveCount = 0;
         std::int32_t scriptTile = -1;

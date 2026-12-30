@@ -21,9 +21,12 @@ it is not a compatibility claim.
   EDuke-style extension, not part of Atomic v1.5's original 112-keyword table.
   Per-player values currently have one local slot because the module has no
   multiplayer sessions; per-actor values are stored per executing actor sprite.
-  Save format version 19 persists global and per-player values, per-actor
-  values, actor script counters/action/move state, deterministic local random
-  state and mutable wall/sector surface state. The save format remains
+  Save format version 20 persists global and per-player values, per-actor
+  values, action-frame offsets, delayed action counters, the shared movement/
+  `ifcount` counter, deterministic local random state and mutable wall/sector
+  surface state. Versions 17–19 migrate the old separate `ifcount` slot into
+  the shared movement counter and restart the action frame/delay phase. The save
+  format remains
   NeoBuild-specific; network synchronization and original Duke3D save
   compatibility are not implemented.
 - Gamevar operators include `setvar`, `setvarvar`, the legacy `*var` and
@@ -251,10 +254,11 @@ Actor-body native conditions currently include:
 - `ifai`, `ifaction`, `ifmove`: compare the currently selected AI, action
   and move names. AI selection binds its declared action, movement definition
   and movement flags; move selection binds its declared velocity targets.
-- `ifcount` / `ifactioncount`: compare the per-sprite script counters.
-  Counters advance once per actor-script update and can be set/reset by the
-  commands below. This timing is an approximation, not the original actor tic
-  and action-counter implementation.
+- `ifcount` reads the shared movement counter (`g_t[0]`), while
+  `ifactioncount` reads the action counter (`g_t[2]`). The movement counter
+  increments after the actor body; the action counter increments only when the
+  sprite-lotag action delay expires. Both use the original greater-or-equal
+  comparison. The movement counter also drives periodic AI timing.
 - `ifactor TILE`: compares the current actor sprite's tile number.
 - `ifspawnedby TILE`: compares the tile of the spawning sprite recorded by
   the current sprite's owner index; unowned map actors do not match a parent
@@ -327,19 +331,26 @@ Actor-body native commands currently include:
   exact player/actor damage side effects remain incomplete.
 - `strength VALUE`, `addstrength VALUE`, and `killit` to set, adjust or
   remove the current actor.
-- `count VALUE`, `resetcount` and `resetactioncount` for the bounded
-  per-sprite counters. `ifcount` compares the count slot with `>=`, and
-  `resetcount` clears it. The count slot advances once per script update in
-  this approximation; the original movement/action update order is not
-  reproduced.
-- `action NAME` selects a compiled action descriptor and resets the action
-  counter when the selected action changes. The actor system resolves both its
-  animation frame and supported view direction while keeping the source tile
-  stable for script dispatch, health definitions and save/restore. Original
-  action-count advancement order, interpolation, directional boundary rounding
-  and exact tic scheduling remain open.
-- `ai NAME` applies a compiled AI descriptor and resets action, move and
-  script counters. `move NAME [FLAGS...]` selects a compiled move and its
+- `count VALUE` and `resetcount` write the same movement counter used by
+  `ifcount`; the movement counter advances once after the actor body, matching
+  Atomic `move()` ordering. `resetactioncount` clears the separate action count
+  used by `ifactioncount`. The action frame clock advances by four `totalclock`
+  units per actor update (`TICSPERFRAME`), and its frame offset advances only
+  when `sprite.lotag` becomes strictly greater than the action delay. Action
+  delays are limited to 32763 so the signed sprite lotag clock cannot overflow.
+- `action NAME` selects a compiled action descriptor and resets its action
+  count and frame offset without resetting the shared movement counter. The
+  action clock advances before the actor body by `TICSPERFRAME` (4); when the
+  sprite lotag becomes strictly greater than the descriptor delay, the action
+  count and frame offset advance and the frame offset wraps at the declared
+  frame-count/increment cycle. The actor system resolves the accumulated frame
+  offset and supported view direction while keeping the source tile stable for
+  script dispatch, health definitions and save/restore. Full totalclock
+  scheduling, interpolation and directional boundary rounding remain open.
+- `ai NAME` applies a compiled AI descriptor and resets the movement counter,
+  action count and action frame offset. `move NAME [FLAGS...]` selects a
+  compiled move, resets the shared movement counter, and retains the current
+  action frame state and its
   movement flags. Active moves always converge toward their horizontal
   velocity target and (while below the original vertical cap) vertical target;
   `geth` and `getv` add the stronger half-delta convergence. Player-facing,
@@ -519,12 +530,14 @@ missing includes, unterminated strings/comments, malformed recognized
 declarations, unmatched braces and unclosed actor/state/event blocks reject
 the CON load.
 
-Save format version 19 adds NeoBuild-specific CON runtime persistence after the
-supplemental-script variable block. It stores global and per-player gamevars,
-per-actor gamevars and script/action/move/counter/random state, in addition to
-mutable wall flags, wall base and overlay textures, and sector ceiling/floor
-textures as runtime state. This does not provide original Duke3D save-file or
-network-session serialization. The v19
+Save format version 20 adds the action-frame offset to the NeoBuild-specific
+CON runtime persistence introduced in version 19. It stores global and
+per-player gamevars, per-actor gamevars and script/action/move/counter/random
+state, in addition to mutable wall flags, wall base and overlay textures, and
+sector ceiling/floor textures as runtime state. Versions 17–19 remain readable;
+their old standalone counter/action phases are migrated to the shared movement
+counter and restarted action phase. This does not provide original Duke3D
+save-file or network-session serialization. The v20
 map identity check excludes those mutable surface fields so a broken surface
 does not invalidate its own save. Versions 7–18 remain readable; older saves
 retain their historical map validation and versions before v17 load freshly

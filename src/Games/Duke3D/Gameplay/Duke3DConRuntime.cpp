@@ -918,15 +918,44 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             state.move = defaults->second.move;
             state.motion = defaults->second.motion;
         }
-        state.actionCount = -1;
+        state.actionFrameOffset = 0;
+        state.actionCount = 0;
         state.moveCount = 0;
         state.randomAnglePending = false;
     }
+
+    // Atomic increments sprite.lotag by TICSPERFRAME (120 / 26 == 4)
+    // before parsing the actor body. Its strict > comparison means delays
+    // 0..3 advance every update, 4..7 every second update, and so on.
+    if (imports_ && imports_->world && spriteIndex < imports_->world->sprites.size())
+    {
+        BuildSprite &sprite = imports_->world->sprites[spriteIndex];
+        const auto activeAction = actions_.find(state.action);
+        if (activeAction != actions_.end())
+        {
+            const ActionDefinition &definition = activeAction->second;
+            const std::int32_t nextActionClock = std::min<std::int32_t>(
+                INT16_MAX, static_cast<std::int32_t>(sprite.lotag) + 4);
+            sprite.lotag = static_cast<std::int16_t>(nextActionClock);
+            if (nextActionClock > definition.delay)
+            {
+                sprite.lotag = 0;
+                if (state.actionCount < INT32_MAX) ++state.actionCount;
+                const std::int64_t nextFrameOffset =
+                    static_cast<std::int64_t>(state.actionFrameOffset) + definition.frameIncrement;
+                state.actionFrameOffset = static_cast<std::int32_t>(
+                    std::clamp<std::int64_t>(nextFrameOffset, INT32_MIN, INT32_MAX));
+                const std::int64_t animationCycle =
+                    static_cast<std::int64_t>(definition.frameCount) * definition.frameIncrement;
+                if (std::abs(static_cast<std::int64_t>(state.actionFrameOffset)) >=
+                    std::abs(animationCycle))
+                    state.actionFrameOffset = 0;
+            }
+        }
+    }
+
     for (const auto &entry : actorVariableDefaults_)
         state.variables.try_emplace(entry.first, entry.second);
-    state.count = state.count == INT32_MAX ? state.count : state.count + 1;
-    state.actionCount = state.actionCount == INT32_MAX
-        ? state.actionCount : state.actionCount + 1;
     // The original move() increments the movement counter after the CON
     // script has run, so repeated move/ai commands can reset it first.
     state.terminated = false;
@@ -1078,13 +1107,7 @@ bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
     if (definition.frameCount <= 0)
         return false;
 
-    // Atomic CON delay values are grouped in four-value bands: 0..3 advance
-    // every actor update, 4..7 every second update, 8..11 every third, etc.
-    const std::int64_t frameDelay = definition.delay < 4
-        ? 1 : static_cast<std::int64_t>(definition.delay / 4) + 1;
-    const std::int64_t actionCount = std::max(0, actor->second.actionCount);
-    const std::int64_t frame = (actionCount / frameDelay) %
-        static_cast<std::int64_t>(definition.frameCount);
+    const std::int64_t frameOffset = actor->second.actionFrameOffset;
 
     std::int64_t viewIndex = 0;
     bool mirrored = false;
@@ -1181,7 +1204,7 @@ bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
             static_cast<std::int64_t>(definition.frameIncrement)));
     const std::int64_t relativeFrame =
         static_cast<std::int64_t>(definition.startFrame) +
-        viewIndex * frameStride + frame * definition.frameIncrement;
+        viewIndex * frameStride + frameOffset;
     const std::int64_t resolvedTile = static_cast<std::int64_t>(baseTile) +
         relativeFrame;
     if (resolvedTile < 0 || resolvedTile > INT16_MAX)
@@ -1274,7 +1297,8 @@ Duke3DConRuntimeSaveState Duke3DConRuntime::CaptureSaveState() const
         saved.ai = actor.ai;
         saved.move = actor.move;
         saved.motion = actor.motion;
-        saved.count = actor.count;
+        saved.count = 0;
+        saved.actionFrameOffset = actor.actionFrameOffset;
         saved.actionCount = actor.actionCount;
         saved.moveCount = actor.moveCount;
         saved.randomSeed = actor.randomSeed;
@@ -1382,7 +1406,7 @@ void Duke3DConRuntime::RestoreSaveState(
         actor.ai = saved.ai;
         actor.move = saved.move;
         actor.motion = saved.motion;
-        actor.count = saved.count;
+        actor.actionFrameOffset = saved.actionFrameOffset;
         actor.actionCount = saved.actionCount;
         actor.moveCount = saved.moveCount;
         actor.randomSeed = saved.randomSeed;
@@ -2884,7 +2908,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             definition.delay = parameters[4];
             if (definition.frameCount < 0 ||
                 !IsSupportedActionViewType(definition.viewType) ||
-                definition.delay < 0)
+                definition.delay < 0 || definition.delay > INT16_MAX - 4)
                 return fail(commandToken, "action declaration has invalid frame, view type or delay values");
             // Older stock GAME.CON uses zero-frame actions as static poses.
             // Give each directional view one tile while keeping playback fixed.
@@ -3346,7 +3370,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     break;
                 case NativeCondition::CountGreater:
                     condition = actorContext->state &&
-                        actorContext->state->count >= instruction.compareValue;
+                        actorContext->state->moveCount >= instruction.compareValue;
                     break;
                 case NativeCondition::StrengthLessOrEqual:
                     condition = (actors_
@@ -3799,11 +3823,11 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             break;
         case Operation::SetActorCount:
             if (actorContext && actorContext->state)
-                actorContext->state->count = instruction.value;
+                actorContext->state->moveCount = instruction.value;
             break;
         case Operation::ResetActorCount:
             if (actorContext && actorContext->state)
-                actorContext->state->count = 0;
+                actorContext->state->moveCount = 0;
             break;
         case Operation::ResetActorActionCount:
             if (actorContext && actorContext->state)
@@ -3813,7 +3837,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (actorContext && actorContext->state)
             {
                 actorContext->state->action = instruction.name;
-                actorContext->state->count = 0;
+                actorContext->state->actionFrameOffset = 0;
                 actorContext->state->actionCount = 0;
             }
             break;
@@ -3828,7 +3852,7 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     state.action = definition->second.action;
                     state.move = definition->second.move;
                     state.motion = definition->second.motion;
-                    state.count = 0;
+                    state.actionFrameOffset = 0;
                     state.actionCount = 0;
                     state.moveCount = 0;
                     state.motion.moveCounter = 0;
