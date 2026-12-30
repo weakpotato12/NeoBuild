@@ -2627,6 +2627,11 @@ static void TestConActorSpawn()
     parent.clipDistance = 32;
     const std::int32_t parentIndex = imports.sprites->Create(parent);
     Require(parentIndex >= 0, "CON actor-spawn parent sprite is created");
+    BuildSprite furthestActor = parent;
+    furthestActor.position.x += 512.0;
+    furthestActor.texture = 32008;
+    const std::int32_t furthestActorIndex = imports.sprites->Create(furthestActor);
+    Require(furthestActorIndex >= 0, "furthestdir actor sprite is created");
 
     Duke3DPlayerController player;
     Require(player.Initialize(imports), "player initializes for CON actor-spawn test");
@@ -2650,6 +2655,10 @@ static void TestConActorSpawn()
         "actor 32006 30\n"
         "    ifspawnedby 32005 setvar child_owner_matched 1\n"
         "    strength 12\n"
+        "enda\n"
+        "move FURTHEST_MOVE 0 0\n"
+        "actor 32008 20\n"
+        "    move FURTHEST_MOVE furthestdir\n"
         "enda\n";
     std::string error;
     Duke3DConRuntime runtime;
@@ -2698,6 +2707,12 @@ static void TestConActorSpawn()
         { return entry.spriteIndex == childIndex; });
     Require(updatedChild != afterChildUpdate.end() && updatedChild->health == 12,
             "spawned actor script health changes are retained by actor save-state capture");
+
+    for (std::size_t tic = 0; tic < 40; ++tic)
+        actors.FixedUpdate(1.0 / 30.0, player);
+    Require(world.sprites[static_cast<std::size_t>(furthestActorIndex)].owner ==
+                static_cast<std::int16_t>(player.GetPlayerSpriteIndex()),
+            "furthestdir assigns the player sprite as the actor owner on its decision tic");
 
     const std::vector<BuildSprite> savedWorldSprites = world.sprites;
     actors.ResetTransientState();
