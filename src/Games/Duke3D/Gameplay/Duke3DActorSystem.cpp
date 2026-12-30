@@ -3194,6 +3194,7 @@ void Duke3DActorSystem::LaunchProjectile(const Actor &actor,
     projectile.damage = enragedBoss
         ? static_cast<std::int32_t>(std::ceil(baseDamage * 1.5))
         : baseDamage;
+    projectile.projectileTile = definition.projectileTile;
     projectile.impactTile = definition.impactTile;
     if (sounds_)
         sounds_->PlayAt("enemy_fire", sprite.position, sprite.sector, {},
@@ -3255,8 +3256,13 @@ void Duke3DActorSystem::UpdateProjectiles(double deltaSeconds,
         std::int32_t impactSector = projectile.sector;
         if (hitPlayer)
         {
-            player.Damage(projectile.damage, Duke3DDamageType::Projectile);
-            if (sounds_) sounds_->Play("player_pain");
+            if (projectile.projectileTile == 1646)
+                player.GetMutableState().ApplyShrinkEffect(5.0);
+            else
+            {
+                player.Damage(projectile.damage, Duke3DDamageType::Projectile);
+                if (sounds_) sounds_->Play("player_pain");
+            }
             impactPosition = { nearestX, nearestY, nearestZ };
             impacted = true;
         } else if (hit.hit)
@@ -3265,7 +3271,14 @@ void Duke3DActorSystem::UpdateProjectiles(double deltaSeconds,
             impactSector = hit.sector;
             if (hit.type == BuildRayHit::Type::Sprite && hit.sprite >= 0 &&
                 static_cast<std::size_t>(hit.sprite) != projectile.ownerSprite)
-                ApplyDamage(static_cast<std::size_t>(hit.sprite), projectile.damage);
+            {
+                if (projectile.projectileTile == 1646)
+                    (void)ApplyEffect(static_cast<std::size_t>(hit.sprite),
+                                      Duke3DActorEffect::Shrunk, 5.0);
+                else
+                    (void)ApplyDamage(static_cast<std::size_t>(hit.sprite),
+                                      projectile.damage);
+            }
             impacted = true;
         }
 

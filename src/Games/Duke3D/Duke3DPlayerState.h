@@ -75,6 +75,7 @@ class Duke3DPlayerState final
 public:
     static constexpr std::int32_t StartingAirTicks = 15 * 26;
     static constexpr std::int32_t MaximumHolodukeTicks = 2400;
+    static constexpr double MaximumShrinkSeconds = 60.0;
 
     using AmmoArray = std::array<std::int32_t, static_cast<std::size_t>(Duke3DAmmo::Count)>;
     using WeaponArray = std::array<bool, static_cast<std::size_t>(Duke3DWeapon::Count)>;
@@ -97,6 +98,7 @@ public:
         double scubaRemaining = 0.0;
         double nightVisionRemaining = 0.0;
         double bootsRemaining = 0.0;
+        double shrinkRemaining = 0.0;
         std::int32_t airTicksRemaining = StartingAirTicks;
         std::int32_t drowningDamageAccumulator = 0;
         std::uint8_t jetpackStartupTic = 0;
@@ -249,6 +251,7 @@ public:
         scubaRemaining_ = 0.0;
         nightVisionRemaining_ = 0.0;
         bootsRemaining_ = 0.0;
+        shrinkRemaining_ = 0.0;
         holodukeDeployed_ = false;
         holodukeTicAccumulator_ = 0.0;
         ResetAirSupply();
@@ -312,6 +315,14 @@ public:
     bool HasScubaActive() const noexcept { return scubaRemaining_ > 0.0; }
     bool HasNightVisionActive() const noexcept { return nightVisionRemaining_ > 0.0; }
     bool HasProtectiveBootsActive() const noexcept { return bootsRemaining_ > 0.0; }
+    bool IsShrunk() const noexcept { return shrinkRemaining_ > 0.0; }
+    double GetShrinkRemaining() const noexcept { return shrinkRemaining_; }
+    void ApplyShrinkEffect(double durationSeconds) noexcept
+    {
+        if (!std::isfinite(durationSeconds) || durationSeconds <= 0.0) return;
+        shrinkRemaining_ = std::min(MaximumShrinkSeconds,
+            std::max(shrinkRemaining_, durationSeconds));
+    }
 
     double GetMovementSpeedMultiplier() const noexcept
     {
@@ -473,6 +484,7 @@ public:
         if (updateScuba) UpdateScubaTime(step);
         nightVisionRemaining_ = std::max(0.0, nightVisionRemaining_ - step);
         bootsRemaining_ = std::max(0.0, bootsRemaining_ - step);
+        shrinkRemaining_ = std::max(0.0, shrinkRemaining_ - step);
         if (holodukeDeployed_)
         {
             holodukeTicAccumulator_ += step * 30.0;
@@ -556,6 +568,7 @@ public:
         data.scubaRemaining = scubaRemaining_;
         data.nightVisionRemaining = nightVisionRemaining_;
         data.bootsRemaining = bootsRemaining_;
+        data.shrinkRemaining = shrinkRemaining_;
         data.airTicksRemaining = airTicksRemaining_;
         data.drowningDamageAccumulator = drowningDamageAccumulator_;
         data.jetpackStartupTic = jetpackStartupTic_;
@@ -577,6 +590,8 @@ public:
             !std::isfinite(data.steroidsRemaining) || data.steroidsRemaining < 0.0 ||
             data.steroidsRemaining > 120.0 || !std::isfinite(data.jetpackRemaining) ||
             data.jetpackRemaining < 0.0 || data.jetpackRemaining > 120.0 ||
+            !std::isfinite(data.shrinkRemaining) || data.shrinkRemaining < 0.0 ||
+            data.shrinkRemaining > MaximumShrinkSeconds ||
             data.airTicksRemaining < 0 || data.airTicksRemaining > StartingAirTicks ||
             data.drowningDamageAccumulator < 0 || data.drowningDamageAccumulator >= 256 ||
             data.jetpackStartupTic > 11 ||
@@ -617,6 +632,7 @@ public:
         scubaRemaining_ = data.scubaRemaining;
         nightVisionRemaining_ = data.nightVisionRemaining;
         bootsRemaining_ = data.bootsRemaining;
+        shrinkRemaining_ = data.shrinkRemaining;
         airTicksRemaining_ = data.airTicksRemaining;
         drowningDamageAccumulator_ = data.drowningDamageAccumulator;
         jetpackStartupTic_ = data.jetpackStartupTic;
@@ -673,6 +689,7 @@ private:
     double scubaRemaining_ = 0.0;
     double nightVisionRemaining_ = 0.0;
     double bootsRemaining_ = 0.0;
+    double shrinkRemaining_ = 0.0;
     std::int32_t airTicksRemaining_ = StartingAirTicks;
     std::int32_t drowningDamageAccumulator_ = 0;
     std::uint8_t jetpackStartupTic_ = 0;

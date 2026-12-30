@@ -184,10 +184,10 @@ Actor-body native conditions currently include:
   modifier; ducking uses the crouch input. Jumping/grounded/falling and
   standing use the controller's current physics state. `pkicking` reads the
   active single-player quick-kick timer started by `pkick`; it is not an exact
-  original animation or tic-state mapping. `pshrunk` remains unsupported
-  because the player model has no shrink state; actor bodies containing that
-  flag fail preflight rather than guessing from the sprite repeat or selected
-  weapon.
+  original animation or tic-state mapping. `pshrunk` reads the timed player
+  shrink state applied by an enemy/CON `SHRINKSPARK` projectile; full player
+  scale rendering, collision dimensions and shrink animation are not yet
+  reproduced.
 - `ifpdistl` / `ifpdistg`: strict less-than / greater-than comparisons using
   the actor-to-player horizontal Euclidean distance. This is not bit-exact
   BUILD `ldist`.
@@ -540,8 +540,8 @@ system removes the bound registered actor only when it remains within 1400
 horizontal BUILD units. This uses the module's normal actor-kill accounting;
 original JIBS/BLOODPOOL effects, `SQUISHED` sound, player-on-player kills,
 female/statue respawn exceptions and exact knee camera animation remain
-incomplete. `pshrunk` remains unsupported because the player model does not
-expose the original player shrink state.
+incomplete. `pshrunk` is driven by a saved timer from `SHRINKSPARK` projectile
+hits; full player-scale rendering and collision changes remain incomplete.
 
 ## Regression coverage
 

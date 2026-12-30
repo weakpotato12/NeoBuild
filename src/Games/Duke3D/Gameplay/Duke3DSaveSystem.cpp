@@ -24,7 +24,7 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 17;
+constexpr std::uint32_t SaveVersion = 18;
 constexpr std::uint32_t MaximumConVariableCount = 256;
 constexpr std::uint32_t MaximumConActorCount = 4096;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
@@ -433,6 +433,7 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     writer.Double(playerData.scubaRemaining);
     writer.Double(playerData.nightVisionRemaining);
     writer.Double(playerData.bootsRemaining);
+    writer.Double(playerData.shrinkRemaining);
     writer.I32(playerData.airTicksRemaining);
     writer.I32(playerData.drowningDamageAccumulator);
     writer.U8(playerData.jetpackStartupTic);
@@ -697,6 +698,8 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         !reader.Double(playerData.nightVisionRemaining) ||
         !reader.Double(playerData.bootsRemaining))
         return Fail(error, "inventory effect timers are incomplete");
+    if (version >= 18 && !reader.Double(playerData.shrinkRemaining))
+        return Fail(error, "player shrink effect timer is incomplete");
     if (version >= 8 &&
         (!reader.I32(playerData.airTicksRemaining) ||
          !reader.I32(playerData.drowningDamageAccumulator) ||

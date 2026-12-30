@@ -77,7 +77,7 @@ bool IsSupportedPlayerFlag(const std::string &flag)
         "palive", "pdead", "pfacing", "phigher",
         "pwalking", "pwalkingback", "prunning", "prunningback",
         "pjumping", "pducking", "ponsteroids", "pstanding",
-        "pjetpack", "ponground", "pfalling", "pkicking"
+        "pjetpack", "ponground", "pfalling", "pkicking", "pshrunk"
     };
     return supportedFlags.find(flag) != supportedFlags.end();
 }
@@ -3180,6 +3180,8 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                         condition = player_->IsFalling();
                     else if (flag == "pkicking")
                         condition = player_->IsQuickKicking();
+                    else if (flag == "pshrunk")
+                        condition = playerState.IsShrunk();
                     break;
                 }
                 case NativeCondition::CanSeePlayer:

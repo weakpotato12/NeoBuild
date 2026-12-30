@@ -39,7 +39,7 @@ Keep edition data separate. Never claim that shareware testing validates registe
 |---|---|---|
 | Original CON runtime (GAMEDEF.C) | A bounded independent `GAME.CON` lexer/parser/runtime for includes, definitions, quotes, states, startup and selected events; nested (up to 256 levels) and same-line conditional control flow; per-tile `actor` and bounded `useractor` dispatch: type 0 passive, types 1–3 hostile, types 2–3 additionally stay-put, with initial action/move defaults and supported named/numeric movement flags; actor-context `ifp` player-state flags (`palive`, `pdead`, `pfacing`,
 `phigher`, movement/jump/duck/ground/fall, steroids and jetpack;
-`pkicking` (with `pshrunk` still unsupported)), `ifpdistl`/`ifpdistg`, floor/ceiling-distance,
+`pkicking` and timed `pshrunk` from SHRINKSPARK hits (full player scaling remains incomplete)), `ifpdistl`/`ifpdistg`, floor/ceiling-distance,
 `ifawayfromwall` and previous-wall-hit `ifnotmoving` predicates,
 geometry-backed `ifcansee`, bounded randomized-height `ifcanseetarget` and
 three-ray `ifcanshoottarget`, player-weapon-only `ifhitweapon`,

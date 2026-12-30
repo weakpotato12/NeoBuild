@@ -5018,20 +5018,24 @@ static void TestScriptRuntime()
     world.camera = cameraBeforeIfp;
     world.sprites[conActorIndex] = actorBeforeIfp;
 
-    const std::string unsupportedPlayerFlagSource =
+    const std::string shrunkPlayerFlagSource =
         "actor 1680 42\n"
-        "    addphealth 5\n"
-        "    ifp pshrunk addphealth 100\n"
+        "    setvar pshrunk_result 0\n"
+        "    ifp pshrunk addvar pshrunk_result 1\n"
         "enda\n";
-    Duke3DConRuntime unsupportedPlayerFlagCon;
-    Require(unsupportedPlayerFlagCon.LoadFromText(imports, player, interactions, actors,
-                                                    unsupportedPlayerFlagSource, &error),
-            "unrepresented pshrunk flag remains parseable");
-    const std::int32_t healthBeforeUnsupportedPlayerFlag = player.GetState().GetHealth();
-    Require(!unsupportedPlayerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
-                player.GetState().GetHealth() == healthBeforeUnsupportedPlayerFlag &&
-                unsupportedPlayerFlagCon.GetUnsupportedCommandCount() == 1,
-            "unrepresented pshrunk fails actor preflight without running a supported prefix");
+    Duke3DConRuntime shrunkPlayerFlagCon;
+    Require(shrunkPlayerFlagCon.LoadFromText(imports, player, interactions, actors,
+                                              shrunkPlayerFlagSource, &error) &&
+                shrunkPlayerFlagCon.GetUnsupportedCommandCount() == 0,
+            "stock ifp pshrunk compiles as a supported player-state predicate");
+    player.GetMutableState().ApplyShrinkEffect(5.0);
+    Require(shrunkPlayerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                shrunkPlayerFlagCon.GetActorVariable(conActorIndex, "pshrunk_result") == 1,
+            "ifp pshrunk is true while the player has an active shrink effect");
+    player.GetMutableState().UpdateTimedEffects(5.1);
+    Require(shrunkPlayerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                shrunkPlayerFlagCon.GetActorVariable(conActorIndex, "pshrunk_result") == 0,
+            "ifp pshrunk becomes false when the shrink timer expires");
 
     Require(player.GetMutableState().RestoreSaveData(playerBeforeConPickups),
             "player state is restored after CON pickup tests");
@@ -6676,6 +6680,64 @@ static void TestEnemyProjectiles()
 }
 
 
+static void TestEnemyShrinkProjectiles()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless test engine disables rendering");
+    Require(engine.Initialize(), "engine initializes for shrink projectile test");
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite enemy;
+    enemy.position = { 1100.0, 0.0, 8192.0 };
+    enemy.sector = 0;
+    enemy.status = 1;
+    enemy.texture = 11;
+    enemy.flags = 1;
+    enemy.xRepeat = 16;
+    enemy.yRepeat = 32;
+    enemy.clipDistance = 32;
+    const std::int32_t enemyIndex = imports.sprites->Create(enemy);
+    Require(enemyIndex >= 0, "enemy shrinker sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for shrink projectile test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports), "actor system initializes for shrink projectile test");
+    Duke3DActorDefinition shrinker;
+    shrinker.tile = 11;
+    shrinker.health = 100;
+    shrinker.moveSpeed = 0.0;
+    shrinker.contactDamage = 0;
+    shrinker.attackRange = 2048.0;
+    shrinker.collisionRadius = 64.0;
+    shrinker.detectionRange = 4096.0;
+    shrinker.attackInterval = 0.25;
+    shrinker.painDuration = 0.1;
+    shrinker.attackType = Duke3DActorAttackType::Ranged;
+    shrinker.projectileSpeed = 18000.0;
+    shrinker.projectileDamage = 9;
+    shrinker.projectileTile = 1646;
+    Require(actors.RegisterDefinition(shrinker),
+            "enemy shrinker definition is accepted");
+    Require(actors.BuildActorsFromMap() == 1,
+            "enemy shrinker is registered");
+
+    const std::int32_t healthBefore = player.GetState().GetHealth();
+    for (int frame = 0; frame < 40; ++frame)
+        actors.FixedUpdate(1.0 / 60.0, player);
+
+    Require(player.GetState().IsShrunk(),
+            "SHRINKSPARK projectile applies the timed player shrink effect");
+    Require(player.GetState().GetHealth() == healthBefore,
+            "SHRINKSPARK projectile applies shrink instead of ordinary projectile damage");
+
+    actors.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestWeaponVisualDefinitions()
 {
     BuildEngine engine;
@@ -7301,6 +7363,7 @@ static void TestSaveAndLoad()
     episode.BeginLevel(world.mapName);
     for (int second = 0; second < 12; ++second) episode.FixedUpdate(1.0);
     episode.AddKill();
+    player.GetMutableState().ApplyShrinkEffect(5.0);
 
     Duke3DSaveSystem saveSystem;
     const std::filesystem::path savePath = "Duke3D_SaveLoad_Test.sav";
@@ -7318,6 +7381,7 @@ static void TestSaveAndLoad()
     const double savedScubaTime = player.GetState().GetScubaRemaining();
     const double savedNightVisionTime = player.GetState().GetNightVisionRemaining();
     const double savedBootsTime = player.GetState().GetBootsRemaining();
+    const double savedShrinkTime = player.GetState().GetShrinkRemaining();
     const std::int32_t savedAirTicks = player.GetState().GetAirTicksRemaining();
     const std::int32_t savedDrowningAccumulator =
         player.GetState().GetDrowningDamageAccumulator();
@@ -7368,6 +7432,9 @@ static void TestSaveAndLoad()
                 player.GetState().GetHolodukeSector() == 0 &&
                 player.GetState().GetHolodukeAngle() == 256,
             "load restores Holoduke timer and its original deployment position");
+    Require(player.GetState().IsShrunk() &&
+                player.GetState().GetShrinkRemaining() == savedShrinkTime,
+            "load restores the timed player shrink effect");
     Require(player.GetState().HasSteroidsActive() &&
                 player.GetState().GetSteroidsRemaining() == savedSteroidsTime,
             "load restores timed inventory effects");
@@ -7986,6 +8053,7 @@ int RunDuke3DGameplayTests()
     TestGameFlowAndMenu();
     TestHudPresentation();
     TestEnemyProjectiles();
+    TestEnemyShrinkProjectiles();
     TestWeaponVisualDefinitions();
     TestAtomicDmoFiles();
     TestLegacyDmoFiles();

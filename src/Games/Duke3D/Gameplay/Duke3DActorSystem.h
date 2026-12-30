@@ -242,6 +242,7 @@ private:
         std::int32_t sector = -1;
         std::size_t ownerSprite = 0;
         std::int32_t spriteIndex = -1;
+        std::int32_t projectileTile = -1;
         std::int32_t impactTile = -1;
         double age = 0.0;
         std::int32_t damage = 0;
