@@ -953,6 +953,87 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
             if (!std::isalnum(character) && character != '_')
                 return Fail(error, "script variable name is invalid");
     }
+
+    Duke3DConRuntimeSaveState conState;
+    const bool hasConState = version >= 17;
+    if (hasConState)
+    {
+        std::uint8_t startupRun = 0;
+        if (!reader.U32(conState.randomSeed) || !reader.U8(startupRun) ||
+            startupRun > 1)
+            return Fail(error, "CON runtime header state is invalid");
+        conState.startupRun = startupRun != 0;
+
+        std::uint32_t conGlobalCount = 0;
+        if (!reader.U32(conGlobalCount) ||
+            conGlobalCount > MaximumConVariableCount)
+            return Fail(error, "CON global variable list is invalid");
+        for (std::uint32_t index = 0; index < conGlobalCount; ++index)
+        {
+            std::string name;
+            std::int32_t value = 0;
+            if (!reader.String(name, 64) || name.empty() || !reader.I32(value) ||
+                !conState.globalVariables.emplace(name, value).second)
+                return Fail(error, "CON global variable data is invalid");
+            for (unsigned char character : name)
+                if (!std::isalnum(character) && character != '_')
+                    return Fail(error, "CON global variable name is invalid");
+        }
+
+        std::uint32_t conPlayerCount = 0;
+        if (!reader.U32(conPlayerCount) ||
+            conPlayerCount > MaximumConVariableCount)
+            return Fail(error, "CON player variable list is invalid");
+        for (std::uint32_t index = 0; index < conPlayerCount; ++index)
+        {
+            std::string name;
+            std::int32_t value = 0;
+            if (!reader.String(name, 64) || name.empty() || !reader.I32(value) ||
+                !conState.playerVariables.emplace(name, value).second)
+                return Fail(error, "CON player variable data is invalid");
+            for (unsigned char character : name)
+                if (!std::isalnum(character) && character != '_')
+                    return Fail(error, "CON player variable name is invalid");
+        }
+
+        std::uint32_t conActorCount = 0;
+        if (!reader.U32(conActorCount) ||
+            conActorCount > MaximumConActorCount ||
+            conActorCount > spriteCount)
+            return Fail(error, "CON actor script state list is invalid");
+        conState.actors.resize(conActorCount);
+        for (Duke3DConActorSaveState &actor : conState.actors)
+        {
+            std::uint8_t randomAnglePending = 0;
+            if (!reader.U32(actor.spriteIndex) || !reader.I32(actor.scriptTile) ||
+                !reader.String(actor.action, 64) || !reader.String(actor.ai, 64) ||
+                !reader.String(actor.move, 64) || !ReadConMotion(reader, actor.motion) ||
+                !reader.I32(actor.count) || !reader.I32(actor.actionCount) ||
+                !reader.I32(actor.moveCount) || !reader.U32(actor.randomSeed) ||
+                !reader.U8(randomAnglePending) || randomAnglePending > 1)
+                return Fail(error, "CON actor script state is incomplete");
+            actor.randomAnglePending = randomAnglePending != 0;
+
+            std::uint32_t actorVariableCount = 0;
+            if (!reader.U32(actorVariableCount) ||
+                actorVariableCount > MaximumConVariableCount)
+                return Fail(error, "CON actor-local variable list is invalid");
+            for (std::uint32_t index = 0; index < actorVariableCount; ++index)
+            {
+                std::string name;
+                std::int32_t value = 0;
+                if (!reader.String(name, 64) || name.empty() || !reader.I32(value) ||
+                    !actor.variables.emplace(name, value).second)
+                    return Fail(error, "CON actor-local variable data is invalid");
+                for (unsigned char character : name)
+                    if (!std::isalnum(character) && character != '_')
+                        return Fail(error, "CON actor-local variable name is invalid");
+            }
+        }
+        if (!conRuntime.CanRestoreSaveState(conState, spriteCount, error))
+            return false;
+    }
+
     if (!reader.Finished()) return Fail(error, "save file contains unexpected data");
     if (!worldSimulation.ValidateSaveState(worldState))
         return Fail(error, "world simulation state does not match this map configuration");
@@ -985,6 +1066,8 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     if (!worldObjects.RestoreSaveState(objectState))
         return Fail(error, "world object state does not match this map configuration");
     scripts.RestoreVariables(variables);
+    if (hasConState)
+        conRuntime.RestoreSaveState(conState);
     episode.RestoreSaveState(episodeState);
     if (imports.view) imports.view->SetCamera(imports.world->camera);
     if (error) error->clear();
