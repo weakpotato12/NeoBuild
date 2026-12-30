@@ -2740,6 +2740,11 @@ static void TestConActorSpawn()
     Require(updatedChild != afterChildUpdate.end() && updatedChild->health == 12,
             "spawned actor script health changes are retained by actor save-state capture");
 
+    Duke3DActorMotion furthestMotionBefore;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(furthestActorIndex),
+                                   &furthestMotionBefore),
+            "furthestdir movement counter is available before the cadence test");
+    const std::int32_t initialMoveCounter = furthestMotionBefore.moveCounter;
     for (std::size_t tic = 0; tic < 40; ++tic)
         actors.FixedUpdate(1.0 / 30.0, player);
     Require(world.sprites[static_cast<std::size_t>(furthestActorIndex)].owner ==
@@ -2776,7 +2781,7 @@ static void TestConActorSpawn()
             "only furthestdir assigns the player as owner; fleeenemy leaves ownership unchanged");
     Duke3DActorMotion furthestMotion;
     Require(runtime.GetActorMotion(static_cast<std::size_t>(furthestActorIndex),
-                                   &furthestMotion) && furthestMotion.moveCounter == 40,
+                                   &furthestMotion) && furthestMotion.moveCounter == initialMoveCounter + 40,
             "the movement counter advances once after each completed actor CON update");
 
     const std::vector<BuildSprite> savedWorldSprites = world.sprites;
