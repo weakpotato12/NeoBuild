@@ -5034,17 +5034,17 @@ static void TestScriptRuntime()
     actors.SetConRuntime(nullptr);
 
     const std::string acceleratedMoveSource =
-        "gamevar accelerated_initialized 0 2\\n"
-        "action accelerated_idle 0\\n"
-        "move accelerated_forward 48 0\\n"
-        "ai accelerated_chase accelerated_idle accelerated_forward geth\\n"
-        "actor 1680 42\\n"
-        "    ifvare accelerated_initialized 0\\n"
-        "    {\\n"
-        "        ai accelerated_chase\\n"
-        "        setvar accelerated_initialized 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar accelerated_initialized 0 2\n"
+        "action accelerated_idle 0\n"
+        "move accelerated_forward 48 0\n"
+        "ai accelerated_chase accelerated_idle accelerated_forward geth\n"
+        "actor 1680 42\n"
+        "    ifvare accelerated_initialized 0\n"
+        "    {\n"
+        "        ai accelerated_chase\n"
+        "        setvar accelerated_initialized 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime acceleratedMoveCon;
     Require(acceleratedMoveCon.LoadFromText(imports, player, interactions, actors,
                                               acceleratedMoveSource, &error),
