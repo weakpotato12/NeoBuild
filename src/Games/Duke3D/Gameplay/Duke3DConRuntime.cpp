@@ -108,7 +108,7 @@ bool IsRecognizedConControl(const std::string &operation)
         "ifaction", "ifactioncount", "ifactor", "ifai", "ifangdif",
         "ifcansee", "ifcanseetarget", "ifcount", "ifgapzl", "ifhitweapon",
         "ifinouterspace", "ifinwater", "ifmove", "ifnotmoving", "ifp",
-        "ifpdistl", "ifpdistg", "ifpinventory", "ifphealthl",
+        "ifpdistl", "ifpdistg", "ifpinventory", "ifphealthl", "ifphealthg",
         "ifrespawn", "ifrnd", "ifwasweapon", "ifoutside", "iffloordistl",
         "ifstrength", "ifdeployed", "ifnummenemies", "ifhealth",
         "ifbulletnear", "ifclient", "ifgoto", "ifinrange", "ifv",
@@ -1502,7 +1502,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "ifactor" || operation == "ifstrength" ||
             operation == "ifspawnedby" || operation == "ifgapzl" ||
             operation == "iffloordistl" || operation == "ifceilingdistl" ||
-            operation == "ifphealthl" || operation == "ifspritepal" ||
+            operation == "ifphealthl" || operation == "ifphealthg" ||
+            operation == "ifspritepal" ||
             operation == "ifgotweaponce" || operation == "ifangdiffl")
             return 1;
         if (operation == "ifcansee" || operation == "ifhitweapon" ||
@@ -1830,7 +1831,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 operation == "ifaction" || operation == "ifmove" ||
                 operation == "ifactioncount" || operation == "ifcount" ||
                 operation == "ifstrength" || operation == "ifphealthl" ||
-                operation == "ifrnd";
+                operation == "ifphealthg" || operation == "ifrnd";
             if (operation == "ifp")
             {
                 if (!IsName(tokens[cursor].value))
@@ -1997,10 +1998,13 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                                                : NativeCondition::MoveEquals;
             } else if (operation == "ifactioncount" || operation == "ifcount" ||
                        operation == "ifstrength" || operation == "ifphealthl" ||
-                       operation == "ifrnd")
+                       operation == "ifphealthg" || operation == "ifrnd")
             {
                 if (!parseValue(tokens[cursor], conditional.compareValue))
                     return fail(commandToken, "invalid " + operation + " operand");
+                if (operation == "ifrnd" &&
+                    (conditional.compareValue < 0 || conditional.compareValue > 256))
+                    return fail(commandToken, "ifrnd requires a threshold from 0 to 256");
                 if (operation == "ifactioncount")
                     conditional.nativeCondition = NativeCondition::ActionCountGreater;
                 else if (operation == "ifcount")
@@ -2009,6 +2013,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                     conditional.nativeCondition = NativeCondition::StrengthLessOrEqual;
                 else if (operation == "ifphealthl")
                     conditional.nativeCondition = NativeCondition::PlayerHealthLess;
+                else if (operation == "ifphealthg")
+                    conditional.nativeCondition = NativeCondition::PlayerHealthGreater;
                 else
                     conditional.nativeCondition = NativeCondition::RandomThreshold;
             }
@@ -3322,17 +3328,19 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                     condition = player_ &&
                         player_->GetState().GetHealth() < instruction.compareValue;
                     break;
+                case NativeCondition::PlayerHealthGreater:
+                    condition = player_ &&
+                        player_->GetState().GetHealth() > instruction.compareValue;
+                    break;
                 case NativeCondition::RandomThreshold:
                     if (actorContext->state)
                     {
                         auto &seed = actorContext->state->randomSeed;
                         seed = seed * 1664525u + 1013904223u;
                         const std::int32_t threshold =
-                            std::clamp(instruction.compareValue, 0, 255);
+                            std::clamp(instruction.compareValue, 0, 256);
                         const std::uint32_t randomByte = (seed >> 24) & 0xffu;
-                        condition = threshold > 0 &&
-                            (threshold >= 255 || randomByte >=
-                                static_cast<std::uint32_t>(255 - threshold));
+                        condition = randomByte < static_cast<std::uint32_t>(threshold);
                     }
                     break;
                 case NativeCondition::IsDead:

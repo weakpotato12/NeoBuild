@@ -268,10 +268,14 @@ Actor-body native conditions currently include:
   `VALUE`. `ifdead` checks the engine actor's zero-health/dead state; the
   original bytecode tests a negative sprite extra, which this actor model does
   not represent directly.
-- `ifphealthl`: compares the current player health with its operand.
-- `ifrnd`: uses a deterministic per-actor pseudo-random generator with a
-  bounded 0–255 threshold. It is not the original shared `TRAND` stream or
-  guaranteed to reproduce original random call order.
+- `ifphealthl VALUE` and `ifphealthg VALUE`: compare current player health
+  strictly less than or strictly greater than `VALUE`; equality satisfies
+  neither predicate.
+- `ifrnd VALUE`: accepts `0` through `256` and compares one deterministic
+  per-actor random byte against that threshold, so the documented probability
+  is `VALUE / 256` (`0` never passes and `256` always passes). It is not the
+  original shared `TRAND` stream or guaranteed to reproduce its random call
+  order.
 
 Actor-body native commands currently include:
 

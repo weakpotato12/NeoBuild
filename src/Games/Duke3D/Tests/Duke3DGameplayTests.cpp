@@ -4461,13 +4461,19 @@ static void TestScriptRuntime()
                 "sound_commands_run") == 1,
             "missing optional audio assets do not force the actor script onto fallback AI");
 
-    const std::string nativeActorSource =
+    std::string nativeActorSource =
         "define RPG 2605\n"
         "define KNEE 2521\n"
         "define RADIUSEXPLOSION 1670\n"
         "gamevar weapon_result 0 2\n"
         "gamevar actor_result 0 0\n"
         "gamevar actor_ticks 7 2\n"
+        "gamevar chance_64 0 2\n"
+        "gamevar chance_1 0 2\n"
+        "gamevar chance_0 0 2\n"
+        "gamevar chance_256 0 2\n"
+        "gamevar player_health_equal 0 2\n"
+        "gamevar player_health_greater 0 2\n"
         "gamevar actor_initialized 0 2\n"
         "action act_idle 0\n"
         "move move_forward 48 0\n"
@@ -4506,9 +4512,27 @@ static void TestScriptRuntime()
         "    ifactioncount 0 addvar actor_result 64\n"
         "    ifstrength 35 addvar actor_result 128\n"
         "    ifphealthl 100 addvar actor_result 256\n"
+        "    ifrnd 64 setvar chance_64 1\n"
+        "    ifrnd 1 setvar chance_1 1\n"
+        "    ifrnd 0 setvar chance_0 1\n"
+        "    ifrnd 256 setvar chance_256 1\n"
         "    ifrnd 255 addvar actor_result 512\n"
-        "    ifdead addvar actor_result 1024\n"
+        "    ifdead addvar actor_result 1024\n";
+    const std::int32_t playerHealthForConTest = player.GetState().GetHealth();
+    nativeActorSource += "    ifphealthg " + std::to_string(playerHealthForConTest) +
+        " setvar player_health_equal 1\n";
+    nativeActorSource += "    ifphealthg " + std::to_string(playerHealthForConTest - 1) +
+        " setvar player_health_greater 1\n";
+    nativeActorSource += "enda\n";
+    Duke3DConRuntime invalidRandomRuntime;
+    const std::string invalidRandomSource =
+        "actor 1680 42\n"
+        "    ifrnd 257 nullop\n"
         "enda\n";
+    Require(!invalidRandomRuntime.LoadFromText(imports, player, interactions, actors,
+                                               invalidRandomSource, &error) &&
+                error.find("ifrnd requires a threshold from 0 to 256") != std::string::npos,
+            "CON rejects probability thresholds above 256");
     Duke3DConRuntime nativeActorCon;
     Require(nativeActorCon.LoadFromText(imports, player, interactions, actors,
                                         nativeActorSource, &error),
@@ -4531,6 +4555,14 @@ static void TestScriptRuntime()
             "compiled action, AI and move definitions execute as one actor-owned update");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "weapon_result") == 1,
             "ifwasweapon matches the tile recorded by the RPG player hit");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "chance_64") == 1 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "chance_1") == 0 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "chance_0") == 0 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "chance_256") == 1,
+            "ifrnd uses the documented 0–256 probability threshold, including both boundaries");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "player_health_equal") == 0 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "player_health_greater") == 1,
+            "ifphealthg uses a strict greater-than comparison against live player health");
     Duke3DActorMotion nativeActorMotion;
     Require(nativeActorCon.GetActorMotion(conActorIndex, &nativeActorMotion) &&
                 nativeActorMotion.horizontalSpeed == 48 &&
