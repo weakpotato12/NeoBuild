@@ -10,6 +10,8 @@ it is not a compatibility claim.
 
 - `define NAME INTEGER` adds a numeric symbol. `NO` and `YES` are built-in
   constants.
+- `betaname TEXT...` stores the rest of the declaration line as the optional
+  79-byte beta/menu name exposed by the CON metadata runtime.
 - `gamevar NAME [INTEGER [FLAGS...]]` and its `var` alias create a
   signed 32-bit runtime variable. Omitted initial values and flags default to
   zero. Scope flags are 0 (global), 1 (per-player) or 2 (per-actor); scope flags
