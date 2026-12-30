@@ -35,6 +35,7 @@ constexpr std::size_t MaximumHandlers = 64;
 constexpr std::size_t MaximumInstructions = 65536;
 constexpr std::size_t MaximumVariables = 256;
 constexpr std::size_t MaximumDefinitions = 2048;
+constexpr std::size_t MaximumActorStates = 4096;
 // Keep script structure and recursive include expansion independently bounded.
 // Stock Atomic actor scripts can contain deeply nested conditional branches.
 constexpr std::size_t MaximumInstructionNesting = 256;
@@ -1287,6 +1288,7 @@ bool Duke3DConRuntime::CanRestoreSaveState(
     };
     if (state.globalVariables.size() + state.playerVariables.size() +
             actorVariableDefaults_.size() > MaximumVariables ||
+        state.actors.size() > MaximumActorStates ||
         state.actors.size() > spriteCount ||
         globalVariableDefaults_.size() + playerVariableDefaults_.size() +
             actorVariableDefaults_.size() > MaximumVariables)
