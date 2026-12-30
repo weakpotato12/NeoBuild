@@ -66,8 +66,9 @@ original tile-specific spawn initialization, complete `respawnhitag` transporter
 interactions, original money/mail/paper particle physics and shared RNG ordering,
 money-item scoring/collection, full
 multiplayer sleep/wake status-list behavior and multiplayer quick-kick ownership/
-animation, bounded debris/guts particles and the one-operand `lotsofglass`
-sprite-glass effect; native wall glass/colour helper parity,
+animation, bounded debris/guts and one-operand `lotsofglass` sprite-glass particles
+with original tile family/palette and bounded transient ownership; remaining
+particle physics/shared-RNG differences and native wall/ceiling glass/colour helper parity,
 tile-changing `cactor` with save-version-13 persistence, the 2400-tic Holoduke
 inventory timer and a saved single-player transient decoy (original multiplayer
 ownership, hologram animation/fall and network synchronization remain open),
