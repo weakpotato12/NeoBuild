@@ -127,9 +127,11 @@ USER/DEFS sound-definition loader.
   Horizontal motion is collision-clipped through the engine geometry service;
   vertical motion is bounded by the current sector's ceiling and floor.
   `fleeenemy` and `furthestdir` choose the more open of two opposite
-  geometry hitscan directions every 32 actor move tics. The original
-  `furthestdir` player-owner assignment is not reproduced.
-  `dodgebullet` is accepted and invokes a bounded projectile-proximity query
+  geometry hitscan directions every 32 actor move tics. `furthestdir` also
+  assigns the player sprite as the actor owner on that decision tic, matching
+  the original target-owner update. Ray geometry and exact timing remain
+  bounded approximations. `dodgebullet` is accepted and invokes a bounded
+  projectile-proximity query
   plus a deterministic turn, but not the original shared-random dodge routine.
 - Actor-body `fall` applies the configured gravity to vertical velocity,
   capped at 6144, then uses the actor system's geometry-clipped vertical range.
@@ -300,7 +302,7 @@ Actor-body native commands currently include:
   smart-facing, slow-facing, periodic seek, spin, jump impulse and two-ray
   escape selection are implemented as bounded approximations. Movement uses
   collision clipping and slope-aware z-ranges; exact integer overflow,
-  Holoduke/last-shot seek targets, the `furthestdir` owner update,
+  Holoduke/last-shot seek targets,
   projectile dodging now uses a bounded proximity query and deterministic
   turn (not the original `dodge()` geometry), sprite-specific collision and
   actor sleep behavior remain open.
