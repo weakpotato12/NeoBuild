@@ -2717,8 +2717,9 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             definition.health = strength;
             definition.attackType = actorType == 0
                 ? Duke3DActorAttackType::Passive : Duke3DActorAttackType::Melee;
-            definition.role = actorType == 2
-                ? Duke3DActorRole::Guard : Duke3DActorRole::Chaser;
+            // Atomic's useractor type bits classify type 1 and type 2
+            // as badguys; bit 2 adds a stay-put sector, not Guard AI behavior.
+            definition.role = Duke3DActorRole::Chaser;
             definition.stayPut = (actorType & 2) != 0;
             definition.moveSpeed = 0.0;
             definition.contactDamage = 0;
