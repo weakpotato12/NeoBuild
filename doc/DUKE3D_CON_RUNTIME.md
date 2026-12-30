@@ -65,12 +65,14 @@ USER/DEFS sound-definition loader.
   compiles a body and registers a generic passive or hostile actor definition.
   The bounded parser accepts numeric types 0–2 and the names
   `notbadguy`/`item`, `enemy`/`badguy`, and `badguyjunk`. Its supported
-  header fields and movement flags follow the `actor` rules above. Type 0
-  registers as passive; types 1 and 2 both register as hostile. Type 2's
-  original bit-2 behavior is represented by the stay-put sector restriction,
-  not by the unrelated NeoBuild Guard fallback role. Monster-off classification
-  treats both hostile types as badguys. Other type-specific initialization
-  and the complete original header grammar are not implemented.
+  header fields and movement flags follow the `actor` rules above. Numeric
+  type 0 is passive; types 1–3 are hostile. Bit 1 (numeric value 2) adds the
+  stay-put sector restriction, so types 2 and 3 are both hostile and stay put.
+  This follows the original `actortype` bit tests rather than mapping the
+  stay-put bit to NeoBuild's unrelated Guard fallback role. Monster-off
+  classification treats all nonzero supported types as badguys. Other
+  type-specific initialization and the complete original header grammar are
+  not implemented.
 - `state NAME ... ends` defines a callable state. Nested state calls preserve
   the current actor context.
 - `gamestartup` accepts the bundled shareware 22-value settings record and
