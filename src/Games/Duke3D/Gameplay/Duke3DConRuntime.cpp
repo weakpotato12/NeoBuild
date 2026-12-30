@@ -1203,7 +1203,9 @@ bool Duke3DConRuntime::GetActorMotion(std::size_t spriteIndex,
 
     *motion = actor->second.motion;
     motion->moveCounter = actor->second.moveCount;
-    if (actor->second.move != "0" && !actor->second.move.empty())
+    const bool hasMoveDefinition =
+        actor->second.move != "0" && !actor->second.move.empty();
+    if (hasMoveDefinition)
     {
         const auto definition = moves_.find(actor->second.move);
         if (definition == moves_.end()) return false;
@@ -1211,7 +1213,9 @@ bool Duke3DConRuntime::GetActorMotion(std::size_t spriteIndex,
         motion->verticalSpeed = definition->second.verticalSpeed;
     }
 
-    return motion->horizontalSpeed != 0 || motion->verticalSpeed != 0 ||
+    // A zero-speed move is still active: alterang() converges existing actor
+    // velocity toward zero even when no optional movement flags are set.
+    return hasMoveDefinition || motion->horizontalSpeed != 0 || motion->verticalSpeed != 0 ||
         motion->accelerateHorizontal || motion->accelerateVertical ||
         motion->facePlayer || motion->facePlayerSlow || motion->facePlayerSmart ||
         motion->jumpToPlayer || motion->spin || motion->seekPlayer ||

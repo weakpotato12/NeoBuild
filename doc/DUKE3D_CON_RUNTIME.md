@@ -133,8 +133,9 @@ USER/DEFS sound-definition loader.
   scheduling.
 - Top-level `move NAME [HORIZONTAL [VERTICAL]]` definitions compile into
   horizontal and vertical velocity targets; both components default to zero.
-  Stock stationary declarations such as `move RESPAWN_ACTOR_FLAG` therefore
-  define a zero-velocity move rather than an unsupported statement.
+  A selected zero-velocity move remains active so the baseline actor motor
+  converges any existing momentum toward zero. Stock stationary declarations
+  such as `move RESPAWN_ACTOR_FLAG` are therefore not treated as no movement.
 - Top-level `ai NAME ACTION MOVE [FLAGS...]` definitions bind an action,
   movement definition and supported movement flags. `ai NAME` in an actor
   body selects all three and resets the associated actor counters. The current

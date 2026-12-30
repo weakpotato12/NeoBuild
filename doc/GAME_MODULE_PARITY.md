@@ -84,8 +84,9 @@ ownership, hologram animation/fall and network synchronization remain open),
 map/world sound events and unimplemented inventory types, some slope-aware
 environment cases, or complete native event order/coverage (the current module dispatches actor kills, pickups and game
 ticks after the corresponding gameplay systems). `ifpdistl`/`ifpdistg` use horizontal Euclidean distance, not bit-exact BUILD `ldist`; `ifrnd` is per-actor deterministic rather than the original shared RNG. Action names now drive bounded animation playback using relative tiles, camera-relative directional view selection and mirrored frames for the documented multi-view layouts; exact action-count order, boundary rounding and original tic timing remain open. AI/move definitions now drive a bounded actor-owned motor with baseline
-velocity convergence, additional `geth`/`getv` acceleration, distinct
-player-facing modes, periodic seek, the original shared `fleeenemy`/`furthestdir` two-direction escape selection and `furthestdir`-only owner update and
+velocity convergence (including selected zero-speed moves), additional
+`geth`/`getv` acceleration, distinct player-facing modes, periodic seek, the
+original shared `fleeenemy`/`furthestdir` two-direction escape selection and `furthestdir`-only owner update and
 slope-aware vertical limits; projectile dodge now uses the original incoming-projectile
 geometry and two possible quarter-turn offsets; per-actor PRNG usage still differs
 from shared `TRAND` ordering, while integer timing/physics and several original

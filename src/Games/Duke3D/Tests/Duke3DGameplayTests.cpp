@@ -2656,6 +2656,11 @@ static void TestConActorSpawn()
     fleeingActor.texture = 32010;
     const std::int32_t fleeingActorIndex = imports.sprites->Create(fleeingActor);
     Require(fleeingActorIndex >= 0, "legacy fleeplayer actor sprite is created");
+    BuildSprite stoppedActor = parent;
+    stoppedActor.position.y += 256.0;
+    stoppedActor.texture = 32011;
+    const std::int32_t stoppedActorIndex = imports.sprites->Create(stoppedActor);
+    Require(stoppedActorIndex >= 0, "explicit zero-speed move actor sprite is created");
 
     Duke3DPlayerController player;
     Require(player.Initialize(imports), "player initializes for CON actor-spawn test");
@@ -2691,6 +2696,8 @@ static void TestConActorSpawn()
         "actor 32009 20 LEGACY_STATIC LEGACY_STOPPED looking\n"
         "enda\n"
         "actor 32010 20 LEGACY_IDLE LEGACY_STOPPED fleeplayer\n"
+        "enda\n"
+        "actor 32011 20 LEGACY_IDLE LEGACY_STOPPED\n"
         "enda\n";
     std::string error;
     Duke3DConRuntime runtime;
@@ -2783,12 +2790,18 @@ static void TestConActorSpawn()
     Require(runtime.GetActorMotion(static_cast<std::size_t>(furthestActorIndex),
                                    &furthestMotion) && furthestMotion.moveCounter == initialMoveCounter + 40,
             "the movement counter advances once after each completed actor CON update");
+    Duke3DActorMotion stoppedMotion;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(stoppedActorIndex),
+                                   &stoppedMotion) &&
+                stoppedMotion.horizontalSpeed == 0 && stoppedMotion.verticalSpeed == 0 &&
+                !stoppedMotion.accelerateHorizontal && !stoppedMotion.accelerateVertical,
+            "an explicitly selected zero-speed move keeps the actor motor active for deceleration");
 
     const std::vector<BuildSprite> savedWorldSprites = world.sprites;
     actors.ResetTransientState();
     world.sprites.erase(world.sprites.begin() +
                         static_cast<std::ptrdiff_t>(childIndex));
-    Require(actors.BuildActorsFromMap() == 4 &&
+    Require(actors.BuildActorsFromMap() == 5 &&
                 actors.IsActor(static_cast<std::size_t>(furthestActorIndex)) &&
                 actors.IsActor(static_cast<std::size_t>(lookingActorIndex)) &&
                 actors.IsActor(static_cast<std::size_t>(fleeingActorIndex)),
