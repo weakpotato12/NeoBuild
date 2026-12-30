@@ -546,7 +546,10 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     const Duke3DConRuntimeSaveState conState = conRuntime.CaptureSaveState();
     std::string conStateError;
     if (!conRuntime.CanRestoreSaveState(conState, world.sprites.size(), &conStateError))
-        return Fail(error, "CON runtime state cannot be saved: " + conStateError);
+    {
+        if (error) *error = "CON runtime state cannot be saved: " + conStateError;
+        return false;
+    }
     writer.U32(conState.randomSeed);
     writer.U8(conState.startupRun ? 1 : 0);
     writer.U32(static_cast<std::uint32_t>(conState.globalVariables.size()));
