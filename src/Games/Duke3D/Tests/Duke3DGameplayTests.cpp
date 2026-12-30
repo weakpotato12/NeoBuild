@@ -5637,6 +5637,25 @@ static void TestNativeGlassBreakage()
                 world.walls[1].overTexture == 504,
             "visible glass breaks under radius damage");
 
+    world.walls.resize(10);
+    const std::array<std::array<std::int32_t, 2>, 10> complexSectorPoints = {{
+        {{ -4096, -4096 }}, {{ -2048, -4096 }}, {{ 0, -4096 }},
+        {{ 2048, -4096 }}, {{ 4096, -4096 }}, {{ 4096, 0 }},
+        {{ 4096, 4096 }}, {{ 2048, 4096 }}, {{ 0, 4096 }},
+        {{ -2048, 4096 }}
+    }};
+    for (std::size_t index = 0; index < complexSectorPoints.size(); ++index)
+    {
+        world.walls[index].x = complexSectorPoints[index][0];
+        world.walls[index].y = complexSectorPoints[index][1];
+    }
+    world.sectors[0].firstWall = 0;
+    world.sectors[0].wallCount = static_cast<std::uint16_t>(complexSectorPoints.size());
+    const std::size_t beforeComplexSector = glassPieceCount();
+    Require(actors.SpawnCeilingGlass(0, 10) &&
+                glassPieceCount() == beforeComplexSector + 64,
+            "complex ceiling polygons evenly distribute a capped 64-shard batch instead of dropping all shards");
+
     actors.SetWorldObjectSystem(nullptr);
     objects.Shutdown();
     actors.Shutdown();
@@ -6837,6 +6856,169 @@ static void TestEnemyProjectiles()
     engine.Shutdown();
 }
 
+
+static void TestConProjectileWorldObjectImpacts()
+{
+    const auto runScenario = [](bool explosive)
+    {
+        BuildEngine engine;
+        Require(engine.ConfigureRenderer(nullptr),
+                "headless CON projectile-object test disables rendering");
+        Require(engine.Initialize(),
+                "engine initializes for CON projectile-object test");
+        BuildWorld &world = engine.GetWorld();
+        BuildTestRoom(world);
+        BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+        Duke3DPlayerController player;
+        Require(player.Initialize(imports),
+                "player initializes for CON projectile-object test");
+        Duke3DWorldInteraction interactions;
+        Require(interactions.Initialize(imports),
+                "world interactions initialize for CON projectile-object test");
+        Duke3DWorldSimulation simulation;
+        Require(simulation.Initialize(imports, player, interactions),
+                "world simulation initializes for CON projectile-object test");
+        Duke3DActorSystem actors;
+        Require(actors.Initialize(imports),
+                "actor system initializes for CON projectile-object test");
+
+        constexpr std::int32_t ActorTile = 32100;
+        constexpr std::int32_t BreakableTile = 32101;
+        constexpr std::int32_t BrokenTile = 32102;
+        constexpr std::int32_t ProjectileTile = 32103;
+        constexpr std::int32_t ImpactTile = 32104;
+        constexpr std::int32_t ExplosiveTile = 32105;
+
+        BuildSprite enemy;
+        enemy.position = { 1100.0, 0.0, 8192.0 };
+        enemy.sector = 0;
+        enemy.status = 1;
+        enemy.texture = ActorTile;
+        enemy.flags = 1;
+        enemy.xRepeat = 16;
+        enemy.yRepeat = 32;
+        enemy.clipDistance = 32;
+        const std::int32_t enemyIndex = imports.sprites->Create(enemy);
+        Require(enemyIndex >= 0,
+                "CON projectile source actor is created");
+
+        Duke3DActorDefinition ranged;
+        ranged.tile = ActorTile;
+        ranged.health = 100;
+        ranged.moveSpeed = 0.0;
+        ranged.attackRange = 0.0;
+        ranged.collisionRadius = 64.0;
+        ranged.detectionRange = 4096.0;
+        ranged.attackInterval = 10.0;
+        ranged.painDuration = 0.1;
+        ranged.attackType = Duke3DActorAttackType::Ranged;
+        ranged.projectileSpeed = 18000.0;
+        ranged.projectileDamage = 10;
+        ranged.impactTile = ImpactTile;
+        Require(actors.RegisterDefinition(ranged),
+                "CON projectile source actor definition is accepted");
+        Require(actors.BuildActorsFromMap() == 1,
+                "CON projectile source actor is registered");
+
+        Duke3DWorldObjectSystem objects;
+        Require(objects.Initialize(imports, player, simulation, actors),
+                "world objects initialize for CON projectile-object test");
+        actors.SetWorldObjectSystem(&objects);
+
+        std::int32_t firstTargetIndex = -1;
+        std::int32_t secondTargetIndex = -1;
+        if (explosive)
+        {
+            BuildSprite barrel;
+            barrel.position = { 800.0, 0.0, 8192.0 };
+            barrel.sector = 0;
+            barrel.status = 1;
+            barrel.texture = ExplosiveTile;
+            barrel.flags = 1;
+            barrel.xRepeat = 16;
+            barrel.yRepeat = 16;
+            barrel.clipDistance = 32;
+            firstTargetIndex = imports.sprites->Create(barrel);
+            barrel.position.x = 650.0;
+            secondTargetIndex = imports.sprites->Create(barrel);
+            Require(firstTargetIndex >= 0 && secondTargetIndex >= 0,
+                    "direct-hit and chained explosive sprites are created");
+            Require(objects.RegisterExplosiveTile(ExplosiveTile, 1, 80, 512.0),
+                    "CON projectile explosive props are registered");
+        } else
+        {
+            BuildSprite prop;
+            prop.position = { 800.0, 0.0, 8192.0 };
+            prop.sector = 0;
+            prop.status = 1;
+            prop.texture = BreakableTile;
+            prop.flags = 1;
+            prop.xRepeat = 16;
+            prop.yRepeat = 16;
+            prop.clipDistance = 32;
+            firstTargetIndex = imports.sprites->Create(prop);
+            Require(firstTargetIndex >= 0,
+                    "registered breakable target sprite is created");
+            Require(objects.RegisterBreakableTile(BreakableTile, 1, BrokenTile),
+                    "CON projectile breakable prop is registered");
+        }
+
+        const std::string source =
+            "actor " + std::to_string(ActorTile) + " 100\n"
+            "    shoot " + std::to_string(ProjectileTile) + "\n"
+            "enda\n";
+        std::string error;
+        Duke3DConRuntime runtime;
+        Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                     source, &error),
+                "CON shoot projectile script compiles");
+        Require(runtime.GetUnsupportedCommandCount() == 0,
+                "CON shoot projectile is recognized as a supported command");
+        Require(runtime.RunActor(static_cast<std::size_t>(enemyIndex),
+                                 ActorTile, 1100.0),
+                "CON actor dispatch launches its configured projectile");
+
+        actors.FixedUpdate(0.03, player);
+        if (explosive)
+        {
+            const BuildSprite *firstBarrel = imports.sprites->Get(
+                static_cast<std::size_t>(firstTargetIndex));
+            const BuildSprite *secondBarrel = imports.sprites->Get(
+                static_cast<std::size_t>(secondTargetIndex));
+            Require(firstBarrel && secondBarrel &&
+                        (firstBarrel->flags & 0x8000u) != 0 &&
+                        (secondBarrel->flags & 0x8000u) != 0,
+                    "CON projectile damages a barrel and triggers its bounded chain reaction");
+        } else
+        {
+            const BuildSprite *prop = imports.sprites->Get(
+                static_cast<std::size_t>(firstTargetIndex));
+            Require(prop && prop->texture == BrokenTile,
+                    "CON projectile damage uses the registered breakable's normal destruction path");
+        }
+        const bool hasImpactVisual = std::any_of(
+            world.sprites.begin(), world.sprites.end(),
+            [ImpactTile](const BuildSprite &sprite)
+            {
+                return sprite.texture == ImpactTile &&
+                    sprite.extra == std::numeric_limits<std::int16_t>::min();
+            });
+        Require(hasImpactVisual,
+                "CON projectile retains its configured impact visual after world-object collision");
+
+        actors.SetWorldObjectSystem(nullptr);
+        objects.Shutdown();
+        actors.Shutdown();
+        simulation.Shutdown();
+        interactions.Shutdown();
+        player.Shutdown();
+        engine.Shutdown();
+    };
+
+    runScenario(false);
+    runScenario(true);
+}
 
 static void TestEnemyShrinkProjectiles()
 {
@@ -8230,6 +8412,7 @@ int RunDuke3DGameplayTests()
     TestGameFlowAndMenu();
     TestHudPresentation();
     TestEnemyProjectiles();
+    TestConProjectileWorldObjectImpacts();
     TestEnemyShrinkProjectiles();
     TestWeaponVisualDefinitions();
     TestAtomicDmoFiles();

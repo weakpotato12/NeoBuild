@@ -2078,25 +2078,45 @@ bool Duke3DActorSystem::SpawnCeilingGlass(std::int32_t sectorIndex,
         return false;
 
     // Atomic emits N shards between each sequential wall pair, excluding the
-    // final closing edge. Keep that per-edge layout within the shared budgets.
+    // final closing edge. Preserve that layout when possible, but reduce the
+    // batch evenly for complex sectors or a nearly-full transient pool.
     const std::size_t edgeCount = sector.wallCount - 1;
     const std::size_t requestedPieces =
         edgeCount * static_cast<std::size_t>(count);
-    if (requestedPieces > MaximumConEffectCount ||
-        conEffectParticles_.size() + requestedPieces > MaximumActiveConEffects)
-        return false;
+    const std::size_t availablePieces =
+        conEffectParticles_.size() < MaximumActiveConEffects
+        ? MaximumActiveConEffects - conEffectParticles_.size() : 0;
+    const std::size_t pieceCount = std::min({
+        requestedPieces, MaximumConEffectCount, availablePieces
+    });
+    if (pieceCount == 0)
+        return requestedPieces == 0;
+
+    const std::size_t firstNewParticle = conEffectParticles_.size();
+    const auto rollback = [this, firstNewParticle]()
+    {
+        for (std::size_t index = conEffectParticles_.size();
+             index > firstNewParticle; --index)
+            HideProjectileSprite(conEffectParticles_[index - 1].spriteIndex);
+        conEffectParticles_.resize(firstNewParticle);
+    };
 
     for (std::size_t edge = 0; edge < edgeCount; ++edge)
     {
+        const std::size_t firstPiece = edge * pieceCount / edgeCount;
+        const std::size_t endPiece = (edge + 1) * pieceCount / edgeCount;
+        const std::size_t edgePieceCount = endPiece - firstPiece;
+        if (edgePieceCount == 0)
+            continue;
+
         const std::size_t wallIndex =
             static_cast<std::size_t>(sector.firstWall) + edge;
         const BuildWall &wall = imports_->world->walls[wallIndex];
         const BuildWall &end = imports_->world->walls[wallIndex + 1];
-        const double stepX =
-            static_cast<double>(end.x - wall.x) / static_cast<double>(count + 1);
-        const double stepY =
-            static_cast<double>(end.y - wall.y) / static_cast<double>(count + 1);
-        for (std::int32_t piece = 0; piece < count; ++piece)
+        const double divisor = static_cast<double>(edgePieceCount + 1);
+        const double stepX = static_cast<double>(end.x - wall.x) / divisor;
+        const double stepY = static_cast<double>(end.y - wall.y) / divisor;
+        for (std::size_t piece = 0; piece < edgePieceCount; ++piece)
         {
             const double distance = static_cast<double>(piece + 1);
             const BuildVector3 position{
@@ -2106,7 +2126,10 @@ bool Duke3DActorSystem::SpawnCeilingGlass(std::int32_t sectorIndex,
             };
             if (!SpawnGlassFragmentsAt(position, sectorIndex, 1,
                                        sector.ceilingPalette, false, true))
+            {
+                rollback();
                 return false;
+            }
         }
     }
     return true;
@@ -3435,12 +3458,15 @@ void Duke3DActorSystem::UpdateProjectiles(double deltaSeconds,
             if (hit.type == BuildRayHit::Type::Sprite && hit.sprite >= 0 &&
                 static_cast<std::size_t>(hit.sprite) != projectile.ownerSprite)
             {
+                const std::size_t hitSpriteIndex =
+                    static_cast<std::size_t>(hit.sprite);
                 if (projectile.projectileTile == 1646)
-                    (void)ApplyEffect(static_cast<std::size_t>(hit.sprite),
+                    (void)ApplyEffect(hitSpriteIndex,
                                       Duke3DActorEffect::Shrunk, 5.0);
-                else
-                    (void)ApplyDamage(static_cast<std::size_t>(hit.sprite),
-                                      projectile.damage);
+                else if (!ApplyDamage(hitSpriteIndex, projectile.damage) &&
+                         worldObjects_ && worldObjects_->CanDamage(hitSpriteIndex))
+                    (void)worldObjects_->ApplyDamage(hitSpriteIndex,
+                                                     projectile.damage);
             } else if (worldObjects_ && hit.type == BuildRayHit::Type::Wall)
                 (void)worldObjects_->ApplyWallImpact(hit.wall, hit.position, hit.sector);
             else if (worldObjects_ && hit.type == BuildRayHit::Type::Ceiling)
