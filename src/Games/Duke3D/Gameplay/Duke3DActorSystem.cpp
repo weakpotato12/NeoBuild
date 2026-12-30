@@ -2978,6 +2978,7 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
     if (!sprite) return;
     if (conRuntime_)
     {
+        sprite->flags &= static_cast<std::uint16_t>(~4u);
         std::int32_t actionTile = actor.baseTile;
         bool mirrorActionView = false;
         if (conRuntime_->GetActorActionTile(actor.spriteIndex, actor.baseTile,
