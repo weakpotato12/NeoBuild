@@ -341,6 +341,9 @@ bool Duke3DWorldObjectSystem::ApplyWallImpact(
         static_cast<std::size_t>(wallIndex) >= imports_->world->walls.size())
         return false;
     BuildWall &wall = imports_->world->walls[static_cast<std::size_t>(wallIndex)];
+    if (ownerSpriteIndex < 0 || ownerSpriteIndex > INT16_MAX ||
+        static_cast<std::size_t>(ownerSpriteIndex) >= imports_->world->sprites.size())
+        ownerSpriteIndex = -1;
     if (sectorIndex < 0 && imports_->geometry)
         sectorIndex = imports_->geometry->FindSectorOfWall(wallIndex);
 
@@ -394,6 +397,9 @@ bool Duke3DWorldObjectSystem::ApplyCeilingImpact(
         return false;
     BuildSector &sector =
         imports_->world->sectors[static_cast<std::size_t>(sectorIndex)];
+    if (ownerSpriteIndex < 0 || ownerSpriteIndex > INT16_MAX ||
+        static_cast<std::size_t>(ownerSpriteIndex) >= imports_->world->sprites.size())
+        ownerSpriteIndex = -1;
     const std::int32_t brokenTile = GetBrokenWallLightTile(sector.ceilingTexture);
     if (brokenTile < 0) return false;
     sector.ceilingTexture = static_cast<std::int16_t>(brokenTile);
@@ -414,6 +420,9 @@ std::size_t Duke3DWorldObjectSystem::ApplyRadiusGlassDamage(
         return 0;
 
     BuildWorld &world = *imports_->world;
+    if (ownerSpriteIndex < 0 || ownerSpriteIndex > INT16_MAX ||
+        static_cast<std::size_t>(ownerSpriteIndex) >= world.sprites.size())
+        ownerSpriteIndex = -1;
     const double radiusSquared = radius * radius;
     std::size_t broken = 0;
     for (std::size_t index = 0; index < world.walls.size(); ++index)
