@@ -2646,6 +2646,16 @@ static void TestConActorSpawn()
     furthestActor.texture = 32008;
     const std::int32_t furthestActorIndex = imports.sprites->Create(furthestActor);
     Require(furthestActorIndex >= 0, "furthestdir actor sprite is created");
+    BuildSprite lookingActor = parent;
+    lookingActor.position.x += 768.0;
+    lookingActor.texture = 32009;
+    const std::int32_t lookingActorIndex = imports.sprites->Create(lookingActor);
+    Require(lookingActorIndex >= 0, "legacy looking actor sprite is created");
+    BuildSprite fleeingActor = parent;
+    fleeingActor.position.x += 1024.0;
+    fleeingActor.texture = 32010;
+    const std::int32_t fleeingActorIndex = imports.sprites->Create(fleeingActor);
+    Require(fleeingActorIndex >= 0, "legacy fleeplayer actor sprite is created");
 
     Duke3DPlayerController player;
     Require(player.Initialize(imports), "player initializes for CON actor-spawn test");
@@ -2670,9 +2680,19 @@ static void TestConActorSpawn()
         "    ifspawnedby 32005 setvar child_owner_matched 1\n"
         "    strength 12\n"
         "enda\n"
+        "action LEGACY_IDLE 0\n"
+        "move LEGACY_STOPPED 0 0\n"
+        "ai LEGACY_LOOK LEGACY_IDLE LEGACY_STOPPED looking\n"
+        "ai LEGACY_FLEE LEGACY_IDLE LEGACY_STOPPED fleeplayer\n"
         "move FURTHEST_MOVE 0 0\n"
         "actor 32008 20\n"
         "    move FURTHEST_MOVE furthestdir\n"
+        "enda\n"
+        "actor 32009 20\n"
+        "    ai LEGACY_LOOK\n"
+        "enda\n"
+        "actor 32010 20\n"
+        "    ai LEGACY_FLEE\n"
         "enda\n";
     std::string error;
     Duke3DConRuntime runtime;
@@ -2727,14 +2747,34 @@ static void TestConActorSpawn()
     Require(world.sprites[static_cast<std::size_t>(furthestActorIndex)].owner ==
                 static_cast<std::int16_t>(player.GetPlayerSpriteIndex()),
             "furthestdir assigns the player sprite as the actor owner on its decision tic");
+    Duke3DActorMotion lookingMotion;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(lookingActorIndex),
+                                   &lookingMotion) && lookingMotion.facePlayer,
+            "legacy looking flag is accepted and resolves to the bounded player-facing turn");
+    Duke3DActorMotion fleeingMotion;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(fleeingActorIndex),
+                                   &fleeingMotion) && fleeingMotion.fleeEnemy,
+            "legacy fleeplayer flag resolves to the single-player flee behavior");
+    const BuildSprite &fleeingSprite =
+        world.sprites[static_cast<std::size_t>(fleeingActorIndex)];
+    const std::int32_t playerDirection = imports.geometry->GetAngle(
+        static_cast<std::int32_t>(world.camera.position.x - fleeingSprite.position.x),
+        static_cast<std::int32_t>(world.camera.position.y - fleeingSprite.position.y)) & 2047;
+    const std::int32_t awayDirection = (playerDirection + 1024) & 2047;
+    const std::int32_t angleError =
+        ((static_cast<std::int32_t>(fleeingSprite.angle) - awayDirection + 3072) & 2047) - 1024;
+    Require(std::abs(angleError) <= 2,
+            "legacy fleeplayer turns the stationary actor away from the active player");
 
     const std::vector<BuildSprite> savedWorldSprites = world.sprites;
     actors.ResetTransientState();
     world.sprites.erase(world.sprites.begin() +
                         static_cast<std::ptrdiff_t>(childIndex));
-    Require(actors.BuildActorsFromMap() == 2 &&
-                actors.IsActor(static_cast<std::size_t>(furthestActorIndex)),
-            "map actor reconstruction keeps both authored actors and excludes the runtime-spawned child");
+    Require(actors.BuildActorsFromMap() == 4 &&
+                actors.IsActor(static_cast<std::size_t>(furthestActorIndex)) &&
+                actors.IsActor(static_cast<std::size_t>(lookingActorIndex)) &&
+                actors.IsActor(static_cast<std::size_t>(fleeingActorIndex)),
+            "map actor reconstruction keeps every authored actor and excludes the runtime-spawned child");
     world.sprites = savedWorldSprites;
     Require(actors.RestoreSaveState(afterChildUpdate) &&
                 actors.IsActor(childIndex) && actors.GetHealth(childIndex) == 12,

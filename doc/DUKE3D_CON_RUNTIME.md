@@ -56,7 +56,10 @@ USER/DEFS sound-definition loader.
   omitting an earlier positional field. Supported named flags include
   `geth`, `getv`, `face_player`, `face_player_slow`,
   `face_player_smart`, `jumptoplayer`, `spin`, `random_angle`,
-  `seekplayer`, `fleeenemy`, `furthestdir` and `dodgebullet`.
+  `seekplayer`, `fleeenemy`, `fleeplayer`, `looking`, `furthestdir` and
+  `dodgebullet`. The legacy `looking` spelling uses the bounded player-facing
+  turn. `fleeplayer` shares the single-player away-from-player motor with
+  `fleeenemy`; no multiplayer target selection is implied.
   Numeric movement masks accept the corresponding bounded original flag bits,
   including the compound `257` jump-to-player flag. Initial defaults are
   applied on first actor dispatch and when `cactor` changes the source tile.
@@ -131,9 +134,11 @@ USER/DEFS sound-definition loader.
 - Actor-body `move NAME [FLAGS...]` selects a compiled movement definition.
   Horizontal motion is collision-clipped through the engine geometry service;
   vertical motion is bounded by the current sector's ceiling and floor.
-  `fleeenemy` and `furthestdir` choose the more open of two opposite
-  geometry hitscan directions every 32 actor move tics. `furthestdir` also
-  assigns the player sprite as the actor owner on that decision tic, matching
+  `fleeenemy` and legacy `fleeplayer` turn away from the current player
+  target using a bounded camera/visible-Holoduke target. `furthestdir` remains
+  distinct: it compares two opposite geometry hitscan directions every 32
+  actor move tics and assigns the player sprite as the actor owner on that
+  decision tic, matching
   the original target-owner update. Ray geometry and exact timing remain
   bounded approximations. `dodgebullet` tests same-sector projectiles for the original forward-arc,
   incoming-direction and cross-product threshold, then turns by one of the two

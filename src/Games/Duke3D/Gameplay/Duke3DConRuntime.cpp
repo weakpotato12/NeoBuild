@@ -153,8 +153,8 @@ bool IsActorMoveFlagName(const std::string &name)
     return flag == "geth" || flag == "getv" || flag == "faceplayer" ||
         flag == "faceplayerslow" || flag == "faceplayersmart" ||
         flag == "jumptoplayer" || flag == "spin" || flag == "randomangle" ||
-        flag == "seekplayer" || flag == "fleeenemy" ||
-        flag == "dodgebullet" || flag == "furthestdir";
+        flag == "seekplayer" || flag == "fleeenemy" || flag == "fleeplayer" ||
+        flag == "looking" || flag == "dodgebullet" || flag == "furthestdir";
 }
 
 bool AddActorMoveFlag(const std::string &name, Duke3DActorMotion &motion)
@@ -170,7 +170,8 @@ bool AddActorMoveFlag(const std::string &name, Duke3DActorMotion &motion)
     else if (flag == "spin") motion.spin = true;
     else if (flag == "randomangle") motion.randomAngle = true;
     else if (flag == "seekplayer") motion.seekPlayer = true;
-    else if (flag == "fleeenemy") motion.fleeEnemy = true;
+    else if (flag == "fleeenemy" || flag == "fleeplayer") motion.fleeEnemy = true;
+    else if (flag == "looking") motion.facePlayer = true;
     else if (flag == "furthestdir") motion.furthestDirection = true;
     else if (flag == "dodgebullet") motion.dodgeBullet = true;
     return true;

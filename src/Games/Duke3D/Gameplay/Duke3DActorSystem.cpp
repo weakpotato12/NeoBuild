@@ -3092,10 +3092,19 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
             turnQuarter(targetAngle);
     }
 
-    // fleeenemy and furthestdir use furthestangle() in the reference: compare
-    // two opposite geometry hitscans and choose the more open direction.
-    if ((motion.fleeEnemy || motion.furthestDirection) &&
-        (motion.moveCounter & 31) == 0)
+    // fleeenemy (and the legacy fleeplayer spelling) turns away from the
+    // active player target. This module has one local player and no co-op
+    // target selection, so both spellings share the same bounded behavior.
+    if (motion.fleeEnemy)
+    {
+        const std::int32_t awayAngle =
+            (angleToPlayer(targetX, targetY) + 1024) & 2047;
+        turnQuarter(awayAngle);
+    }
+
+    // furthestdir compares two opposite geometry hitscans and chooses the
+    // more open direction, preserving its distinct owner update behavior.
+    if (motion.furthestDirection && (motion.moveCounter & 31) == 0)
     {
         const BuildVector3 origin{
             sprite.position.x,
