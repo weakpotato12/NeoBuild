@@ -8019,8 +8019,8 @@ static void TestSaveAndLoad()
         "gamevar con_player 1 1\n"
         "gamevar con_actor 3 2\n"
         "action SAVE_ACTION 0 2 5 1 0\n"
-        "actor 10 40\n"
-        "    action SAVE_ACTION\n"
+        "move SAVE_STOP 0 0\n"
+        "actor 10 40 SAVE_ACTION SAVE_STOP\n"
         "    addvar con_global 1\n"
         "    addvar con_player 5\n"
         "    addvar con_actor 2\n"
@@ -8041,6 +8041,10 @@ static void TestSaveAndLoad()
     Require(conRuntime.GetActorActionTile(static_cast<std::size_t>(enemyIndex), 10,
                                           &savedConActionTile, &savedConMirror),
             "save test captures an active CON action frame");
+    const Duke3DConRuntimeSaveState preSaveConState = conRuntime.CaptureSaveState();
+    Require(preSaveConState.actors.size() == 1 &&
+                preSaveConState.actors.front().actionFrameOffset == 1,
+            "file save fixture captures a nonzero action frame offset");
 
     BuildSprite transientProjectile;
     transientProjectile.position = { 128.0, 128.0, 0.0 };
@@ -8188,10 +8192,13 @@ static void TestSaveAndLoad()
             "load restores global, per-player and per-actor CON variable values");
     std::int32_t restoredConActionTile = -1;
     bool restoredConMirror = false;
-    Require(conRuntime.GetActorActionTile(static_cast<std::size_t>(enemyIndex), 10,
-                                          &restoredConActionTile, &restoredConMirror) &&
-            restoredConActionTile == savedConActionTile &&
-            restoredConMirror == savedConMirror,
+    const Duke3DConRuntimeSaveState restoredConState = conRuntime.CaptureSaveState();
+    Require(restoredConState.actors.size() == 1 &&
+                restoredConState.actors.front().actionFrameOffset == 1 &&
+                conRuntime.GetActorActionTile(static_cast<std::size_t>(enemyIndex), 10,
+                                              &restoredConActionTile, &restoredConMirror) &&
+                restoredConActionTile == savedConActionTile &&
+                restoredConMirror == savedConMirror,
             "load restores the active CON actor action and animation counter");
     Require(episode.GetStats().elapsedSeconds == 12.0 && episode.GetStats().kills == 1,
             "load restores episode time and kill count");
