@@ -455,9 +455,10 @@ CON snapshot. This is NeoBuild save-state support, not original Duke3D save
 compatibility or network synchronization.
 
 For pre-v17 saves, CON globals, player variables and actor script state reset
-to the declarations' initial values; the startup block is marked as already
+to the declarations' initial values. The startup block is marked as already
 completed so a later map transition does not replay `gamestartup` over the
-player state restored from the legacy save.
+player state restored from the legacy save; as a result, global gamevars that
+were changed only by `gamestartup` cannot be recovered from those older files.
 
 The module logs unsupported command counts. `DUKE3D.SCRIPT` remains a separate
 supplemental NeoBuild event language; it is not a CON translator. Reading a
