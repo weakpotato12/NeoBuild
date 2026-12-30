@@ -1246,6 +1246,132 @@ std::int32_t Duke3DConRuntime::GetPlayerVariable(const std::string &name) const
     return initial == playerVariableDefaults_.end() ? 0 : initial->second;
 }
 
+Duke3DConRuntimeSaveState Duke3DConRuntime::CaptureSaveState() const
+{
+    Duke3DConRuntimeSaveState state;
+    state.globalVariables = variables_;
+    state.playerVariables = playerVariables_;
+    state.randomSeed = randomSeed_;
+    state.startupRun = startupRun_;
+    state.actors.reserve(actorStates_.size());
+    for (const auto &entry : actorStates_)
+    {
+        const ActorLocalState &actor = entry.second;
+        Duke3DConActorSaveState saved;
+        saved.spriteIndex = static_cast<std::uint32_t>(entry.first);
+        saved.scriptTile = actor.scriptTile;
+        saved.action = actor.action;
+        saved.ai = actor.ai;
+        saved.move = actor.move;
+        saved.motion = actor.motion;
+        saved.count = actor.count;
+        saved.actionCount = actor.actionCount;
+        saved.moveCount = actor.moveCount;
+        saved.randomSeed = actor.randomSeed;
+        saved.randomAnglePending = actor.randomAnglePending;
+        saved.terminated = actor.terminated;
+        saved.variables = actor.variables;
+        state.actors.push_back(std::move(saved));
+    }
+    return state;
+}
+
+bool Duke3DConRuntime::CanRestoreSaveState(
+    const Duke3DConRuntimeSaveState &state,
+    std::size_t spriteCount, std::string *error) const
+{
+    const auto fail = [error](const std::string &message)
+    {
+        if (error) *error = message;
+        return false;
+    };
+    if (state.globalVariables.size() > MaximumVariables ||
+        state.playerVariables.size() > MaximumVariables ||
+        state.actors.size() > spriteCount ||
+        variables_.size() + playerVariableDefaults_.size() +
+            actorVariableDefaults_.size() > MaximumVariables)
+        return fail("CON save state exceeds the runtime variable or actor limit");
+
+    for (const auto &variable : state.globalVariables)
+    {
+        if (!IsName(variable.first) ||
+            actorScopedVariables_.find(variable.first) != actorScopedVariables_.end() ||
+            playerScopedVariables_.find(variable.first) != playerScopedVariables_.end())
+            return fail("CON save state contains an invalid global variable");
+    }
+    for (const auto &variable : state.playerVariables)
+    {
+        if (!IsName(variable.first) ||
+            playerScopedVariables_.find(variable.first) == playerScopedVariables_.end())
+            return fail("CON save state contains an invalid per-player variable");
+    }
+
+    std::set<std::uint32_t> savedSprites;
+    for (const Duke3DConActorSaveState &actor : state.actors)
+    {
+        if (actor.spriteIndex >= spriteCount ||
+            !savedSprites.insert(actor.spriteIndex).second ||
+            actor.scriptTile < 0 ||
+            actorScripts_.find(actor.scriptTile) == actorScripts_.end() ||
+            actor.action.size() > 64 || actor.ai.size() > 64 ||
+            actor.move.size() > 64 || actor.terminated)
+            return fail("CON save state contains an invalid actor script record");
+        if (!actor.action.empty() && actor.action != "0" &&
+            actions_.find(actor.action) == actions_.end())
+            return fail("CON save state references an unknown actor action");
+        if (!actor.ai.empty() && actor.ai != "0" &&
+            aiDefinitions_.find(actor.ai) == aiDefinitions_.end())
+            return fail("CON save state references an unknown actor AI");
+        if (!actor.move.empty() && actor.move != "0" &&
+            moves_.find(actor.move) == moves_.end())
+            return fail("CON save state references an unknown actor move");
+        if (actor.variables.size() > MaximumVariables)
+            return fail("CON save state contains too many actor variables");
+        for (const auto &variable : actor.variables)
+        {
+            if (!IsName(variable.first) ||
+                actorScopedVariables_.find(variable.first) ==
+                    actorScopedVariables_.end())
+                return fail("CON save state contains an invalid actor-local variable");
+        }
+    }
+    if (error) error->clear();
+    return true;
+}
+
+void Duke3DConRuntime::RestoreSaveState(
+    const Duke3DConRuntimeSaveState &state)
+{
+    variables_ = globalVariableDefaults_;
+    playerVariables_ = playerVariableDefaults_;
+    actorStates_.clear();
+    randomSeed_ = state.randomSeed;
+    startupRun_ = state.startupRun;
+
+    for (const auto &variable : state.globalVariables)
+        variables_[variable.first] = variable.second;
+    for (const auto &variable : state.playerVariables)
+        playerVariables_[variable.first] = variable.second;
+
+    for (const Duke3DConActorSaveState &saved : state.actors)
+    {
+        ActorLocalState actor;
+        actor.scriptTile = saved.scriptTile;
+        actor.action = saved.action;
+        actor.ai = saved.ai;
+        actor.move = saved.move;
+        actor.motion = saved.motion;
+        actor.count = saved.count;
+        actor.actionCount = saved.actionCount;
+        actor.moveCount = saved.moveCount;
+        actor.randomSeed = saved.randomSeed;
+        actor.randomAnglePending = saved.randomAnglePending;
+        actor.terminated = false;
+        actor.variables = saved.variables;
+        actorStates_.emplace(saved.spriteIndex, std::move(actor));
+    }
+}
+
 std::int32_t Duke3DConRuntime::GetActorVariable(
     std::size_t spriteIndex, const std::string &name) const
 {
