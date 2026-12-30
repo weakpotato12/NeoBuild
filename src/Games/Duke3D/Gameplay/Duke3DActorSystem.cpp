@@ -25,6 +25,7 @@ namespace
 {
 constexpr double MovementClipHeight = 4.0 * 256.0;
 constexpr std::uint32_t ActorClipMask = 0x00010001u;
+constexpr std::uint32_t Duke3DHitscanClipMask = 0x01000040u;
 constexpr std::uint16_t HiddenSpriteFlag = 0x8000u;
 constexpr std::int16_t TransientSpriteExtra = INT16_MIN;
 constexpr std::int16_t HolodukeSpriteStatus = 101;
@@ -3092,46 +3093,55 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
             turnQuarter(targetAngle);
     }
 
-    // fleeenemy (and the legacy fleeplayer spelling) turns away from the
-    // active player target. This module has one local player and no co-op
-    // target selection, so both spellings share the same bounded behavior.
-    if (motion.fleeEnemy)
+    // Both fleeenemy and furthestdir use the original two-direction
+    // furthestangle selection every 32 move tics. Non-player actors alternate
+    // between a simple half-turn and a geometry scan on the 64-tic phase.
+    if ((motion.fleeEnemy || motion.furthestDirection) &&
+        (motion.moveCounter & 31) == 0)
     {
-        const std::int32_t awayAngle =
-            (angleToPlayer(targetX, targetY) + 1024) & 2047;
-        turnQuarter(awayAngle);
-    }
-
-    // furthestdir compares two opposite geometry hitscans and chooses the
-    // more open direction, preserving its distinct owner update behavior.
-    if (motion.furthestDirection && (motion.moveCounter & 31) == 0)
-    {
-        const BuildVector3 origin{
-            sprite.position.x,
-            sprite.position.y,
-            sprite.position.z - 8.0 * 256.0
-        };
-        double furthestDistance = -1.0;
-        std::int32_t furthestAngle = sprite.angle & 2047;
-        for (std::int32_t candidate = 0; candidate < 2; ++candidate)
+        if ((motion.moveCounter & 63) > 2)
         {
-            const std::int32_t angle = (furthestAngle + candidate * 1024) & 2047;
-            const double radians = static_cast<double>(angle) * AngleScale;
-            const BuildVector3 direction{
-                std::cos(radians), std::sin(radians), 0.0
+            sprite.angle = static_cast<std::int16_t>(
+                (static_cast<std::int32_t>(sprite.angle) + 1024) & 2047);
+        } else
+        {
+            const BuildVector3 origin{
+                sprite.position.x,
+                sprite.position.y,
+                sprite.position.z - 8.0 * 256.0
             };
-            const BuildRayHit hit = imports_->geometry->HitScan(
-                origin, sprite.sector, direction, MaximumHitScanDistance,
-                true, ActorClipMask);
-            const double distance = hit.hit
-                ? hit.distance : MaximumHitScanDistance;
-            if (distance > furthestDistance)
+            const std::int32_t startingAngle = sprite.angle & 2047;
+            double furthestDistance = -1.0;
+            std::int32_t furthestAngle = startingAngle;
+            for (std::int32_t candidate = 0; candidate < 2; ++candidate)
             {
-                furthestDistance = distance;
-                furthestAngle = angle;
+                const std::int32_t angle = (startingAngle + candidate * 1024) & 2047;
+                const double radians = static_cast<double>(angle) * AngleScale;
+                const BuildVector3 direction{
+                    std::cos(radians), std::sin(radians), 0.0
+                };
+                const BuildRayHit hit = imports_->geometry->HitScan(
+                    origin, sprite.sector, direction, MaximumHitScanDistance,
+                    true, Duke3DHitscanClipMask);
+                const double hitX = hit.hit
+                    ? hit.position.x : origin.x + direction.x * MaximumHitScanDistance;
+                const double hitY = hit.hit
+                    ? hit.position.y : origin.y + direction.y * MaximumHitScanDistance;
+                // The original furthestangle routine compares the sum of the
+                // absolute X/Y offsets, not the ray's Euclidean distance.
+                const double distance = std::abs(hitX - sprite.position.x) +
+                    std::abs(hitY - sprite.position.y);
+                if (distance > furthestDistance)
+                {
+                    furthestDistance = distance;
+                    furthestAngle = angle;
+                }
             }
+            sprite.angle = static_cast<std::int16_t>(furthestAngle);
         }
-        sprite.angle = static_cast<std::int16_t>(furthestAngle);
+
+        // Only furthestdir changes owner; fleeenemy shares the angle selection
+        // but retains the existing owner sprite.
         if (motion.furthestDirection)
         {
             const std::size_t playerSpriteIndex = player.GetPlayerSpriteIndex();

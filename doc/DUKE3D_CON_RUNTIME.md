@@ -59,7 +59,7 @@ USER/DEFS sound-definition loader.
   `seekplayer`, `fleeenemy`, `fleeplayer`, `looking`, `furthestdir` and
   `dodgebullet`. The legacy `looking` spelling uses the bounded player-facing
   turn and its older numeric flag bit `2048` is accepted in actor headers.
-  `fleeplayer` shares the single-player away-from-player motor with `fleeenemy`;
+  `fleeplayer` is mapped to the bounded single-player `fleeenemy` motor;
   no multiplayer target selection is implied. The Atomic `furthestdir` bit
   `1024` remains distinct from that older spelling.
   Numeric movement masks accept the corresponding bounded original flag bits,
@@ -148,13 +148,15 @@ USER/DEFS sound-definition loader.
 - Actor-body `move NAME [FLAGS...]` selects a compiled movement definition.
   Horizontal motion is collision-clipped through the engine geometry service;
   vertical motion is bounded by the current sector's ceiling and floor.
-  `fleeenemy` and legacy `fleeplayer` turn away from the current player
-  target using a bounded camera/visible-Holoduke target. `furthestdir` remains
-  distinct: it compares two opposite geometry hitscan directions every 32
-  actor move tics and assigns the player sprite as the actor owner on that
-  decision tic, matching
-  the original target-owner update. Ray geometry and exact timing remain
-  bounded approximations. `dodgebullet` tests same-sector projectiles for the original forward-arc,
+  `fleeenemy` and `furthestdir` share the original two-direction
+  `furthestangle` selection every 32 move tics. For non-player actors, the
+  original 64-tic phase alternates a half-turn with a geometry scan. The scan
+  uses `CLIPMASK1` and the original absolute-X-plus-absolute-Y distance
+  comparison. Only `furthestdir` assigns the player sprite as owner; `fleeenemy`
+  retains its previous owner. Legacy `fleeplayer` maps to this single-player
+  flee behavior. The movement counter advances after the CON body, matching
+  the original script/move ordering.
+ `dodgebullet` tests same-sector projectiles for the original forward-arc,
   incoming-direction and cross-product threshold, then turns by one of the two
   original 512/1536 angle offsets. Its random bit comes from the actor-local
   stream rather than Atomic's shared `TRAND` ordering; projectile-list filtering

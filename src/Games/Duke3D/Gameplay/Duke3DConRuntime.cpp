@@ -919,7 +919,7 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             state.motion = defaults->second.motion;
         }
         state.actionCount = -1;
-        state.moveCount = -1;
+        state.moveCount = 0;
         state.randomAnglePending = false;
     }
     for (const auto &entry : actorVariableDefaults_)
@@ -927,9 +927,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     state.count = state.count == INT32_MAX ? state.count : state.count + 1;
     state.actionCount = state.actionCount == INT32_MAX
         ? state.actionCount : state.actionCount + 1;
-    state.moveCount = state.moveCount == INT32_MAX
-        ? state.moveCount : state.moveCount + 1;
-    state.motion.moveCounter = state.moveCount;
+    // The original move() increments the movement counter after the CON
+    // script has run, so repeated move/ai commands can reset it first.
     state.terminated = false;
     std::int16_t sectorLotag = 0;
     std::uint16_t ceilingFlags = 0;
@@ -1045,6 +1044,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     activeActorSpriteIndex_ = spriteIndex;
     activeActorStateErasePending_ = false;
     const bool executed = Run(script->second, 0, executionSteps, &context);
+    if (state.moveCount < INT32_MAX) ++state.moveCount;
+    state.motion.moveCounter = state.moveCount;
     const bool terminated = state.terminated;
     const bool eraseActiveState = terminated || activeActorStateErasePending_;
     actorScriptRunning_ = false;

@@ -2652,7 +2652,7 @@ static void TestConActorSpawn()
     const std::int32_t lookingActorIndex = imports.sprites->Create(lookingActor);
     Require(lookingActorIndex >= 0, "legacy looking actor sprite is created");
     BuildSprite fleeingActor = parent;
-    fleeingActor.position.x += 1024.0;
+    fleeingActor.position = furthestActor.position;
     fleeingActor.texture = 32010;
     const std::int32_t fleeingActorIndex = imports.sprites->Create(fleeingActor);
     Require(fleeingActorIndex >= 0, "legacy fleeplayer actor sprite is created");
@@ -2685,17 +2685,12 @@ static void TestConActorSpawn()
         "action LEGACY_IDLE\n"
         "action LEGACY_STATIC -20 0 5 1 1\n"
         "move LEGACY_STOPPED\n"
-        "ai LEGACY_LOOK LEGACY_STATIC LEGACY_STOPPED looking\n"
-        "ai LEGACY_FLEE LEGACY_IDLE LEGACY_STOPPED fleeplayer\n"
         "move FURTHEST_MOVE 0 0\n"
-        "actor 32008 20\n"
-        "    move FURTHEST_MOVE furthestdir\n"
+        "actor 32008 20 LEGACY_IDLE FURTHEST_MOVE furthestdir\n"
         "enda\n"
-        "actor 32009 20\n"
-        "    ai LEGACY_LOOK\n"
+        "actor 32009 20 LEGACY_STATIC LEGACY_STOPPED looking\n"
         "enda\n"
-        "actor 32010 20\n"
-        "    ai LEGACY_FLEE\n"
+        "actor 32010 20 LEGACY_IDLE LEGACY_STOPPED fleeplayer\n"
         "enda\n";
     std::string error;
     Duke3DConRuntime runtime;
@@ -2771,14 +2766,18 @@ static void TestConActorSpawn()
             "legacy fleeplayer flag resolves to the single-player flee behavior");
     const BuildSprite &fleeingSprite =
         world.sprites[static_cast<std::size_t>(fleeingActorIndex)];
-    const std::int32_t playerDirection = imports.geometry->GetAngle(
-        static_cast<std::int32_t>(world.camera.position.x - fleeingSprite.position.x),
-        static_cast<std::int32_t>(world.camera.position.y - fleeingSprite.position.y)) & 2047;
-    const std::int32_t awayDirection = (playerDirection + 1024) & 2047;
-    const std::int32_t angleError =
-        ((static_cast<std::int32_t>(fleeingSprite.angle) - awayDirection + 3072) & 2047) - 1024;
-    Require(std::abs(angleError) <= 2,
-            "legacy fleeplayer turns the stationary actor away from the active player");
+    const BuildSprite &furthestSprite =
+        world.sprites[static_cast<std::size_t>(furthestActorIndex)];
+    Require(fleeingSprite.angle == furthestSprite.angle &&
+                fleeingSprite.angle == 1024,
+            "fleeenemy and furthestdir share the original 32-tic half-turn phase");
+    Require(fleeingSprite.owner == -1 &&
+                furthestSprite.owner == static_cast<std::int16_t>(player.GetPlayerSpriteIndex()),
+            "only furthestdir assigns the player as owner; fleeenemy leaves ownership unchanged");
+    Duke3DActorMotion furthestMotion;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(furthestActorIndex),
+                                   &furthestMotion) && furthestMotion.moveCounter == 40,
+            "the movement counter advances once after each completed actor CON update");
 
     const std::vector<BuildSprite> savedWorldSprites = world.sprites;
     actors.ResetTransientState();
