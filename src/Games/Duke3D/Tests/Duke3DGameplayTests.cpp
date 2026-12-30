@@ -4746,6 +4746,37 @@ static void TestScriptRuntime()
                 dodgeMotion.dodgeBullet,
             "dodgebullet is accepted by the actor motor and retained in runtime motion state");
 
+    const BuildSprite &dodgeActorBefore =
+        world.sprites[static_cast<std::size_t>(conActorIndex)];
+    const std::int32_t dodgeActorAngle =
+        static_cast<std::int32_t>(dodgeActorBefore.angle) & 2047;
+    const double dodgeDirectionX =
+        static_cast<double>(world.sineTable[static_cast<std::size_t>(
+            (dodgeActorAngle + 512) & 2047)]) / 16384.0;
+    const double dodgeDirectionY =
+        static_cast<double>(world.sineTable[static_cast<std::size_t>(
+            dodgeActorAngle)]) / 16384.0;
+    BuildSprite incomingBullet = dodgeActorBefore;
+    incomingBullet.position.x += dodgeDirectionX * 128.0;
+    incomingBullet.position.y += dodgeDirectionY * 128.0;
+    incomingBullet.status = 96;
+    incomingBullet.texture = 1;
+    incomingBullet.owner = -1;
+    incomingBullet.angle = static_cast<std::int16_t>(
+        (dodgeActorAngle + 1024) & 2047);
+    const std::int32_t incomingBulletIndex = imports.sprites->Create(incomingBullet);
+    Require(incomingBulletIndex >= 0,
+            "incoming projectile for the Atomic dodgebullet test is created");
+    actors.SetConRuntime(&unsupportedMoveCon);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    actors.SetConRuntime(nullptr);
+    const std::int32_t dodgeTurn = (dodgeActorAngle -
+        (static_cast<std::int32_t>(world.sprites[
+            static_cast<std::size_t>(conActorIndex)].angle) & 2047) + 2048) & 2047;
+    Require(dodgeTurn == 512 || dodgeTurn == 1536,
+            "dodgebullet detects an approaching projectile and chooses one of Atomic's two turn amounts");
+    world.sprites[static_cast<std::size_t>(incomingBulletIndex)].flags |= 0x8000u;
+
     Duke3DConRuntime invalidMoveCon;
     Require(!invalidMoveCon.LoadFromText(imports, player, interactions, actors,
                                           "move out_of_range 40000 0\n", &error),
