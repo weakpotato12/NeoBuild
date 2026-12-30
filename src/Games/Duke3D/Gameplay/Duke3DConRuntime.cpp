@@ -88,6 +88,9 @@ bool IsRecognizedConControl(const std::string &operation)
         "lotsofcolour", "spawn", "debris", "guts", "shoot", "sound",
         "soundonce", "mikesnd", "pkick", "getlastpal", "operate", "randomangle",
         "getv", "geth", "setactor", "setvarvar", "addvarvar",
+        "subvar", "mulvar", "divvar", "modvar", "andvar", "orvar", "xorvar",
+        "subvarvar", "mulvarvar", "divvarvar", "modvarvar",
+        "andvarvar", "orvarvar", "xorvarvar",
         "ifaction", "ifactioncount", "ifactor", "ifai", "ifangdif",
         "ifcansee", "ifcanseetarget", "ifcount", "ifgapzl", "ifhitweapon",
         "ifinouterspace", "ifinwater", "ifmove", "ifnotmoving", "ifp",
@@ -570,6 +573,8 @@ void Duke3DConRuntime::Shutdown() noexcept
     respawnItems_ = false;
     respawnInventory_ = false;
     variables_.clear();
+    playerVariables_.clear();
+    playerVariableDefaults_.clear();
     constants_.clear();
     states_.clear();
     actions_.clear();
@@ -580,6 +585,8 @@ void Duke3DConRuntime::Shutdown() noexcept
     actorStates_.clear();
     actorVariableDefaults_.clear();
     actorScopedVariables_.clear();
+    playerScopedVariables_.clear();
+    readOnlyVariables_.clear();
     activeActorSpriteIndex_ = static_cast<std::size_t>(-1);
     actorScriptRunning_ = false;
     activeActorStateErasePending_ = false;
@@ -807,10 +814,15 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
             if (instruction.operation == Operation::SetVariable ||
                 instruction.operation == Operation::AddVariable ||
                 instruction.operation == Operation::SetVariableFromVariable ||
-                instruction.operation == Operation::AddVariableFromVariable)
+                instruction.operation == Operation::AddVariableFromVariable ||
+                instruction.operation == Operation::ModifyVariable)
             {
+                if (readOnlyVariables_.find(instruction.name) != readOnlyVariables_.end())
+                    return false;
                 if (actorScopedVariables_.find(instruction.name) ==
                         actorScopedVariables_.end() &&
+                    playerScopedVariables_.find(instruction.name) ==
+                        playerScopedVariables_.end() &&
                     variables_.find(instruction.name) == variables_.end())
                     createdVariables.insert(instruction.name);
             }
@@ -1096,6 +1108,15 @@ bool Duke3DConRuntime::ConsumeActorRandomAngle(std::size_t spriteIndex,
     *angle = static_cast<std::int32_t>((state.randomSeed >> 16) & 2047u);
     state.randomAnglePending = false;
     return true;
+}
+
+std::int32_t Duke3DConRuntime::GetPlayerVariable(const std::string &name) const
+{
+    const std::string key = Lowercase(name);
+    const auto value = playerVariables_.find(key);
+    if (value != playerVariables_.end()) return value->second;
+    const auto initial = playerVariableDefaults_.find(key);
+    return initial == playerVariableDefaults_.end() ? 0 : initial->second;
 }
 
 std::int32_t Duke3DConRuntime::GetActorVariable(
@@ -2152,19 +2173,51 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 tokens[cursor + 3].line == commandToken.line &&
                 parseValue(tokens[cursor + 3], flags))
                 consumed = 4;
+            constexpr std::int32_t PerPlayerFlag = 1;
+            constexpr std::int32_t PerActorFlag = 2;
+            constexpr std::int32_t SystemFlag = 4;
+            constexpr std::int32_t ReadOnlyFlag = 8;
+            constexpr std::int32_t SupportedFlags =
+                PerPlayerFlag | PerActorFlag | SystemFlag | ReadOnlyFlag;
+            if (flags < 0 || (flags & ~SupportedFlags) != 0 ||
+                (flags & SystemFlag) != 0 ||
+                (flags & (PerPlayerFlag | PerActorFlag)) ==
+                    (PerPlayerFlag | PerActorFlag))
+                return fail(commandToken, "unsupported or conflicting gamevar flags");
             if (variables_.find(name) == variables_.end() &&
-                variables_.size() >= MaximumVariables)
+                playerVariables_.find(name) == playerVariables_.end() &&
+                actorVariableDefaults_.find(name) == actorVariableDefaults_.end() &&
+                variables_.size() + playerVariables_.size() +
+                    actorVariableDefaults_.size() >= MaximumVariables)
                 return fail(commandToken, "gamevar limit exceeded");
-            if ((flags & 2) != 0)
+            if ((flags & ReadOnlyFlag) != 0)
+                readOnlyVariables_.insert(name);
+            else
+                readOnlyVariables_.erase(name);
+            if ((flags & PerActorFlag) != 0)
             {
                 actorScopedVariables_.insert(name);
                 actorVariableDefaults_[name] = value;
+                variables_.erase(name);
+                playerScopedVariables_.erase(name);
+                playerVariables_.erase(name);
+                playerVariableDefaults_.erase(name);
+            } else if ((flags & PerPlayerFlag) != 0)
+            {
+                playerScopedVariables_.insert(name);
+                playerVariableDefaults_[name] = value;
+                playerVariables_[name] = value;
+                actorScopedVariables_.erase(name);
+                actorVariableDefaults_.erase(name);
                 variables_.erase(name);
             } else
             {
                 variables_[name] = value;
                 actorScopedVariables_.erase(name);
                 actorVariableDefaults_.erase(name);
+                playerScopedVariables_.erase(name);
+                playerVariables_.erase(name);
+                playerVariableDefaults_.erase(name);
             }
             cursor += consumed;
         } else if (command == "definequote" && cursor + 1 < tokens.size())
@@ -2548,12 +2601,20 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             return value == actorContext->state->variables.end()
                 ? actorVariableDefaults_.at(name) : value->second;
         }
+        if (playerScopedVariables_.find(name) != playerScopedVariables_.end())
+        {
+            const auto value = playerVariables_.find(name);
+            return value == playerVariables_.end()
+                ? playerVariableDefaults_.at(name) : value->second;
+        }
         const auto value = variables_.find(name);
         return value == variables_.end() ? 0 : value->second;
     };
     const auto writeVariable = [this, actorContext](const std::string &name,
                                                     std::int32_t value)
     {
+        if (readOnlyVariables_.find(name) != readOnlyVariables_.end())
+            return false;
         if (actorScopedVariables_.find(name) != actorScopedVariables_.end())
         {
             if (!actorContext || !actorContext->state) return false;
@@ -2561,6 +2622,14 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
             if (locals.find(name) == locals.end() && locals.size() >= MaximumVariables)
                 return false;
             locals[name] = value;
+            return true;
+        }
+        if (playerScopedVariables_.find(name) != playerScopedVariables_.end())
+        {
+            if (playerVariables_.find(name) == playerVariables_.end() &&
+                playerVariables_.size() >= MaximumVariables)
+                return false;
+            playerVariables_[name] = value;
             return true;
         }
         if (variables_.find(name) == variables_.end() &&
@@ -2961,6 +3030,40 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 static_cast<std::int64_t>(readVariable(instruction.name)) + sourceValue;
             if (!writeVariable(instruction.name, static_cast<std::int32_t>(
                     std::clamp<std::int64_t>(sum, INT32_MIN, INT32_MAX))))
+                return false;
+            break;
+        }
+        case Operation::ModifyVariable:
+        {
+            const std::int32_t left = readVariable(instruction.name);
+            const std::int32_t right = instruction.variableOperand
+                ? readVariable(instruction.sourceVariable) : instruction.value;
+            std::int64_t result = left;
+            switch (instruction.variableOperator)
+            {
+            case VariableOperator::Add: result = static_cast<std::int64_t>(left) + right; break;
+            case VariableOperator::Subtract: result = static_cast<std::int64_t>(left) - right; break;
+            case VariableOperator::Multiply: result = static_cast<std::int64_t>(left) * right; break;
+            case VariableOperator::Divide:
+                if (right == 0) return false;
+                result = static_cast<std::int64_t>(left) / right;
+                break;
+            case VariableOperator::Modulo:
+                if (right == 0) return false;
+                result = static_cast<std::int64_t>(left) % right;
+                break;
+            case VariableOperator::BitAnd:
+                result = static_cast<std::uint32_t>(left) & static_cast<std::uint32_t>(right);
+                break;
+            case VariableOperator::BitOr:
+                result = static_cast<std::uint32_t>(left) | static_cast<std::uint32_t>(right);
+                break;
+            case VariableOperator::BitXor:
+                result = static_cast<std::uint32_t>(left) ^ static_cast<std::uint32_t>(right);
+                break;
+            }
+            if (!writeVariable(instruction.name, static_cast<std::int32_t>(
+                    std::clamp<std::int64_t>(result, INT32_MIN, INT32_MAX))))
                 return false;
             break;
         }
