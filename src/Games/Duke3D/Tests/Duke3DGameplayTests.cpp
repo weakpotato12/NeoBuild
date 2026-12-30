@@ -1764,8 +1764,13 @@ static void TestConNestedConditionParsing()
         "gamevar copied_value 0 0\n"
         "gamevar player_value 2 1\n"
         "gamevar actor_value 3 2\n"
-        "gamevar frozen_value 7 8\n"
-        "gamevar source_value 4 0\n"
+        "gamevar frozen_value 7 0 4096\n"
+        "var source_value 4 0\n"
+        "gamevar generic_math 20 0\n"
+        "gamevar generic_copy 0 0\n"
+        "gamevar overflow_value 2147483647 0\n"
+        "gamevar random_value 0 0\n"
+        "gamevar random_from_var 0 0\n"
         "state variable_math\n"
         "    subvar math_value 3\n"
         "    mulvar math_value 2\n"
@@ -1774,6 +1779,25 @@ static void TestConNestedConditionParsing()
         "    andvar math_value 7\n"
         "    orvar math_value 8\n"
         "    xorvar math_value 3\n"
+        "    sub generic_math 3\n"
+        "    mul generic_math 2\n"
+        "    div generic_math 3\n"
+        "    mod generic_math 4\n"
+        "    and generic_math 7\n"
+        "    or generic_math 8\n"
+        "    xor generic_math 3\n"
+        "    set generic_copy source_value\n"
+        "    add generic_copy source_value\n"
+        "    sub generic_copy source_value\n"
+        "    mul generic_copy source_value\n"
+        "    div generic_copy source_value\n"
+        "    mod generic_copy source_value\n"
+        "    and generic_copy source_value\n"
+        "    or generic_copy source_value\n"
+        "    xor generic_copy source_value\n"
+        "    addvar overflow_value 1\n"
+        "    randvar random_value 20\n"
+        "    randvarvar random_from_var source_value\n"
         "    setvarvar copied_value source_value\n"
         "    addvarvar copied_value source_value\n"
         "    subvarvar copied_value source_value\n"
@@ -1801,8 +1825,17 @@ static void TestConNestedConditionParsing()
     variableRuntime.TriggerMapStart();
     Require(variableRuntime.GetVariables().at("math_value") == 8,
             "CON gamevars support subtract, multiply, divide, modulo and bitwise operators");
-    Require(variableRuntime.GetVariables().at("copied_value") == 0,
-            "CON variable-to-variable arithmetic and bitwise operators execute");
+    Require(variableRuntime.GetVariables().at("copied_value") == 0 &&
+            variableRuntime.GetVariables().at("generic_math") == 8 &&
+            variableRuntime.GetVariables().at("generic_copy") == 0,
+            "legacy and modern variable arithmetic, copy and bitwise operators execute");
+    Require(variableRuntime.GetVariables().at("overflow_value") == INT32_MIN,
+            "CON gamevar arithmetic wraps to signed 32-bit values");
+    Require(variableRuntime.GetVariables().at("random_value") >= 0 &&
+            variableRuntime.GetVariables().at("random_value") <= 20 &&
+            variableRuntime.GetVariables().at("random_from_var") >= 0 &&
+            variableRuntime.GetVariables().at("random_from_var") <= 4,
+            "randvar and randvarvar assign inclusive bounded deterministic values");
     Require(variableRuntime.GetPlayerVariable("player_value") == 7,
             "per-player gamevars use isolated player storage");
     Require(variableRuntime.GetVariables().at("frozen_value") == 7 &&
