@@ -1346,6 +1346,9 @@ void Duke3DConRuntime::ResetSaveState()
     variables_ = globalVariableDefaults_;
     playerVariables_ = playerVariableDefaults_;
     actorStates_.clear();
+    activeActorSpriteIndex_ = static_cast<std::size_t>(-1);
+    actorScriptRunning_ = false;
+    activeActorStateErasePending_ = false;
     randomSeed_ = 0x6d2b79f5u;
     startupRun_ = false;
 }
