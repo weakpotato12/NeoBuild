@@ -2718,8 +2718,9 @@ static void TestConActorSpawn()
     actors.ResetTransientState();
     world.sprites.erase(world.sprites.begin() +
                         static_cast<std::ptrdiff_t>(childIndex));
-    Require(actors.BuildActorsFromMap() == 1,
-            "map actor reconstruction excludes the runtime-spawned child");
+    Require(actors.BuildActorsFromMap() == 2 &&
+                actors.IsActor(static_cast<std::size_t>(furthestActorIndex)),
+            "map actor reconstruction keeps both authored actors and excludes the runtime-spawned child");
     world.sprites = savedWorldSprites;
     Require(actors.RestoreSaveState(afterChildUpdate) &&
                 actors.IsActor(childIndex) && actors.GetHealth(childIndex) == 12,
