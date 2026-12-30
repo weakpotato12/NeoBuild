@@ -5290,6 +5290,7 @@ static void TestWorldObjectsAndKeycards()
             "one-use switch rule is accepted");
     Require(objects.RegisterBreakableTile(3, 35, -1),
             "breakable tile rule finds the map sprite");
+    objects.SetGenericImpactDamage(100);
     Require(objects.RegisterExplosiveTile(5, 20, 80, 512.0),
             "explosive tile rule finds map barrels");
 
@@ -5320,11 +5321,11 @@ static void TestWorldObjectsAndKeycards()
             "one-use switch cannot trigger twice");
 
     Require(objects.ApplyDamage(static_cast<std::size_t>(breakableIndex), 20),
-            "first weapon hit damages the breakable");
+            "first weapon hit damages the explicitly configured breakable");
     Require(objects.ApplyDamage(static_cast<std::size_t>(breakableIndex), 20),
             "second weapon hit destroys the breakable");
     Require((imports.sprites->Get(static_cast<std::size_t>(breakableIndex))->flags & 0x8000u) != 0,
-            "destroyed breakable sprite is hidden");
+            "explicit 35-point breakable health is not overwritten by generic impact damage");
     Require(objects.ApplyDamage(static_cast<std::size_t>(barrelIndex), 25),
             "weapon hit detonates an explosive barrel");
     const auto *firstBarrel = imports.sprites->Get(static_cast<std::size_t>(barrelIndex));
