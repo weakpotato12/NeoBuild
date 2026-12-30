@@ -426,6 +426,9 @@ Actor-body native commands currently include:
   and saved, but a functional remote Holoduke actor is not yet spawned.
   Other unrepresented inventory types remain unsupported; the entire actor
   body is rejected if one is used.
+- `shadeto VALUE` accepts the legacy `-127` to `127` operand but is inert in
+  this runtime, matching the retired-command behavior of later Duke-compatible
+  runtimes. It does not modify sprite shade or lighting.
 - `addphealth VALUE` adjusts player health directly, bypassing armor. It
   honors the player's god-mode flag, and permits a 200-health cap only when
   the executing actor tile matches the loaded `ATOMICHEALTH` definition.

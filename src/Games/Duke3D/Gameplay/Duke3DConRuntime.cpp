@@ -120,7 +120,7 @@ bool IsRecognizedConControl(const std::string &operation)
         "setuserdef", "findnearactor", "findotherplayer",
         "ifsquished", "ifdead", "ifkillable", "ifnotmoving",
         "checkactivator", "checktouchingsector", "setsector", "activateswitch",
-        "nullop", "sizeto", "ifspawnedby", "ifgotweaponce", "ifhitspace",
+        "nullop", "shadeto", "sizeto", "ifspawnedby", "ifgotweaponce", "ifhitspace",
         "ifactornotstayput", "ifcanshoottarget", "ifspritepal", "ifnosounds",
         "ifmultiplayer", "ifonwater", "ifdead", "ifceilingdistl",
         "ifawayfromwall", "ifinrange", "ifpdistg", "ifpdistl", "ifpinventory",
@@ -2302,6 +2302,15 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
         {
             instruction.operation = Operation::NullOperation;
             ++cursor;
+        } else if (operation == "shadeto")
+        {
+            if (cursor + 1 >= tokens.size() ||
+                !parseValue(tokens[cursor + 1], instruction.value) ||
+                instruction.value < -127 || instruction.value > 127)
+                return fail(commandToken, "shadeto requires a shade value from -127 to 127");
+            // Atomic-era scripts can retain this retired command; current behavior is inert.
+            instruction.operation = Operation::NullOperation;
+            cursor += 2;
         } else if (operation == "tip")
         {
             instruction.operation = Operation::StartPlayerTip;

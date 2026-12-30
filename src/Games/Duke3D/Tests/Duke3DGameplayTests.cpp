@@ -4474,6 +4474,7 @@ static void TestScriptRuntime()
         "gamevar chance_256 0 2\n"
         "gamevar player_health_equal 0 2\n"
         "gamevar player_health_greater 0 2\n"
+        "gamevar legacy_shade_noop 0 2\n"
         "gamevar players_less_two 0 2\n"
         "gamevar players_less_one 0 2\n"
         "gamevar players_greater_zero 0 2\n"
@@ -4516,6 +4517,7 @@ static void TestScriptRuntime()
         "    ifactioncount 0 addvar actor_result 64\n"
         "    ifstrength 35 addvar actor_result 128\n"
         "    ifphealthl 100 addvar actor_result 256\n"
+        "    shadeto -127 setvar legacy_shade_noop 1\n"
         "    ifplayersl 2 setvar players_less_two 1\n"
         "    ifplayersl 1 setvar players_less_one 1\n"
         "    ifplayersg 0 setvar players_greater_zero 1\n"
@@ -4532,6 +4534,15 @@ static void TestScriptRuntime()
     nativeActorSource += "    ifphealthg " + std::to_string(playerHealthForConTest - 1) +
         " setvar player_health_greater 1\n";
     nativeActorSource += "enda\n";
+    Duke3DConRuntime invalidShadeRuntime;
+    const std::string invalidShadeSource =
+        "actor 1680 42\n"
+        "    shadeto 128\n"
+        "enda\n";
+    Require(!invalidShadeRuntime.LoadFromText(imports, player, interactions, actors,
+                                              invalidShadeSource, &error) &&
+                error.find("shadeto requires a shade value from -127 to 127") != std::string::npos,
+            "CON rejects invalid legacy shadeto ranges");
     Duke3DConRuntime invalidRandomRuntime;
     const std::string invalidRandomSource =
         "actor 1680 42\n"
@@ -4568,6 +4579,8 @@ static void TestScriptRuntime()
                 nativeActorCon.GetActorVariable(conActorIndex, "chance_0") == 0 &&
                 nativeActorCon.GetActorVariable(conActorIndex, "chance_256") == 1,
             "ifrnd uses the documented 0–256 probability threshold, including both boundaries");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "legacy_shade_noop") == 1,
+            "retired shadeto syntax is consumed as a no-op without disabling its actor body");
     Require(nativeActorCon.GetActorVariable(conActorIndex, "player_health_equal") == 0 &&
                 nativeActorCon.GetActorVariable(conActorIndex, "player_health_greater") == 1,
             "ifphealthg uses a strict greater-than comparison against live player health");
