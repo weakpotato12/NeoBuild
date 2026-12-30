@@ -5587,7 +5587,13 @@ static void TestNativeGlassBreakage()
     world.walls[2].overTexture = 503;
     world.walls[2].flags = 0x0051u;
     world.walls[2].nextWall = 0;
-    Require(objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0),
+    const std::int32_t glassOwnerIndex = player.GetPlayerSpriteIndex();
+    const BuildSprite *glassOwner = glassOwnerIndex >= 0
+        ? imports.sprites->Get(static_cast<std::size_t>(glassOwnerIndex)) : nullptr;
+    Require(glassOwner != nullptr,
+            "glass impact resolves its attacking player sprite");
+    Require(objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0,
+                                    512, glassOwner->position.z, glassOwnerIndex),
             "ordinary masked glass breaks on impact");
     Require(world.walls[0].overTexture == 504 &&
                 world.walls[2].overTexture == 503 &&
@@ -5595,6 +5601,38 @@ static void TestNativeGlassBreakage()
             "ordinary glass changes the hit side to GLASS2 and clears both linked wall cstats");
     Require(glassPieceCount() == 10,
             "ordinary glass spawns ten GLASSPIECES shards");
+    std::int32_t ordinaryShardCount = 0;
+    const auto firstOrdinaryShard = std::find_if(
+        world.sprites.begin(), world.sprites.end(),
+        [glassOwnerIndex](const BuildSprite &sprite)
+        {
+            return sprite.status == 102 && sprite.texture >= 1031 &&
+                sprite.texture <= 1033 && sprite.owner == glassOwnerIndex;
+        });
+    Require(firstOrdinaryShard != world.sprites.end() &&
+                firstOrdinaryShard->position.x == -3352.0 &&
+                firstOrdinaryShard->position.y == -4095.0 &&
+                firstOrdinaryShard->angle == 1536 &&
+                firstOrdinaryShard->texture == 1032 &&
+                firstOrdinaryShard->shade == -32 &&
+                firstOrdinaryShard->xVelocity >= 32 &&
+                firstOrdinaryShard->xVelocity <= 95 &&
+                firstOrdinaryShard->zVelocity <= 0 &&
+                firstOrdinaryShard->zVelocity >= -1023,
+            "ordinary wall shards use the one-unit interior offset, integer spacing, attack-relative angle and lotsofglass launch profile");
+    for (const BuildSprite &sprite : world.sprites)
+    {
+        if (sprite.status != 102 || sprite.owner != glassOwnerIndex ||
+            sprite.texture < 1031 || sprite.texture > 1033)
+            continue;
+        ++ordinaryShardCount;
+        Require(sprite.shade == -32 && sprite.angle == 1536 &&
+                    sprite.xVelocity >= 32 && sprite.xVelocity <= 95 &&
+                    sprite.zVelocity <= 0 && sprite.zVelocity >= -1023,
+                "ordinary wall shards keep the stock fixed shade, wall angle and vertical speed range");
+    }
+    Require(ordinaryShardCount == 10,
+            "all ten ordinary wall shards retain their attacking sprite owner");
     const std::size_t afterOrdinary = glassPieceCount();
     Require(!objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0) &&
                 glassPieceCount() == afterOrdinary,
@@ -5606,23 +5644,40 @@ static void TestNativeGlassBreakage()
     world.walls[3].overTexture = 510;
     world.walls[3].flags = 0x0051u;
     world.walls[3].nextWall = 1;
-    Require(objects.ApplyWallImpact(1, { 4096.0, 0.0, 0.0 }, 0),
+    const std::size_t firstStainedSprite = world.sprites.size();
+    Require(objects.ApplyWallImpact(1, { 4096.0, 0.0, 0.0 }, 0,
+                                    512, glassOwner->position.z, glassOwnerIndex),
             "stained glass breaks on impact");
     Require(world.walls[1].flags == 0 && world.walls[3].flags == 0,
             "stained glass clears blocking flags on both linked walls");
     Require(glassPieceCount() == afterOrdinary + 64,
             "stained glass emits a bounded palette-varied shard batch");
-    for (const BuildSprite &sprite : world.sprites)
-        if (sprite.status == 102 && sprite.texture >= 1031 && sprite.texture <= 1033)
-            Require(sprite.palette <= 7,
-                    "stained glass uses the stock low palette range");
+    std::int32_t stainedShardCount = 0;
+    for (std::size_t index = firstStainedSprite; index < world.sprites.size(); ++index)
+    {
+        const BuildSprite &sprite = world.sprites[index];
+        if (sprite.status != 102 || sprite.texture < 1031 || sprite.texture > 1033)
+            continue;
+        ++stainedShardCount;
+        Require(sprite.palette <= 7 && sprite.shade == -32 &&
+                    sprite.angle == 1536 && sprite.xVelocity >= 32 &&
+                    sprite.xVelocity <= 95 && sprite.zVelocity <= 0 &&
+                    sprite.zVelocity >= -2047 && sprite.owner == glassOwnerIndex,
+                "stained shards use TRAND palette 0..7, fixed shade, attack-relative angle and the wider lotsofcolourglass vertical range");
+    }
+    Require(stainedShardCount == 64,
+            "the entire bounded stained-glass batch retains distinct transient ownership and launch metadata");
 
     world.walls[0].texture = 703;
     world.walls[0].overTexture = -1;
     world.walls[0].flags = 1;
-    Require(objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0) &&
+    const std::size_t beforeWallLightShards = glassPieceCount();
+    Require(objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0,
+                                    512, glassOwner->position.z, glassOwnerIndex) &&
                 world.walls[0].texture == 704,
             "wall light changes to its busted tile");
+    Require(glassPieceCount() == beforeWallLightShards + 30,
+            "wall-light shattering uses the wall-fragment helper with its 30-piece count");
     world.sectors[0].ceilingTexture = 703;
     Require(objects.ApplyCeilingImpact(0) &&
                 world.sectors[0].ceilingTexture == 704,
