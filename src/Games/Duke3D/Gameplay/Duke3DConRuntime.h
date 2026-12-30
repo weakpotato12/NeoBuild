@@ -66,6 +66,32 @@ struct Duke3DActorMotion
     bool supported = true;
 };
 
+struct Duke3DConActorSaveState
+{
+    std::uint32_t spriteIndex = 0;
+    std::int32_t scriptTile = -1;
+    std::string action;
+    std::string ai;
+    std::string move;
+    Duke3DActorMotion motion;
+    std::int32_t count = 0;
+    std::int32_t actionCount = 0;
+    std::int32_t moveCount = 0;
+    std::uint32_t randomSeed = 1;
+    bool randomAnglePending = false;
+    bool terminated = false;
+    std::map<std::string, std::int32_t> variables;
+};
+
+struct Duke3DConRuntimeSaveState
+{
+    std::map<std::string, std::int32_t> globalVariables;
+    std::map<std::string, std::int32_t> playerVariables;
+    std::vector<Duke3DConActorSaveState> actors;
+    std::uint32_t randomSeed = 0x6d2b79f5u;
+    bool startupRun = false;
+};
+
 class Duke3DConRuntime final
 {
 public:
@@ -101,6 +127,11 @@ public:
     std::int32_t GetActorVariable(std::size_t spriteIndex,
                                   const std::string &name) const;
     std::int32_t GetPlayerVariable(const std::string &name) const;
+    Duke3DConRuntimeSaveState CaptureSaveState() const;
+    bool CanRestoreSaveState(const Duke3DConRuntimeSaveState &state,
+                             std::size_t spriteCount,
+                             std::string *error = nullptr) const;
+    void RestoreSaveState(const Duke3DConRuntimeSaveState &state);
     void ForgetActorState(std::size_t spriteIndex) noexcept;
     void TriggerActorKilled();
     void TriggerPickupCollected();
@@ -393,6 +424,7 @@ private:
     bool respawnItems_ = false;
     bool respawnInventory_ = false;
     std::map<std::string, std::int32_t> variables_;
+    std::map<std::string, std::int32_t> globalVariableDefaults_;
     std::map<std::string, std::int32_t> playerVariables_;
     std::map<std::string, std::int32_t> playerVariableDefaults_;
     std::map<std::string, std::int32_t> constants_;
