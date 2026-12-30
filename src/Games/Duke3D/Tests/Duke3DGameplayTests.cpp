@@ -3730,7 +3730,13 @@ static void TestScriptRuntime()
                 sharewareStartupRuntime.GetStartupSettings().runningFriction == 53200 &&
                 sharewareStartupRuntime.GetStartupSettings().maximumAmmo[0] == 200 &&
                 sharewareStartupRuntime.GetStartupSettings().maximumAmmo[1] == 50 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[2] == 50 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[3] == 50 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[4] == 50 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[5] == 999 &&
                 sharewareStartupRuntime.GetStartupSettings().maximumAmmo[6] == 10 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[7] == 999 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[8] == 999 &&
                 !sharewareStartupRuntime.GetStartupSettings().cameraShitable &&
                 sharewareStartupRuntime.GetStartupSettings().numFreezeBounces == 3 &&
                 !sharewareStartupRuntime.GetStartupSettings().freezerHurtsOwner &&
@@ -3746,6 +3752,13 @@ static void TestScriptRuntime()
                 stockStartupRuntime.GetStartupSettings().maximumArmor == 3 &&
                 stockStartupRuntime.GetStartupSettings().startingArmor == 0 &&
                 stockStartupRuntime.GetStartupSettings().maximumAmmo[0] == 17 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[1] == 16 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[2] == 18 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[3] == 19 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[4] == 20 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[5] == 21 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[6] == 22 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[7] == 23 &&
                 stockStartupRuntime.GetStartupSettings().maximumAmmo[8] == 24 &&
                 stockStartupRuntime.GetStartupSettings().cameraShitable &&
                 stockStartupRuntime.GetStartupSettings().numFreezeBounces == 4 &&

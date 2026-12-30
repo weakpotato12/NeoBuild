@@ -417,8 +417,13 @@ Actor-body native commands currently include:
 - `addammo WEAPON AMOUNT` adds ammunition to the weapon's mapped ammo pool;
   `addweapon WEAPON AMOUNT` unlocks that weapon and adds the same ammunition,
   selecting it when the current weapon is kick. Weapon indices follow the Duke
-  weapon enum; kick (0) has no ammo pool. Ammo is clamped to the player model's
-  current generic 999-unit pool limit, not the original per-weapon maxima.
+  weapon enum; kick (0) has no ammo pool. Ammunition is clamped to the
+  per-ammo limits parsed from `gamestartup`: shareware uses its eight declared
+  limits, while Atomic maps all nine modeled pools. Pistol and chaingun share
+  the bullet pool, so their limits are combined using the larger declared cap.
+  The player model applies a hard 999-unit safety ceiling; shareware-only
+  unrepresented pools retain that default rather than being assigned a
+  fabricated limit. Pickups and CON ammo commands use the same limits.
 - `addinventory TYPE AMOUNT` sets amounts for steroids (0), scuba (2),
   jetpack (4), night vision (7), first aid (9) and protective boots (10);
   armor (1) is additive, palette-specific keycards use type 6, and Holoduke
