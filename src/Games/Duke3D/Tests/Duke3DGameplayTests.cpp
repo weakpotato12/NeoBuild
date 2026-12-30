@@ -5172,8 +5172,9 @@ static void TestScriptRuntime()
     const std::int32_t userActorHealth = player.GetState().GetHealth();
     Require(actors.IsActor(userActorIndex) && actors.GetHealth(userActorIndex) == 20,
             "useractor declaration registers its matching live map sprite");
-    Require(actors.IsActorNotStayPut(userActorIndex),
-            "useractor type 1 does not acquire the stay-put sector restriction");
+    Require(actors.IsBadGuy(userActorIndex) &&
+                actors.IsActorNotStayPut(userActorIndex),
+            "useractor type 1 is hostile without the stay-put sector restriction");
     Require(userActorCon.RunActor(userActorIndex, 32000, 100.0),
             "useractor tile invokes its declared state program");
     std::int32_t userActorFrame = 0;
@@ -5203,8 +5204,9 @@ static void TestScriptRuntime()
                                              stayPutUserActorSource, &error),
             "type-2 useractor stay-put metadata parses");
     Require(actors.IsActor(stayPutUserActorIndex) &&
+                actors.IsBadGuy(stayPutUserActorIndex) &&
                 !actors.IsActorNotStayPut(stayPutUserActorIndex),
-            "badguyjunk initializes its spawn sector as the stay-put sector");
+            "badguyjunk remains hostile and initializes its spawn sector as the stay-put sector");
     Require(stayPutUserActorCon.RunActor(stayPutUserActorIndex, 32002, 100.0) &&
                 stayPutUserActorCon.GetActorVariable(stayPutUserActorIndex,
                     "stayput_condition_result") == 2,
