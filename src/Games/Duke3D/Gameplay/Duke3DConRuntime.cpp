@@ -1285,10 +1285,10 @@ bool Duke3DConRuntime::CanRestoreSaveState(
         if (error) *error = message;
         return false;
     };
-    if (state.globalVariables.size() > MaximumVariables ||
-        state.playerVariables.size() > MaximumVariables ||
+    if (state.globalVariables.size() + state.playerVariables.size() +
+            actorVariableDefaults_.size() > MaximumVariables ||
         state.actors.size() > spriteCount ||
-        variables_.size() + playerVariableDefaults_.size() +
+        globalVariableDefaults_.size() + playerVariableDefaults_.size() +
             actorVariableDefaults_.size() > MaximumVariables)
         return fail("CON save state exceeds the runtime variable or actor limit");
 
