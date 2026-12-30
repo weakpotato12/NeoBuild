@@ -68,6 +68,8 @@ placeholder values with values from data you are allowed to use:
 - `DUKE3D.WEAPONS`: optional weapon HUD, firing, projectile and impact tile IDs,
   plus an optional firing sound alias.
 - `DUKE3D.OBJECTS`: keycard doors, switches, breakable sprites and explosive barrels.
+  Breakable health `0` inherits the CON `GENERICIMPACTDAMAGE` startup value;
+  positive health values remain explicit per-object overrides.
 - `DUKE3D.TRAVERSAL`: water and ladder sector movement rules.
 - `DUKE3D.EPISODE`: starting map, level titles, par times and routed exits.
 - `DUKE3D.EDITION`: optional `auto`, `shareware`, `registered` or `atomic` selector.

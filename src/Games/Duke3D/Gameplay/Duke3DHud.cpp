@@ -3,7 +3,9 @@
 #include "Duke3DWeaponSystem.h"
 
 #include <Assets/BuildAssetManager.h>
+#include <Assets/BuildPaletteManager.h>
 #include <Core/BuildWorld.h>
+#include <Geometry/BuildSpriteSystem.h>
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +19,7 @@ constexpr std::uint32_t DigitalNumberTile = 2472;
 // The bottom bar is 34 pixels tall in the 320x200 layout.
 constexpr float StatusBarTop = 166.0f;
 constexpr std::uint32_t CrosshairTile = 2523;
+constexpr std::uint32_t TipTile = 2576;
 // Small 3x5 digit font; the two tiles after the digits are the colon after a
 // weapon slot number and the slash before the maximum.
 constexpr std::uint32_t ThreeByFiveTile = 3010;
@@ -145,7 +148,11 @@ void Duke3DHud::Render(const BuildGameImports &imports,
                        const Duke3DPlayerController *playerController,
                        float damageFlash,
                        std::uint8_t damageColor,
-                       bool gamePaused) const
+                       bool gamePaused,
+                       float paletteFlashAlpha,
+                       std::uint8_t paletteFlashRed,
+                       std::uint8_t paletteFlashGreen,
+                       std::uint8_t paletteFlashBlue) const
 {
     if (!imports.world || !imports.view) return;
 
@@ -172,6 +179,26 @@ void Duke3DHud::Render(const BuildGameImports &imports,
         view.DrawLine(inset, bottom, inset, inset, damageColor, thickness);
     }
 
+    if (paletteFlashAlpha > 0.0f)
+    {
+        const std::uint8_t paletteColor = imports.palette
+            ? imports.palette->FindNearestColor(
+                paletteFlashRed, paletteFlashGreen, paletteFlashBlue)
+            : static_cast<std::uint8_t>(
+                paletteFlashRed >= paletteFlashGreen &&
+                paletteFlashRed >= paletteFlashBlue ? 14 :
+                paletteFlashGreen >= paletteFlashBlue ? 10 : 9);
+        const float alpha = std::clamp(paletteFlashAlpha, 0.0f, 1.0f);
+        const float inset = 8.0f + (1.0f - alpha) * 12.0f;
+        const float right = std::max(inset, width - inset);
+        const float bottom = std::max(inset, height - inset);
+        const float thickness = 1.0f + alpha * 3.0f;
+        view.DrawLine(inset, inset, right, inset, paletteColor, thickness);
+        view.DrawLine(right, inset, right, bottom, paletteColor, thickness);
+        view.DrawLine(right, bottom, inset, bottom, paletteColor, thickness);
+        view.DrawLine(inset, bottom, inset, inset, paletteColor, thickness);
+    }
+
     if (showAutomap)
     {
         BuildAutomapOptions options;
@@ -196,7 +223,51 @@ void Duke3DHud::Render(const BuildGameImports &imports,
             throw std::runtime_error("Duke3D HUD requires the weapon system");
     }
 
-    if (weapons)
+    std::uint32_t tipTileToDraw = TipTile;
+    float tipX = 0.0f;
+    float tipY = 0.0f;
+    std::uint8_t tipPalette = 0;
+    std::int8_t tipShade = 0;
+    const std::int32_t tipIncrements = playerController
+        ? playerController->GetTipIncrements() : 0;
+    const bool showTip = tipIncrements > 0 && player.GetHealth() > 0;
+    if (showTip)
+    {
+        // The original table has 21 entries, although CON initializes the
+        // counter to 26. Clamp the initial lookup instead of reading past it.
+        constexpr std::int16_t TipYOffset[] = {
+            0, -8, -16, -32, -64, -84, -108, -108, -108, -108, -108,
+            -108, -108, -108, -108, -108, -96, -72, -64, -32, -16
+        };
+        const std::int32_t offsetIndex = std::clamp(tipIncrements, 0, 20);
+        const std::int32_t frame = std::clamp((26 - tipIncrements) >> 4, 0, 1);
+        const float cameraLook = static_cast<float>(world.camera.horizon - 100);
+        const float lookingArc = std::abs(cameraLook) / 9.0f -
+            static_cast<float>(playerController->GetHardLandingCounter()) * 8.0f;
+        const float horizonOffset = cameraLook / 16.0f;
+        const float logicalY = 240.0f +
+            static_cast<float>(TipYOffset[offsetIndex]) * 0.5f +
+            lookingArc - horizonOffset;
+
+        tipTileToDraw = TipTile + static_cast<std::uint32_t>(frame);
+        tipX = offsetX + 170.0f * scale;
+        tipY = offsetY + logicalY * scale;
+        const std::int32_t playerSpriteIndex = playerController->GetPlayerSpriteIndex();
+        const BuildSprite *playerSprite = imports.sprites && playerSpriteIndex >= 0
+            ? imports.sprites->Get(static_cast<std::size_t>(playerSpriteIndex)) : nullptr;
+        if (playerSprite)
+        {
+            tipShade = static_cast<std::int8_t>(std::min<int>(24, playerSprite->shade));
+            if (playerSprite->palette == 1)
+                tipPalette = 1;
+            else if (world.camera.sector >= 0 &&
+                     static_cast<std::size_t>(world.camera.sector) < world.sectors.size())
+                tipPalette = world.sectors[static_cast<std::size_t>(
+                    world.camera.sector)].floorPalette;
+        }
+    }
+
+    if (weapons && !showTip)
     {
         const std::int32_t weaponTile = weapons->GetHudTile();
         if (weaponTile >= 0)
@@ -324,6 +395,10 @@ void Duke3DHud::Render(const BuildGameImports &imports,
     drawKey(player.HasKeycard(Duke3DKeycard::Red), 23, StatusBarTop + 16.0f);
     drawKey(player.HasKeycard(Duke3DKeycard::Blue), 21, StatusBarTop + 23.0f);
     drawKey(player.HasKeycard(Duke3DKeycard::Yellow), 0, StatusBarTop + 30.0f);
+
+    if (showTip)
+        DrawTile(view, assets, tipTileToDraw, tipX, tipY, scale,
+                 tipPalette, tipShade);
 
     if (!message.empty())
         view.DrawText(12.0f, 12.0f, message, 31, false);

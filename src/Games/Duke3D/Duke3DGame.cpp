@@ -448,8 +448,22 @@ bool Duke3DGame::Initialize(const BuildGameImports &imports)
         std::transform(mapName.begin(), mapName.end(), mapName.begin(),
             [](unsigned char character) { return static_cast<char>(std::toupper(character)); });
         const std::size_t levelSeparator = mapName.find('L');
-        if (mapName.size() > 3 && mapName[0] == 'E' &&
-            levelSeparator > 1 && levelSeparator != std::string::npos)
+        if (level->volumeIndex >= 0 && level->volumeIndex < 4)
+        {
+            const std::string episodeKey = "CON_VOLUME_" +
+                std::to_string(level->volumeIndex);
+            if (std::find(episodeKeys.begin(), episodeKeys.end(), episodeKey) ==
+                episodeKeys.end())
+            {
+                episodeKeys.push_back(episodeKey);
+                const std::string &volumeName =
+                    conMetadata_.GetVolumeNames()[static_cast<std::size_t>(level->volumeIndex)];
+                episodes.emplace_back(volumeName.empty()
+                    ? "EPISODE " + std::to_string(level->volumeIndex + 1)
+                    : volumeName, level->mapName);
+            }
+        } else if (mapName.size() > 3 && mapName[0] == 'E' &&
+                   levelSeparator > 1 && levelSeparator != std::string::npos)
         {
             const std::string episodeKey = mapName.substr(0, levelSeparator);
             if (std::find(episodeKeys.begin(), episodeKeys.end(), episodeKey) ==
@@ -487,6 +501,7 @@ bool Duke3DGame::Initialize(const BuildGameImports &imports)
     if (episodes.empty())
         episodes.emplace_back("EPISODE 1", startingMap_);
     menu_.SetSharewareEdition(edition_ == Duke3DEdition::Shareware);
+    menu_.SetSkillNames(conMetadata_.GetSkillNames());
     menu_.SetEpisodes(std::move(episodes));
     menu_.OpenMain(false);
     if (edition_ == Duke3DEdition::Shareware || !LoadLogoAnimation())
@@ -763,6 +778,16 @@ bool Duke3DGame::LoadGameResources(std::string *error)
         if (error) *error = "invalid DUKE3D.EPISODE: " + episodeError;
         return false;
     }
+    std::string metadataError;
+    if (!conMetadata_.Load(*imports_, &metadataError))
+    {
+        if (error) *error = "invalid optional CON metadata: " + metadataError;
+        return false;
+    }
+    for (const Duke3DConMetadata::Level &metadataLevel : conMetadata_.GetLevels())
+        (void)episode_.ApplyConLevelMetadata(metadataLevel.mapName, metadataLevel.title,
+            metadataLevel.parSeconds, metadataLevel.designerSeconds,
+            metadataLevel.volumeIndex, metadataLevel.levelIndex);
     if (!episode_.GetStartMap().empty()) startingMap_ = episode_.GetStartMap();
 
     if (!imports_->assets->LoadTables("TABLES.DAT"))
@@ -813,7 +838,22 @@ bool Duke3DGame::LoadGameResources(std::string *error)
 
 bool Duke3DGame::LoadGameSounds(std::string *error)
 {
-    return imports_ && sounds_.Initialize(*imports_, error);
+    if (!imports_ || !sounds_.Initialize(*imports_, error))
+        return false;
+
+    sounds_.SetLegacyTitleMusicTrack(conMetadata_.GetTitleMusicTrack());
+    sounds_.SetLegacyEndMusicTrack(conMetadata_.GetEndMusicTrack());
+    for (std::size_t index = 0; index < episode_.GetLevelCount(); ++index)
+    {
+        const Duke3DEpisodeSystem::Level *level = episode_.GetLevelAt(index);
+        if (!level || level->volumeIndex < 0 || level->levelIndex < 0)
+            continue;
+        std::string track;
+        if (conMetadata_.GetMusicTrack(level->volumeIndex, level->levelIndex, track))
+            sounds_.SetLegacyMapMusicTrack(level->mapName, track);
+    }
+    if (error) error->clear();
+    return true;
 }
 
 void Duke3DGame::ApplySettings() noexcept
@@ -938,6 +978,30 @@ bool Duke3DGame::StartGameplaySystems()
         std::cerr << "Duke3D: map-event initialization failed\n";
     else
     {
+        actors_.SetWorldObjectSystem(&worldObjects_);
+        conRuntime_.SetPickupSystem(&pickups_);
+        conRuntime_.SetEpisodeSystem(&episode_);
+        const Duke3DConStartupSettings &startup = conRuntime_.GetStartupSettings();
+        if (startup.configured)
+        {
+            worldObjects_.SetGenericImpactDamage(startup.genericImpactDamage);
+            Duke3DPlayerState::AmmoArray ammoLimits{};
+            std::copy(startup.maximumAmmo.begin(), startup.maximumAmmo.end(),
+                      ammoLimits.begin());
+            player_.GetMutableState().ConfigureStartupLimits(
+                startup.maximumPlayerHealth, startup.maximumArmor,
+                startup.startingArmor, ammoLimits);
+            player_.SetStartupFriction(startup.runningFriction);
+            if (startup.atomicLayout)
+                player_.SetStartupGravity(startup.gravity);
+            weapons_.SetStartupBlastRadii(startup.blastRadii);
+        }
+        weapons_.SetStartupFreezeOptions(startup.numFreezeBounces,
+                                         startup.freezerHurtsOwner);
+        pickups_.SetRespawnOptions(settings_.respawnItems, startup.respawnItemTime);
+        conRuntime_.SetRespawnOptions(settings_.respawnMonsters,
+                                      settings_.respawnItems,
+                                      settings_.respawnInventory);
         actors_.SetConRuntime(&conRuntime_);
         worldSimulation_.SetMapEventSystem(&mapEvents_);
         player_.SetActorSystem(&actors_);
@@ -966,6 +1030,7 @@ void Duke3DGame::ShutdownGameplaySystems() noexcept
     weapons_.Shutdown();
     traversal_.Shutdown();
     actors_.SetConRuntime(nullptr);
+    actors_.SetWorldObjectSystem(nullptr);
     conRuntime_.Shutdown();
     shownConMessageSerial_ = 0;
     scripts_.Shutdown();
@@ -1051,6 +1116,7 @@ void Duke3DGame::QueueMapStart(const std::string &mapName,
     pendingMenuNeedsPresentation_ = true;
     pendingMenuResetGameFlow_ = resetGameFlow;
     pendingMenuCompleteRespawn_ = completeRespawn;
+    endingMusicStarted_ = false;
 
     std::string title = mapName;
     for (std::size_t index = 0; index < episode_.GetLevelCount(); ++index)
@@ -1077,6 +1143,7 @@ void Duke3DGame::QueueGameLoad(const std::string &path)
     pendingMenuNeedsPresentation_ = true;
     pendingMenuResetGameFlow_ = true;
     pendingMenuCompleteRespawn_ = false;
+    endingMusicStarted_ = false;
 
     menuMessage_.clear();
     menu_.OpenLoading("LOADING...", true);
@@ -1799,6 +1866,10 @@ void Duke3DGame::ProcessInput(const BuildInputEvent &event)
 
     if (!sessionStarted_) return;
 
+    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending ||
+        episode_.GetStage() == Duke3DEpisodeSystem::Stage::LevelEnding)
+        return;
+
     if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Intermission)
     {
         if (event.type == BuildInputEventType::KeyDown && !event.repeat &&
@@ -1976,6 +2047,32 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
         return;
     }
 
+    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::LevelEnding)
+    {
+        episode_.FixedUpdate(deltaSeconds);
+        sounds_.StopAllSounds();
+        player_.ClearInputState();
+        weapons_.ClearFireInput();
+        imports_->view->SetMouseCapture(false);
+        return;
+    }
+
+    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending)
+    {
+        if (!endingMusicStarted_)
+        {
+            sounds_.StopAllSounds();
+            std::string musicError;
+            (void)sounds_.PlayEndMusic(&musicError);
+            endingMusicStarted_ = true;
+        }
+        episode_.FixedUpdate(deltaSeconds);
+        sounds_.StopAllSounds();
+        player_.ClearInputState();
+        weapons_.ClearFireInput();
+        imports_->view->SetMouseCapture(false);
+        return;
+    }
     if (episode_.GetStage() != Duke3DEpisodeSystem::Stage::Playing) return;
 
     gameFlow_.FixedUpdate(deltaSeconds, player_.GetState().GetHealth(),
@@ -2027,6 +2124,10 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
     } else
         player_.FixedUpdate(deltaSeconds);
 
+    const std::int32_t stompTarget = player_.ConsumePendingStompTarget();
+    if (stompTarget >= 0)
+        (void)actors_.StompActor(static_cast<std::size_t>(stompTarget), player_);
+
     if (dmo_->GetMode() == BuildDemoSystem::Mode::Recording)
     {
         const BuildCamera &cameraAfter = imports_->world->camera;
@@ -2072,7 +2173,7 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
 
     weapons_.FixedUpdate(deltaSeconds);
     actors_.FixedUpdate(deltaSeconds, player_);
-    pickups_.FixedUpdate(player_);
+    pickups_.FixedUpdate(player_, deltaSeconds);
 
     const std::size_t killCount = actors_.GetKillCount();
     while (observedKillCount_ < killCount)
@@ -2096,6 +2197,13 @@ void Duke3DGame::FixedUpdate(double deltaSeconds)
 
     scripts_.FixedUpdate(deltaSeconds);
     conRuntime_.FixedUpdate();
+    if (episode_.ConsumePlayerRestartRequest())
+    {
+        const std::string currentMap = imports_->world->mapName;
+        player_.GetMutableState().StartNewGame();
+        QueueMapStart(currentMap, true, false);
+        return;
+    }
     if (conRuntime_.GetMessageSerial() != shownConMessageSerial_)
     {
         shownConMessageSerial_ = conRuntime_.GetMessageSerial();
@@ -2152,7 +2260,9 @@ void Duke3DGame::Render(const BuildGameFrameContext &context)
                     messageSecondsRemaining_ > 0.0 ? scripts_.GetMessage() : std::string(),
                     &weapons_, &player_, player_.GetDamageFlashAlpha(),
                     player_.GetDamageFlashColor(),
-                    gameFlow_.GetState() == Duke3DGameFlow::State::Paused && !menu_.IsOpen());
+                    gameFlow_.GetState() == Duke3DGameFlow::State::Paused && !menu_.IsOpen(),
+                    player_.GetPaletteFlashAlpha(), player_.GetPaletteFlashRed(),
+                    player_.GetPaletteFlashGreen(), player_.GetPaletteFlashBlue());
     }
 
     if (menu_.IsOpen())
@@ -2180,7 +2290,8 @@ void Duke3DGame::Render(const BuildGameFrameContext &context)
                 "PRESS ENTER TO RESTART", 31, false);
         return;
     }
-    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Intermission ||
+    if (episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending ||
+        episode_.GetStage() == Duke3DEpisodeSystem::Stage::Intermission ||
         episode_.GetStage() == Duke3DEpisodeSystem::Stage::Complete)
     {
         const BuildViewport &viewport = imports_->world->viewport;
@@ -2189,8 +2300,10 @@ void Duke3DGame::Render(const BuildGameFrameContext &context)
         const Duke3DEpisodeSystem::Level *level = episode_.GetCurrentLevel();
         const Duke3DEpisodeSystem::Stats &stats = episode_.GetStats();
         imports_->view->DrawText(centerX - 72.0f, centerY - 54.0f,
-            episode_.GetStage() == Duke3DEpisodeSystem::Stage::Complete
-                ? "EPISODE COMPLETE" : "LEVEL COMPLETE", 31, false);
+            episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending
+                ? "GAME ENDING" :
+                episode_.GetStage() == Duke3DEpisodeSystem::Stage::Complete
+                    ? "EPISODE COMPLETE" : "LEVEL COMPLETE", 31, false);
         if (level)
             imports_->view->DrawText(centerX - 90.0f, centerY - 30.0f,
                 level->title, 31, false);
@@ -2204,8 +2317,10 @@ void Duke3DGame::Render(const BuildGameFrameContext &context)
             imports_->view->DrawText(centerX - 90.0f, centerY + 42.0f,
                 "PAR " + std::to_string(level->parSeconds) + " SECONDS", 31, false);
         imports_->view->DrawText(centerX - 90.0f, centerY + 66.0f,
-            episode_.GetStage() == Duke3DEpisodeSystem::Stage::Complete
-                ? "ENTER TO START A NEW GAME" : "PRESS ENTER TO CONTINUE", 31, false);
+            episode_.GetStage() == Duke3DEpisodeSystem::Stage::Ending
+                ? "PLEASE WAIT" :
+                episode_.GetStage() == Duke3DEpisodeSystem::Stage::Complete
+                    ? "ENTER TO START A NEW GAME" : "PRESS ENTER TO CONTINUE", 31, false);
     }
 }
 
@@ -2217,7 +2332,8 @@ bool Duke3DGame::SaveGame(const std::string &path, std::string *error) const
         return false;
     }
     return saveSystem_.Save(*imports_, player_.GetState(), actors_, interactions_,
-                            pickups_, scripts_, worldSimulation_, worldObjects_, episode_, path, error);
+                            pickups_, scripts_, conRuntime_, worldSimulation_,
+                            worldObjects_, episode_, path, error);
 }
 
 bool Duke3DGame::LoadGame(const std::string &path, std::string *error)
@@ -2264,8 +2380,8 @@ bool Duke3DGame::LoadGame(const std::string &path, std::string *error)
             {
                 std::string restoreError;
                 restored = saveSystem_.Load(*imports_, player_.GetMutableState(), actors_,
-                    interactions_, pickups_, scripts_, worldSimulation_, worldObjects_,
-                    episode_, rollbackPath, &restoreError);
+                    interactions_, pickups_, scripts_, conRuntime_, worldSimulation_,
+                    worldObjects_, episode_, rollbackPath, &restoreError);
                 if (restored)
                 {
                     weapons_.ResetTransientState();
@@ -2327,7 +2443,7 @@ bool Duke3DGame::LoadGame(const std::string &path, std::string *error)
     }
 
     if (!saveSystem_.Load(*imports_, player_.GetMutableState(), actors_,
-                          interactions_, pickups_, scripts_, worldSimulation_,
+                          interactions_, pickups_, scripts_, conRuntime_, worldSimulation_,
                           worldObjects_, episode_, path, error))
     {
         const std::string loadError = error ? *error : "save data is invalid";

@@ -16,6 +16,7 @@
 #include "../Gameplay/Duke3DHud.h"
 #include "../Gameplay/Duke3DScriptRuntime.h"
 #include "../Gameplay/Duke3DConRuntime.h"
+#include "../Gameplay/Duke3DConMetadata.h"
 #include "../Gameplay/Duke3DDataFile.h"
 #include "../Gameplay/Duke3DSaveSystem.h"
 #include "../Gameplay/Duke3DSaveSlots.h"
@@ -113,6 +114,31 @@ static void TestPlayerState()
 
     Require(player.GetHealth() == 100, "player starts with full health");
     Require(player.GetArmor() == 0, "player starts without armor");
+    Duke3DPlayerState configuredPlayer;
+    Duke3DPlayerState::AmmoArray configuredAmmo{};
+    configuredAmmo.fill(999);
+    configuredAmmo[static_cast<std::size_t>(Duke3DAmmo::Bullets)] = 80;
+    configuredAmmo[static_cast<std::size_t>(Duke3DAmmo::Shells)] = 25;
+    configuredPlayer.ConfigureStartupLimits(125, 60, 15, configuredAmmo);
+    Require(configuredPlayer.GetMaximumHealth() == 125 &&
+                configuredPlayer.GetMaximumArmor() == 60 &&
+                configuredPlayer.GetHealth() == 125 &&
+                configuredPlayer.GetArmor() == 15,
+            "startup health, armor and starting armor are applied to a fresh loadout");
+    configuredPlayer.AddHealth(50);
+    configuredPlayer.SetArmor(90);
+    configuredPlayer.AddAmmo(Duke3DAmmo::Bullets, 100);
+    configuredPlayer.AddAmmo(Duke3DAmmo::Shells, 100);
+    Require(configuredPlayer.GetHealth() == 125 &&
+                configuredPlayer.GetArmor() == 60 &&
+                configuredPlayer.GetAmmo(Duke3DAmmo::Bullets) == 80 &&
+                configuredPlayer.GetAmmo(Duke3DAmmo::Shells) == 25,
+            "startup limits constrain health, armor and ammo pickups");
+    configuredPlayer.StartNewGame();
+    Require(configuredPlayer.GetHealth() == 125 &&
+                configuredPlayer.GetArmor() == 15 &&
+                configuredPlayer.GetAmmoLimit(Duke3DAmmo::Bullets) == 80,
+            "new game reset preserves startup limits and starting armor");
     Require(player.GetAmmo(Duke3DAmmo::Bullets) == 48, "player starts with pistol ammunition");
     Require(player.OwnsWeapon(Duke3DWeapon::Kick), "kick is available at the start");
     Require(player.OwnsWeapon(Duke3DWeapon::Pistol), "pistol is available at the start");
@@ -176,6 +202,29 @@ static void TestPlayerState()
     player.Damage(20, 0.1);
     Require(player.GetArmor() == 38 && player.GetHealth() == beforeFireDamage - 18,
             "damage model allows fire-like damage to bypass most armor");
+
+    player.AddInventory(Duke3DInventoryItem::Holoduke, 4000);
+    Require(player.GetInventoryCount(Duke3DInventoryItem::Holoduke) ==
+                Duke3DPlayerState::MaximumHolodukeTicks,
+            "Holoduke duration is capped at the original 2400-tic maximum");
+    Require(player.UseInventoryItem(Duke3DInventoryItem::Holoduke) &&
+                player.IsHolodukeDeployed() &&
+                player.GetInventoryCount(Duke3DInventoryItem::Holoduke) == 2400,
+            "Holoduke deployment starts its timer without consuming the duration");
+    player.UpdateTimedEffects(1.0 / 30.0);
+    Require(player.GetInventoryCount(Duke3DInventoryItem::Holoduke) == 2399 &&
+                player.IsHolodukeDeployed(),
+            "deployed Holoduke time is consumed at 30 Hz");
+    Require(player.UseInventoryItem(Duke3DInventoryItem::Holoduke) &&
+                !player.IsHolodukeDeployed() &&
+                player.GetInventoryCount(Duke3DInventoryItem::Holoduke) == 2399,
+            "turning off the Holoduke preserves its remaining duration");
+    Require(player.UseInventoryItem(Duke3DInventoryItem::Holoduke),
+            "remaining Holoduke time can be redeployed");
+    player.UpdateTimedEffects(80.0);
+    Require(!player.IsHolodukeDeployed() &&
+                player.GetInventoryCount(Duke3DInventoryItem::Holoduke) == 0,
+            "Holoduke deployment ends when its duration expires");
 }
 
 
@@ -796,6 +845,26 @@ static void TestPlayerFallReactions()
     {
         player.FixedUpdate(1.0 / 30.0);
     };
+    const BuildVector3 gravityTestPosition{ 0.0, 0.0, -100000.0 };
+    Require(player.TeleportTo(gravityTestPosition, 0, 0),
+            "player is placed safely above the floor for startup-gravity tests");
+    tick();
+    const double sharewareFallStep =
+        world.camera.position.z - gravityTestPosition.z;
+    Require(std::abs(sharewareFallStep - 80.0) < 0.001,
+            "shareware player fall retains gc-zero plus the original 80-unit step");
+    player.SetStartupGravity(176);
+    Require(player.TeleportTo(gravityTestPosition, 0, 0),
+            "player resets to the same height for Atomic gravity");
+    tick();
+    const double atomicFallStep =
+        world.camera.position.z - gravityTestPosition.z;
+    Require(std::abs(atomicFallStep - 256.0) < 0.001,
+            "Atomic gc changes the player fall step using the original gc-plus-80 rule");
+    player.SetStartupGravity(0);
+    Require(player.TeleportTo(gravityTestPosition, 0, 0),
+            "player returns to the shareware fall baseline before damage tests");
+
     const std::int64_t floorLimit =
         static_cast<std::int64_t>(world.sectors[0].floorZ) - 40 * 256;
     const double shortFallStart = static_cast<double>(floorLimit - 65600);
@@ -1187,6 +1256,55 @@ static void TestActorsWeaponsAndPickups()
     Require(imports.sprites->Get(static_cast<std::size_t>(pickupIndex))->texture == -1,
             "collected pickup is hidden without moving sprite indexes");
 
+    player.Damage(20);
+    BuildSprite respawningPickup;
+    respawningPickup.position = { 80.0, 0.0, 8192.0 };
+    respawningPickup.sector = 0;
+    respawningPickup.status = 1;
+    respawningPickup.texture = 51;
+    respawningPickup.extra = 17;
+    respawningPickup.xRepeat = 16;
+    respawningPickup.yRepeat = 16;
+    const std::int32_t respawningPickupIndex = imports.sprites->Create(respawningPickup);
+    Require(respawningPickupIndex >= 0, "owner-linked map pickup is created");
+    imports.sprites->Get(static_cast<std::size_t>(respawningPickupIndex))->owner =
+        static_cast<std::int16_t>(respawningPickupIndex);
+    pickups.SetRespawnOptions(true, 4);
+    Require(pickups.FixedUpdate(player, 0.0) == 1,
+            "enabled item respawn still collects the map-owned pickup");
+    BuildSprite *respawnMarker = imports.sprites->Get(
+        static_cast<std::size_t>(respawningPickupIndex));
+    Require(respawnMarker && respawnMarker->texture == 3190 &&
+                respawnMarker->owner == 51 && respawnMarker->extra == 4,
+            "collected map item becomes a red marker carrying its original tile and timer");
+    pickups.FixedUpdate(player, 1.0 / 26.0);
+    Require(respawnMarker->texture == 3190 && respawnMarker->extra == 3,
+            "item marker counts down on native 26 Hz tics");
+    pickups.FixedUpdate(player, 1.0 / 26.0);
+    Require(respawnMarker->texture == 3200 && respawnMarker->extra == 2,
+            "item marker changes to yellow at the halfway point");
+    pickups.FixedUpdate(player, 1.0 / 26.0);
+    Require(respawnMarker->texture == 3210 && respawnMarker->extra == 1,
+            "item marker changes to green in the final quarter");
+    pickups.FixedUpdate(player, 1.0 / 26.0);
+    Require(respawnMarker->texture == 51 &&
+                respawnMarker->owner == respawningPickupIndex &&
+                respawnMarker->extra == respawningPickup.extra &&
+                respawnMarker->zVelocity == 0,
+            "expired item marker restores the original tile, extra data and same sprite slot");
+    respawnMarker->sector = -1;
+
+    BuildSprite droppedPickup = respawningPickup;
+    droppedPickup.position.x = 700.0;
+    droppedPickup.owner = 0;
+    const std::int32_t droppedPickupIndex = imports.sprites->Create(droppedPickup);
+    Require(droppedPickupIndex >= 0, "player-owned dropped pickup is created");
+    pickups.SetRespawnOptions(true, 4);
+    pickups.FixedUpdate(player, 0.0);
+    BuildSprite *dropped = imports.sprites->Get(static_cast<std::size_t>(droppedPickupIndex));
+    Require(dropped && dropped->texture == 51 && dropped->owner == 0,
+            "player-owned dropped pickup does not enter the map-item respawn marker lifecycle");
+
     const auto createDefaultPickup = [&](std::int32_t tile, std::uint8_t palette,
                                          double x)
     {
@@ -1442,6 +1560,1599 @@ static void TestActorStateMachine()
     engine.Shutdown();
 }
 
+static void TestConDebrisAndGuts()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless CON debris test disables rendering");
+    Require(engine.Initialize(), "engine initializes for CON debris test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite parent;
+    parent.position = { 512.0, 0.0, 8192.0 };
+    parent.sector = 0;
+    parent.status = 1;
+    parent.texture = 32015;
+    parent.flags = 1;
+    parent.palette = 6;
+    parent.shade = -8;
+    parent.xRepeat = 32;
+    parent.yRepeat = 32;
+    parent.clipDistance = 32;
+    const std::int32_t parentIndex = imports.sprites->Create(parent);
+    Require(parentIndex >= 0, "CON debris parent sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for CON debris test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON debris test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON debris test");
+
+    const std::string source =
+        "gamevar effects_spawned 0 2\n"
+        "actor 32015 42\n"
+        "    ifvare effects_spawned 0\n"
+        "    {\n"
+        "        debris 32020 4\n"
+        "        guts 32030 3\n"
+        "        lotsofglass 5\n"
+        "        setvar effects_spawned 1\n"
+        "    }\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
+            "debris and guts commands compile with their two numeric operands");
+    actors.SetConRuntime(&runtime);
+
+    Require(!actors.CanSpawnConEffect(static_cast<std::size_t>(parentIndex),
+                                      32020, 65, false) &&
+                !actors.CanSpawnConGlass(static_cast<std::size_t>(parentIndex), 65),
+            "CON debris, guts and glass preflight enforce the per-command count cap");
+    const std::size_t initialSpriteCount = world.sprites.size();
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(world.sprites.size() == initialSpriteCount + 12,
+            "debris, guts and lotsofglass create the requested bounded transient sprites");
+
+    std::size_t debrisCount = 0;
+    std::size_t gutsCount = 0;
+    std::size_t glassCount = 0;
+    std::vector<std::size_t> particleIndices;
+    const std::int32_t expectedGutsOwner = player.GetPlayerSpriteIndex() >= 0
+        ? player.GetPlayerSpriteIndex() : parentIndex;
+    const std::uint8_t expectedGutsPalette =
+        actors.IsBadGuy(static_cast<std::size_t>(parentIndex)) && parent.palette == 6 ? 6 : 0;
+    for (std::size_t index = initialSpriteCount; index < world.sprites.size(); ++index)
+    {
+        const BuildSprite &particle = world.sprites[index];
+        if (particle.extra != INT16_MIN || particle.status != 102)
+            continue;
+        particleIndices.push_back(index);
+        if (particle.texture >= 32020 && particle.texture <= 32022)
+        {
+            ++debrisCount;
+            Require(particle.owner == parentIndex && particle.xRepeat >= 32 &&
+                        particle.xRepeat <= 47 && particle.zVelocity <= 0,
+                    "debris preserves parent ownership and source variation ranges");
+        } else if (particle.texture == 32030)
+        {
+            ++gutsCount;
+            Require(particle.owner == expectedGutsOwner && particle.shade == -32 &&
+                        particle.palette == expectedGutsPalette && particle.xRepeat == 32,
+                    "guts preserves player ownership, blood palette and actor repeat scaling");
+        } else if (particle.texture >= 1031 && particle.texture <= 1033)
+        {
+            ++glassCount;
+            Require(particle.owner == parentIndex && particle.palette == parent.palette &&
+                        particle.shade >= 0 && particle.shade <= 15 &&
+                        particle.xRepeat == 36 && particle.yRepeat == 36 &&
+                        particle.xVelocity >= 32 && particle.xVelocity <= 95 &&
+                        particle.zVelocity >= -2559 && particle.zVelocity <= -512,
+                    "lotsofglass uses GLASSPIECES tiles, 36x36 repeats, source palette and native velocity ranges");
+        }
+    }
+    Require(debrisCount == 4 && gutsCount == 3 && glassCount == 5,
+            "debris, guts and lotsofglass create their expected tile families");
+
+    const BuildVector3 initialPosition = world.sprites[particleIndices.front()].position;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    const BuildVector3 movedPosition = world.sprites[particleIndices.front()].position;
+    Require(std::abs(movedPosition.x - initialPosition.x) > 0.01 ||
+                std::abs(movedPosition.y - initialPosition.y) > 0.01 ||
+                std::abs(movedPosition.z - initialPosition.z) > 0.01,
+            "transient debris advances and rotates on fixed updates");
+
+    for (int step = 0; step < 45; ++step)
+        actors.FixedUpdate(0.1, player);
+    for (const std::size_t index : particleIndices)
+        Require(world.sprites[index].texture < 0 &&
+                    (world.sprites[index].flags & 0x8000u) != 0,
+                "debris and guts expire into reusable hidden transient sprite slots");
+
+    const std::size_t spriteCountAfterExpiry = world.sprites.size();
+    Require(actors.SpawnConGlass(static_cast<std::size_t>(parentIndex), 1) &&
+                world.sprites.size() == spriteCountAfterExpiry &&
+                world.sprites[particleIndices.front()].texture >= 1031 &&
+                world.sprites[particleIndices.front()].texture <= 1033,
+            "expired effect sprites are reused by lotsofglass without growing the world sprite list");
+
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestConNestedConditionParsing()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless nested-CON test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for nested-CON parsing test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite actor;
+    actor.position = { 512.0, 0.0, 8192.0 };
+    actor.sector = 0;
+    actor.status = 1;
+    actor.texture = 32042;
+    actor.flags = 1;
+    actor.xRepeat = 16;
+    actor.yRepeat = 32;
+    actor.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(actor);
+    Require(actorIndex >= 0, "nested-CON actor sprite is created");
+    BuildSprite symmetricActor = actor;
+    symmetricActor.texture = 32043;
+    symmetricActor.position.x += 256.0;
+    const std::int32_t symmetricActorIndex = imports.sprites->Create(symmetricActor);
+    Require(symmetricActorIndex >= 0, "symmetric-view CON actor sprite is created");
+    BuildSprite twelveViewActor = actor;
+    twelveViewActor.texture = 32044;
+    twelveViewActor.position.x += 512.0;
+    const std::int32_t twelveViewActorIndex = imports.sprites->Create(twelveViewActor);
+    Require(twelveViewActorIndex >= 0, "twelve-view CON actor sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for nested-CON parsing test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for nested-CON parsing test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for nested-CON parsing test");
+
+    std::string source = "gamevar nested_seen 0 2\nactor 32042 20\n";
+    constexpr std::size_t NestedConditions = 64;
+    for (std::size_t depth = 0; depth < NestedConditions; ++depth)
+        source += "    ifp palive {\n";
+    source += "        setvar nested_seen 1\n";
+    for (std::size_t depth = 0; depth < NestedConditions; ++depth)
+        source += "    }\n";
+    source += "enda\n";
+
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 source, &error),
+            "sixty-four nested CON conditional branches compile without false depth overflow");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "sixty-four-level CON nesting remains in the supported native subset");
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32042, 100.0),
+            "sixty-four-level CON conditional branches execute through actor preflight");
+    Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                     "nested_seen") == 1,
+            "the innermost command executes after all nested player predicates pass");
+
+    std::string excessiveNesting = "state excessive_nesting\n";
+    constexpr std::size_t ExcessiveConditions = 257;
+    for (std::size_t depth = 0; depth < ExcessiveConditions; ++depth)
+        excessiveNesting += "    ifp palive {\n";
+    excessiveNesting += "        addhealth 1\n";
+    for (std::size_t depth = 0; depth < ExcessiveConditions; ++depth)
+        excessiveNesting += "    }\n";
+    excessiveNesting += "ends\n";
+    Duke3DConRuntime excessiveRuntime;
+    Require(!excessiveRuntime.LoadFromText(imports, player, interactions, actors,
+                                           excessiveNesting, &error),
+            "excessive CON conditional nesting is rejected");
+    Require(error.find("conditional nesting limit exceeded") != std::string::npos,
+            "excessive CON nesting reports its bounded parser limit");
+
+    const std::string variableSource =
+        "betaname NeoBuild CON Test\n"
+        "action TEST_FACING 0 2 5 1 0\n"
+        "action TEST_SYMMETRIC 0 1 3 1 0\n"
+        "action TEST_TWELVE 0 1 7 1 0\n"
+        "gamevar math_value 20 0\n"
+        "gamevar copied_value 0 0\n"
+        "gamevar player_value 2 1\n"
+        "gamevar actor_value 3 2\n"
+        "gamevar frozen_value 7 0 4096\n"
+        "var source_value 4 0\n"
+        "gamevar generic_math 20 0\n"
+        "gamevar generic_copy 0 0\n"
+        "gamevar overflow_value 2147483647 0\n"
+        "gamevar random_value 0 0\n"
+        "gamevar random_from_var 0 0\n"
+        "gamevar cond_checks 0 0\n"
+        "gamevar cond_left 6 0\n"
+        "gamevar cond_right 2 0\n"
+        "gamevar unsigned_left -1 0\n"
+        "state variable_math\n"
+        "    subvar math_value 3\n"
+        "    mulvar math_value 2\n"
+        "    divvar math_value 3\n"
+        "    modvar math_value 4\n"
+        "    andvar math_value 7\n"
+        "    orvar math_value 8\n"
+        "    xorvar math_value 3\n"
+        "    sub generic_math 3\n"
+        "    mul generic_math 2\n"
+        "    div generic_math 3\n"
+        "    mod generic_math 4\n"
+        "    and generic_math 7\n"
+        "    or generic_math 8\n"
+        "    xor generic_math 3\n"
+        "    set generic_copy source_value\n"
+        "    add generic_copy source_value\n"
+        "    sub generic_copy source_value\n"
+        "    mul generic_copy source_value\n"
+        "    div generic_copy source_value\n"
+        "    mod generic_copy source_value\n"
+        "    and generic_copy source_value\n"
+        "    or generic_copy source_value\n"
+        "    xor generic_copy source_value\n"
+        "    addvar overflow_value 1\n"
+        "    randvar random_value 20\n"
+        "    randvarvar random_from_var source_value\n"
+        "    ife cond_left 6 addvar cond_checks 1\n"
+        "    ifge cond_left 6 addvar cond_checks 2\n"
+        "    ifle cond_right cond_left addvar cond_checks 4\n"
+        "    ifand cond_left 2 addvar cond_checks 8\n"
+        "    ifor cond_left 0 addvar cond_checks 16\n"
+        "    ifxor cond_left 7 addvar cond_checks 32\n"
+        "    ifboth cond_left cond_right addvar cond_checks 64\n"
+        "    ifeither cond_left 0 addvar cond_checks 128\n"
+        "    ifvara unsigned_left 1 addvar cond_checks 256\n"
+        "    ifvarvarbe cond_right cond_left addvar cond_checks 512\n"
+        "    setvarvar copied_value source_value\n"
+        "    addvarvar copied_value source_value\n"
+        "    subvarvar copied_value source_value\n"
+        "    mulvarvar copied_value source_value\n"
+        "    divvarvar copied_value source_value\n"
+        "    modvarvar copied_value source_value\n"
+        "    andvarvar copied_value source_value\n"
+        "    orvarvar copied_value source_value\n"
+        "    xorvarvar copied_value source_value\n"
+        "    addvar player_value 5\n"
+        "    setvar frozen_value 99\n"
+        "    setvar after_readonly_write 1\n"
+        "ends\n"
+        "gamestartup\n"
+        "    state variable_math\n"
+        "enda\n"
+        "actor 32042 20\n"
+        "    action TEST_FACING\n"
+        "    addvar actor_value 2\n"
+        "enda\n"
+        "actor 32043 20\n"
+        "    action TEST_SYMMETRIC\n"
+        "enda\n"
+        "actor 32044 20\n"
+        "    action TEST_TWELVE\n"
+        "enda\n";
+    Duke3DConRuntime variableRuntime;
+    Require(variableRuntime.LoadFromText(imports, player, interactions, actors,
+                                         variableSource, &error),
+            "CON variable flags and arithmetic commands compile");
+    Require(variableRuntime.GetBetaName() == "NeoBuild CON Test",
+            "native betaname declaration preserves its full line text");
+    actors.SetConRuntime(&variableRuntime);
+    variableRuntime.TriggerMapStart();
+    Require(variableRuntime.GetVariables().at("math_value") == 8,
+            "CON gamevars support subtract, multiply, divide, modulo and bitwise operators");
+    Require(variableRuntime.GetVariables().at("copied_value") == 0 &&
+            variableRuntime.GetVariables().at("generic_math") == 8 &&
+            variableRuntime.GetVariables().at("generic_copy") == 0,
+            "legacy and modern variable arithmetic, copy and bitwise operators execute");
+    Require(variableRuntime.GetVariables().at("overflow_value") == INT32_MIN,
+            "CON gamevar arithmetic wraps to signed 32-bit values");
+    Require(variableRuntime.GetVariables().at("cond_checks") == 1023,
+            "CON gamevar conditions support comparisons, unsigned bounds, bit tests and logical tests");
+    Require(variableRuntime.GetVariables().at("random_value") >= 0 &&
+            variableRuntime.GetVariables().at("random_value") <= 20 &&
+            variableRuntime.GetVariables().at("random_from_var") >= 0 &&
+            variableRuntime.GetVariables().at("random_from_var") <= 4,
+            "randvar and randvarvar assign inclusive bounded deterministic values");
+    Require(variableRuntime.GetPlayerVariable("player_value") == 7,
+            "per-player gamevars use isolated player storage");
+    Require(variableRuntime.GetVariables().at("frozen_value") == 7 &&
+            variableRuntime.GetVariables().find("after_readonly_write") ==
+                variableRuntime.GetVariables().end(),
+            "read-only gamevars reject script mutations");
+    Require(variableRuntime.RunActor(static_cast<std::size_t>(actorIndex),
+                                      32042, 100.0),
+            "actor-scoped gamevar command executes in actor context");
+    Require(variableRuntime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                              "actor_value") == 5,
+            "per-actor gamevars retain independent sprite-local values");
+    Require(variableRuntime.RunActor(static_cast<std::size_t>(symmetricActorIndex),
+                                      32043, 100.0),
+            "sixteen-angle CON action is initialized");
+    Require(variableRuntime.RunActor(static_cast<std::size_t>(twelveViewActorIndex),
+                                      32044, 100.0),
+            "twelve-angle CON action is initialized");
+    std::int32_t actionTile = -1;
+    bool mirroredActionView = true;
+    const BuildSprite &actionActor = world.sprites[static_cast<std::size_t>(actorIndex)];
+    world.camera.position = actionActor.position;
+    world.camera.position.x += 1000.0;
+    Require(variableRuntime.GetActorActionTile(static_cast<std::size_t>(actorIndex),
+                                               actionActor.texture, &actionTile,
+                                               &mirroredActionView) &&
+            actionTile == actionActor.texture && !mirroredActionView,
+            "five-view CON actions select their front-facing frame without mirroring");
+    const auto setCameraDirection = [&world](const BuildSprite &sprite,
+                                               std::int32_t angle)
+    {
+        constexpr double ViewDistance = 1000.0 / 16384.0;
+        world.camera.position.x = sprite.position.x +
+            static_cast<double>(world.sineTable[static_cast<std::size_t>((angle + 512) & 2047)]) *
+                ViewDistance;
+        world.camera.position.y = sprite.position.y +
+            static_cast<double>(world.sineTable[static_cast<std::size_t>(angle & 2047)]) *
+                ViewDistance;
+        world.camera.position.z = sprite.position.z;
+    };
+    const std::int32_t mirroredAngle = 1536;
+    setCameraDirection(actionActor, mirroredAngle);
+    Require(variableRuntime.GetActorActionTile(static_cast<std::size_t>(actorIndex),
+                                               actionActor.texture, &actionTile,
+                                               &mirroredActionView) &&
+            actionTile == actionActor.texture + 4 && mirroredActionView,
+            "five-view CON actions select the correct mirrored rear-quarter frame");
+
+    const BuildSprite &symmetricSprite =
+        world.sprites[static_cast<std::size_t>(symmetricActorIndex)];
+    setCameraDirection(symmetricSprite, 0);
+    Require(variableRuntime.GetActorActionTile(
+                static_cast<std::size_t>(symmetricActorIndex), symmetricSprite.texture,
+                &actionTile, &mirroredActionView) &&
+            actionTile == symmetricSprite.texture && mirroredActionView,
+            "four-view CON actions use the first mirrored diagonal tile");
+    setCameraDirection(symmetricSprite, 512);
+    Require(variableRuntime.GetActorActionTile(
+                static_cast<std::size_t>(symmetricActorIndex), symmetricSprite.texture,
+                &actionTile, &mirroredActionView) &&
+            actionTile == symmetricSprite.texture + 3 && !mirroredActionView,
+            "four-view CON actions use the rear-facing unmirrored tile");
+
+    const BuildSprite &twelveViewSprite =
+        world.sprites[static_cast<std::size_t>(twelveViewActorIndex)];
+    setCameraDirection(twelveViewSprite, 1195);
+    Require(variableRuntime.GetActorActionTile(
+                static_cast<std::size_t>(twelveViewActorIndex), twelveViewSprite.texture,
+                &actionTile, &mirroredActionView) &&
+            actionTile == twelveViewSprite.texture + 5 && mirroredActionView,
+            "seven-view CON actions use the mirrored twelfth-angle tile");
+
+    variableRuntime.ResetSaveState();
+    Require(variableRuntime.GetVariables().at("math_value") == 20 &&
+            variableRuntime.GetPlayerVariable("player_value") == 2 &&
+            variableRuntime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                             "actor_value") == 3,
+            "resetting CON save state restores global player and actor declaration defaults");
+    Require(!variableRuntime.GetActorActionTile(
+                static_cast<std::size_t>(actorIndex), actionActor.texture, &actionTile),
+            "resetting CON save state discards prior actor action and script counters");
+    variableRuntime.ResetSaveState(true);
+    variableRuntime.TriggerMapStart();
+    Require(variableRuntime.GetVariables().at("math_value") == 20,
+            "legacy-save reset marks gamestartup as completed so a later map start does not replay it");
+
+    Duke3DConRuntime invalidFlagsRuntime;
+    Require(!invalidFlagsRuntime.LoadFromText(
+                imports, player, interactions, actors,
+                "gamevar invalid_flags 0 32\n", &error),
+            "unknown gamevar flag bits fail closed");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestConRespawnHitag()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON respawn test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON respawn test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite source;
+    source.position = { 512.0, 0.0, 8192.0 };
+    source.sector = 0;
+    source.status = 1;
+    source.texture = 32043;
+    source.flags = 1;
+    source.xRepeat = 16;
+    source.yRepeat = 32;
+    source.clipDistance = 32;
+    source.hitag = 700;
+    const std::int32_t sourceIndex = imports.sprites->Create(source);
+    Require(sourceIndex >= 0, "tagged-respawn source actor is created");
+
+    BuildSprite actorMarker;
+    actorMarker.position = { 768.0, 0.0, 8192.0 };
+    actorMarker.sector = 0;
+    actorMarker.texture = 9;
+    actorMarker.flags = 0x8000u;
+    actorMarker.lotag = 700;
+    actorMarker.hitag = 32044;
+    const std::int32_t actorMarkerIndex = imports.sprites->Create(actorMarker);
+    Require(actorMarkerIndex >= 0, "matching map actor-respawn marker is created");
+
+    BuildSprite pickupMarker = actorMarker;
+    pickupMarker.position = { 1024.0, 0.0, 8192.0 };
+    pickupMarker.hitag = 51;
+    const std::int32_t pickupMarkerIndex = imports.sprites->Create(pickupMarker);
+    Require(pickupMarkerIndex >= 0, "matching map pickup-respawn marker is created");
+
+    BuildSprite multiplayerMarker = actorMarker;
+    multiplayerMarker.palette = 1;
+    multiplayerMarker.lotag = 700;
+    multiplayerMarker.hitag = 32044;
+    const std::int32_t multiplayerMarkerIndex =
+        imports.sprites->Create(multiplayerMarker);
+    Require(multiplayerMarkerIndex >= 0,
+            "palette-1 multiplayer-only respawn marker is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for CON respawn test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON respawn test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON respawn test");
+    Duke3DPickupSystem pickups;
+    Require(pickups.Initialize(imports),
+            "pickup system initializes for CON respawn test");
+
+    const std::string sourceText =
+        "actor 32043 20\n"
+        "    respawnhitag\n"
+        "enda\n"
+        "actor 32044 12\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 sourceText, &error),
+            "respawnhitag is parsed as a native zero-operand CON command");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "respawnhitag does not increase unsupported-command accounting");
+    actors.SetConRuntime(&runtime);
+
+    Require(runtime.RunActor(static_cast<std::size_t>(sourceIndex), 32043, 100.0),
+            "respawnhitag executes in its source actor context");
+    Require(world.sprites[static_cast<std::size_t>(actorMarkerIndex)].extra == 54 &&
+                world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].extra == 54 &&
+                world.sprites[static_cast<std::size_t>(multiplayerMarkerIndex)].extra == 53,
+            "respawnhitag activates matching single-player markers and skips palette-1 markers");
+
+    for (int tic = 0; tic < 12; ++tic)
+        actors.FixedUpdate(1.0 / 30.0, player);
+
+    const std::size_t respawnedActorIndex = static_cast<std::size_t>(
+        std::distance(world.sprites.begin(),
+            std::find_if(world.sprites.begin(), world.sprites.end(),
+                [actorMarkerIndex](const BuildSprite &sprite)
+                {
+                    return sprite.texture == 32044 &&
+                        sprite.owner == actorMarkerIndex &&
+                        (sprite.flags & 0x8000u) == 0;
+                })));
+    Require(respawnedActorIndex < world.sprites.size() &&
+                actors.IsActor(respawnedActorIndex) &&
+                actors.GetHealth(respawnedActorIndex) == 12,
+            "tagged respawn restores a registered actor with its configured health");
+    Require(world.sprites[static_cast<std::size_t>(actorMarkerIndex)].texture == 9 &&
+                world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].texture == 9 &&
+                world.sprites[static_cast<std::size_t>(actorMarkerIndex)].extra == 67 &&
+                world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].extra == 67 &&
+                world.sprites[static_cast<std::size_t>(multiplayerMarkerIndex)].extra == 53 &&
+                (world.sprites[static_cast<std::size_t>(actorMarkerIndex)].flags & 0x8000u) != 0 &&
+                (world.sprites[static_cast<std::size_t>(pickupMarkerIndex)].flags & 0x8000u) != 0,
+            "consumed markers retain their owner tile while palette-1 markers remain inactive");
+    Require(std::any_of(world.sprites.begin(), world.sprites.end(),
+                [pickupMarkerIndex](const BuildSprite &sprite)
+                {
+                    return sprite.texture == 51 &&
+                        sprite.owner == pickupMarkerIndex &&
+                        (sprite.flags & 0x8000u) == 0;
+                }) && pickups.IsPickupTile(51),
+            "tagged respawn also restores a normal collectible pickup sprite");
+
+    actors.SetConRuntime(nullptr);
+    pickups.Shutdown();
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestConTossWeapon()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON tossweapon test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON tossweapon test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for CON tossweapon test");
+    player.GetMutableState().UnlockWeapon(Duke3DWeapon::RPG);
+    Require(player.GetMutableState().SelectWeapon(Duke3DWeapon::RPG),
+            "RPG is selected for CON tossweapon test");
+
+    Duke3DPickupSystem pickups;
+    Require(pickups.Initialize(imports),
+            "pickup system initializes for CON tossweapon test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON tossweapon test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON tossweapon test");
+
+    BuildSprite actor;
+    actor.position = { 512.0, 0.0, 8192.0 };
+    actor.sector = 0;
+    actor.status = 1;
+    actor.texture = 32050;
+    actor.flags = 1;
+    actor.xRepeat = 16;
+    actor.yRepeat = 32;
+    actor.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(actor);
+    Require(actorIndex >= 0, "tossweapon source actor is created");
+
+    std::string source = "gamevar tossweapon_next 0 2\nactor 32050 20\n";
+    constexpr std::size_t TossCount = 8;
+    for (std::size_t index = 0; index < TossCount; ++index)
+        source += "    tossweapon\n";
+    source += "    setvar tossweapon_next 1\nenda\n";
+
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 source, &error),
+            "tossweapon parses as a native zero-operand CON command");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "tossweapon does not increase unsupported-command accounting");
+    runtime.SetPickupSystem(&pickups);
+    actors.SetConRuntime(&runtime);
+
+    const std::size_t playerSpriteIndex =
+        static_cast<std::size_t>(player.GetPlayerSpriteIndex());
+    Require(player.GetPlayerSpriteIndex() >= 0,
+            "player sprite exists for checkweapons drop ownership");
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32050, 128.0),
+            "tossweapon executes from the actor script");
+    Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                     "tossweapon_next") == 1,
+            "tossweapon consumes no operands and continues to the following statement");
+
+    const std::size_t weaponDrops = static_cast<std::size_t>(std::count_if(
+        world.sprites.begin(), world.sprites.end(),
+        [playerSpriteIndex](const BuildSprite &sprite)
+        {
+            return sprite.texture == 23 && sprite.owner ==
+                static_cast<std::int16_t>(playerSpriteIndex) &&
+                sprite.extra != INT16_MIN && (sprite.flags & 0x8000u) == 0;
+        }));
+    const std::size_t explosionEffects = static_cast<std::size_t>(std::count_if(
+        world.sprites.begin(), world.sprites.end(),
+        [playerSpriteIndex](const BuildSprite &sprite)
+        {
+            return sprite.texture == 1890 && sprite.owner ==
+                static_cast<std::int16_t>(playerSpriteIndex) &&
+                sprite.status == 99 && sprite.extra == INT16_MIN &&
+                (sprite.flags & 0x8000u) == 0;
+        }));
+    Require(weaponDrops + explosionEffects == TossCount,
+            "each tossweapon RNG result creates an RPG pickup or the original RPG explosion effect");
+    Require(weaponDrops > 0 && explosionEffects > 0,
+            "the deterministic tossweapon regression covers both checkweapons branches");
+    Require(pickups.IsPickupTile(23),
+            "dropped RPG sprites use the normal collectible pickup definition");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    pickups.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestConMikesnd()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON mikesnd test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON mikesnd test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for CON mikesnd test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON mikesnd test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON mikesnd test");
+
+    BuildSprite actor;
+    actor.position = { 512.0, 0.0, 8192.0 };
+    actor.sector = 0;
+    actor.status = 1;
+    actor.texture = 32051;
+    actor.flags = 1;
+    actor.xRepeat = 16;
+    actor.yRepeat = 32;
+    actor.clipDistance = 32;
+    actor.palette = 23;
+    actor.yVelocity = 17;
+    const std::int32_t actorIndex = imports.sprites->Create(actor);
+    Require(actorIndex >= 0, "mikesnd actor sprite is created");
+
+    const std::string source =
+        "definevolumename 0 \"L.A. MELTDOWN\"\n"
+        "defineskillname 1 \"LET'S ROCK\"\n"
+        "music 1 STALKER.MID DETHTOLL.MID\n"
+        "    STREETS.MID WATRWLD1.MID\n"
+        "gamevar mikesnd_next 0 2\n"
+        "actor 32051 20\n"
+        "    palfrom 24 16\n"
+        "    spritepal 17\n"
+        "    spritepal 19\n"
+        "    getlastpal\n"
+        "    pstomp\n"
+        "    endofgame 26\n"
+        "    mikesnd\n"
+        "    setvar mikesnd_next 1\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 source, &error),
+            "mikesnd parses as a native zero-operand CON command");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "palfrom, pstomp, getlastpal, endofgame and mikesnd are counted as supported");
+    Duke3DEpisodeSystem episode;
+    episode.BeginLevel("E1L1.MAP");
+    runtime.SetEpisodeSystem(&episode);
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32051, 128.0),
+            "mikesnd executes in the actor context even without an audio backend");
+    Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                     "mikesnd_next") == 1,
+            "mikesnd reads the sprite yVelocity sound id and continues to the next statement");
+    BuildSprite *paletteActor = imports.sprites->Get(
+        static_cast<std::size_t>(actorIndex));
+    Require(paletteActor && paletteActor->palette == 17,
+            "getlastpal restores the palette saved by the preceding spritepal command");
+    Require(actors.SetActorPalette(static_cast<std::size_t>(actorIndex), 20),
+            "actor palette can be changed before snapshot");
+    const std::vector<Duke3DActorSaveState> paletteState = actors.CaptureSaveState();
+    Require(actors.SetActorPalette(static_cast<std::size_t>(actorIndex), 21) &&
+                actors.RestoreSaveState(paletteState) &&
+                actors.RestoreActorPalette(static_cast<std::size_t>(actorIndex)) &&
+                paletteActor->palette == 17,
+            "previous sprite palette survives actor snapshot restoration");
+    Require(player.IsStomping(),
+            "pstomp binds the executing actor to a timed player knee sequence");
+    Require(player.GetPaletteFlashRemainingTicks() == 24 &&
+                player.GetPaletteFlashRed() == 16 &&
+                player.GetPaletteFlashGreen() == 0 &&
+                player.GetPaletteFlashBlue() == 0 &&
+                player.GetPaletteFlashAlpha() == 1.0f,
+            "palfrom defaults omitted RGB operands to zero for the stock two-argument form");
+    player.FixedUpdate(1.0 / 26.0);
+    Require(player.GetPaletteFlashRemainingTicks() == 23 &&
+                player.GetPaletteFlashAlpha() < 1.0f,
+            "palfrom timer advances at the native 26 Hz game tic");
+    for (int tick = 0; tick < 14; ++tick)
+        player.FixedUpdate(1.0 / 30.0);
+    const std::int32_t stompTarget = player.ConsumePendingStompTarget();
+    Require(stompTarget == actorIndex &&
+                actors.StompActor(static_cast<std::size_t>(stompTarget), player) &&
+                !actors.IsActor(static_cast<std::size_t>(stompTarget)),
+            "pstomp removes its still-near registered actor at the end of the knee sequence");
+    Require(episode.GetStage() == Duke3DEpisodeSystem::Stage::Ending,
+            "endofgame starts a delayed ending state");
+    episode.FixedUpdate(1.0);
+    Require(episode.GetStage() == Duke3DEpisodeSystem::Stage::Complete,
+            "endofgame countdown enters the episode-complete state");
+
+    Duke3DEpisodeSystem levelEpisode;
+    Require(levelEpisode.LoadFromText(
+                "start E1L1.MAP\n"
+                "level E1L1.MAP \"One\" 10 E1L2.MAP -\n"
+                "level E1L2.MAP \"Two\" 20 - -\n", &error),
+            "endoflevel runtime fixture provides a configured next map");
+    levelEpisode.BeginLevel("E1L1.MAP");
+    Duke3DConRuntime levelRuntime;
+    const std::string levelEndScript =
+        "actor 32051 20\n"
+        "    ifspritepal 19 break\n"
+        "    endoflevel 52\n"
+        "    setvar level_end_after 1\n"
+        "enda\n";
+    Require(levelRuntime.LoadFromText(imports, player, interactions, actors,
+                                      levelEndScript, &error) &&
+                levelRuntime.GetUnsupportedCommandCount() == 0,
+            "endoflevel compiles as a native one-operand command");
+    levelRuntime.SetEpisodeSystem(&levelEpisode);
+    actors.SetConRuntime(&levelRuntime);
+    Require(levelRuntime.RunActor(static_cast<std::size_t>(actorIndex), 32051, 128.0) &&
+                levelEpisode.GetStage() == Duke3DEpisodeSystem::Stage::LevelEnding,
+            "endoflevel requests the level transition without ending the episode");
+    Require(levelRuntime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                          "level_end_after") == 1,
+            "endoflevel returns control to the next instruction");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestConResetPlayer()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON resetplayer test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON resetplayer test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for CON resetplayer test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON resetplayer test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON resetplayer test");
+
+    BuildSprite actor;
+    actor.position = { 512.0, 0.0, 8192.0 };
+    actor.sector = 0;
+    actor.status = 1;
+    actor.texture = 32052;
+    actor.flags = 1;
+    actor.xRepeat = 16;
+    actor.yRepeat = 32;
+    actor.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(actor);
+    Require(actorIndex >= 0,
+            "resetplayer actor sprite is created");
+
+    const std::string source =
+        "gamevar resetplayer_after 0 2\n"
+        "actor 32052 20\n"
+        "    resetplayer\n"
+        "    setvar resetplayer_after 1\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 source, &error),
+            "resetplayer compiles as a native zero-operand command");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "resetplayer is counted as supported");
+
+    Duke3DEpisodeSystem episode;
+    episode.BeginLevel("E1L1.MAP");
+    runtime.SetEpisodeSystem(&episode);
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32052, 128.0),
+            "resetplayer executes in its actor context");
+    Require(episode.ConsumePlayerRestartRequest() &&
+                !episode.ConsumePlayerRestartRequest(),
+            "resetplayer raises a one-shot host restart request");
+    Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                     "resetplayer_after") == 0,
+            "resetplayer terminates the actor script before the next statement");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestConWackPlayer()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON wackplayer test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON wackplayer test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    const std::int32_t originalHorizon = world.camera.horizon;
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for CON wackplayer test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "interactions initialize for CON wackplayer test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON wackplayer test");
+
+    BuildSprite actor;
+    actor.position = { 512.0, 0.0, 8192.0 };
+    actor.sector = 0;
+    actor.status = 1;
+    actor.texture = 32053;
+    actor.flags = 1;
+    actor.xRepeat = 16;
+    actor.yRepeat = 32;
+    actor.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(actor);
+    Require(actorIndex >= 0, "wackplayer actor sprite is created");
+
+    const std::string source =
+        "gamevar wackplayer_after 0 2\n"
+        "actor 32053 20\n"
+        "    debug 314\n"
+        "    wackplayer\n"
+        "    setvar wackplayer_after 1\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 source, &error),
+            "wackplayer compiles as a native zero-operand command");
+    Require(runtime.GetUnsupportedCommandCount() == 0,
+            "debug and wackplayer are counted as supported");
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32053, 128.0),
+            "wackplayer executes from an actor context");
+    const std::vector<std::string> consoleLines = imports.console->GetLogLines();
+    Require(std::find(consoleLines.begin(), consoleLines.end(), "314") != consoleLines.end(),
+            "debug writes its numeric operand to the engine console");
+    Require(player.GetWackPlayerReturnTicks() == 9 &&
+                world.camera.horizon == originalHorizon + 64 &&
+                runtime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                         "wackplayer_after") == 1,
+            "wackplayer jolts the player horizon and starts the nine-tic recenter");
+
+    player.FixedUpdate(1.0 / 30.0);
+    Require(world.camera.horizon < originalHorizon + 64 &&
+                std::abs(world.camera.rollDegrees) > 0.0,
+            "wackplayer applies a deterministic screen-roll impulse and begins recentering");
+    for (int tic = 1; tic < 9; ++tic)
+        player.FixedUpdate(1.0 / 30.0);
+    Require(player.GetWackPlayerReturnTicks() == 0 &&
+                world.camera.horizon < originalHorizon + 8,
+            "wackplayer completes the native nine-tic horizon return");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestConOperate()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless CON operate test disables rendering");
+    Require(engine.Initialize(), "engine initializes for CON operate test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite sprite;
+    sprite.position = { 512.0, 0.0, 8192.0 };
+    sprite.sector = 0;
+    sprite.status = 1;
+    sprite.texture = 32041;
+    sprite.flags = 1;
+    sprite.xRepeat = 16;
+    sprite.yRepeat = 32;
+    sprite.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(sprite);
+    Require(actorIndex >= 0, "CON operate actor sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for CON operate test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON operate test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON operate test");
+
+    const std::string source =
+        "gamevar operate_ran 0 2\n"
+        "actor 32041 32\n"
+        "    operate\n"
+        "    setvar operate_ran 1\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
+            "stock operate command compiles without operands");
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 32041, 100.0),
+            "actor operate command executes in a valid untagged sector");
+    Require(runtime.GetActorVariable(static_cast<std::size_t>(actorIndex), "operate_ran") == 1,
+            "operate with no matching nearby sector continues the actor body without a false failure");
+    Require(!interactions.HasActiveMotion(),
+            "operate without a near operator does not activate unrelated world sectors");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestConAddKills()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless CON addkills test disables rendering");
+    Require(engine.Initialize(), "engine initializes for CON addkills test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    world.mapName = "E1L1";
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite sprite;
+    sprite.position = { 512.0, 0.0, 8192.0 };
+    sprite.sector = 0;
+    sprite.status = 1;
+    sprite.texture = 1682;
+    sprite.flags = 1;
+    sprite.xRepeat = 16;
+    sprite.yRepeat = 32;
+    sprite.clipDistance = 32;
+    const std::int32_t actorIndex = imports.sprites->Create(sprite);
+    Require(actorIndex >= 0, "stay-put CON actor sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for CON addkills test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON addkills test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON addkills test");
+    Require(actors.IsActor(static_cast<std::size_t>(actorIndex)) &&
+                !actors.IsActorNotStayPut(static_cast<std::size_t>(actorIndex)),
+            "built-in stay-put actor begins pinned to its spawn sector");
+
+    Duke3DEpisodeSystem episode;
+    episode.BeginLevel("E1L1");
+    const std::vector<Duke3DActorSaveState> pinnedState = actors.CaptureSaveState();
+    Require(pinnedState.size() == 1 && pinnedState.front().stayPutSector == 0,
+            "actor save state records the initial stay-put sector");
+
+    const std::string source =
+        "actor 1682 42\n"
+        "    addkills 5\n"
+        "    addkills -2\n"
+        "    addkills -8\n"
+        "    addkills 4\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
+            "stock addkills command compiles with signed numeric operands");
+    runtime.SetEpisodeSystem(&episode);
+    actors.SetConRuntime(&runtime);
+    Require(runtime.RunActor(static_cast<std::size_t>(actorIndex), 1682, 100.0),
+            "stock addkills command executes in the actor body");
+    Require(episode.GetStats().kills == 4,
+            "addkills adjusts the episode kill tally and clamps negative totals at zero");
+    Require(actors.IsActorNotStayPut(static_cast<std::size_t>(actorIndex)),
+            "addkills releases the executing actor's stay-put marker");
+    Require(actors.GetKillCount() == 0 && player.GetState().GetScore() == 0,
+            "addkills does not synthesize an actor death, kill event or kill bonus");
+
+    const std::vector<Duke3DActorSaveState> releasedState = actors.CaptureSaveState();
+    Require(releasedState.front().stayPutSector == -1,
+            "released actorstayput state is included in actor save capture");
+    Require(actors.RestoreSaveState(pinnedState) &&
+                !actors.IsActorNotStayPut(static_cast<std::size_t>(actorIndex)),
+            "actor save restoration reinstates the original stay-put marker");
+    Require(actors.RestoreSaveState(releasedState) &&
+                actors.IsActorNotStayPut(static_cast<std::size_t>(actorIndex)),
+            "actor save restoration preserves the addkills stay-put override");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestConActorSpawn()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless CON actor-spawn test disables rendering");
+    Require(engine.Initialize(), "engine initializes for CON actor-spawn test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite parent;
+    parent.position = { 512.0, 0.0, 8192.0 };
+    parent.sector = 0;
+    parent.status = 1;
+    parent.texture = 32005;
+    parent.flags = 1;
+    parent.xRepeat = 16;
+    parent.yRepeat = 32;
+    parent.clipDistance = 32;
+    const std::int32_t parentIndex = imports.sprites->Create(parent);
+    Require(parentIndex >= 0, "CON actor-spawn parent sprite is created");
+    BuildSprite furthestActor = parent;
+    furthestActor.position.x += 512.0;
+    furthestActor.texture = 32008;
+    const std::int32_t furthestActorIndex = imports.sprites->Create(furthestActor);
+    Require(furthestActorIndex >= 0, "furthestdir actor sprite is created");
+    BuildSprite lookingActor = parent;
+    lookingActor.position.x += 768.0;
+    lookingActor.texture = 32009;
+    const std::int32_t lookingActorIndex = imports.sprites->Create(lookingActor);
+    Require(lookingActorIndex >= 0, "legacy looking actor sprite is created");
+    BuildSprite fleeingActor = parent;
+    fleeingActor.position = furthestActor.position;
+    fleeingActor.texture = 32010;
+    const std::int32_t fleeingActorIndex = imports.sprites->Create(fleeingActor);
+    Require(fleeingActorIndex >= 0, "legacy fleeplayer actor sprite is created");
+    BuildSprite stoppedActor = parent;
+    stoppedActor.position.y += 256.0;
+    stoppedActor.texture = 32011;
+    const std::int32_t stoppedActorIndex = imports.sprites->Create(stoppedActor);
+    Require(stoppedActorIndex >= 0, "explicit zero-speed move actor sprite is created");
+    BuildSprite spinActor = parent;
+    spinActor.position.x += 1280.0;
+    spinActor.texture = 32012;
+    const std::int32_t spinActorIndex = imports.sprites->Create(spinActor);
+    Require(spinActorIndex >= 0, "integer-sine spin actor sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for CON actor-spawn test");
+    world.camera.position = { 0.0, 0.0, 8192.0 };
+    world.camera.sector = 0;
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "world interactions initialize for CON actor-spawn test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON actor-spawn test");
+
+    const std::string source =
+        "gamevar child_spawned 0 2\n"
+        "gamevar child_owner_matched 0 2\n"
+        "actor 32005 42\n"
+        "    ifvare child_spawned 0\n"
+        "    {\n"
+        "        spawn 32006\n"
+        "        setvar child_spawned 1\n"
+        "    }\n"
+        "enda\n"
+        "actor 32006 30\n"
+        "    ifspawnedby 32005 setvar child_owner_matched 1\n"
+        "    strength 12\n"
+        "enda\n"
+        "action LEGACY_IDLE\n"
+        "action LEGACY_STATIC -20 0 5 1 1\n"
+        "move LEGACY_STOPPED\n"
+        "move FURTHEST_MOVE 0 0\n"
+        "move SPIN_STOP 0 0\n"
+        "actor 32008 20 LEGACY_IDLE FURTHEST_MOVE furthestdir\n"
+        "enda\n"
+        "actor 32009 20 LEGACY_STATIC LEGACY_STOPPED looking\n"
+        "enda\n"
+        "actor 32010 20 LEGACY_IDLE LEGACY_STOPPED fleeplayer\n"
+        "enda\n"
+        "actor 32011 20 LEGACY_IDLE LEGACY_STOPPED\n"
+        "enda\n"
+        "actor 32012 20 LEGACY_IDLE SPIN_STOP spin\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
+            "CON actor-spawn definitions compile and register all three actor tiles");
+    actors.SetConRuntime(&runtime);
+
+    const std::int32_t transientVisualIndex =
+        actors.SpawnConSprite(static_cast<std::size_t>(parentIndex), 32007);
+    Require(transientVisualIndex >= 0 &&
+                world.sprites[static_cast<std::size_t>(transientVisualIndex)].extra == INT16_MIN,
+            "a transient decorative spawn exists before the persistent actor spawn");
+    const std::size_t spriteCountBeforeSpawn = world.sprites.size();
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(world.sprites.size() == spriteCountBeforeSpawn + 1,
+            "CON spawn creates a gameplay actor during the parent update");
+    const std::size_t childIndex = static_cast<std::size_t>(transientVisualIndex);
+    const BuildSprite &child = world.sprites[childIndex];
+    Require(child.texture == 32006 &&
+                child.owner == static_cast<std::int16_t>(parentIndex) &&
+                child.extra != INT16_MIN && child.status == 1 &&
+                (child.flags & 1u) != 0,
+            "spawned gameplay actor retains owner metadata and normal actor registration flags");
+    Require(actors.IsActor(childIndex) && actors.GetHealth(childIndex) == 30,
+            "spawned actor receives its registered health and joins the actor system after the update");
+    const std::size_t shiftedVisualIndex =
+        static_cast<std::size_t>(transientVisualIndex) + 1;
+    Require(world.sprites[shiftedVisualIndex].texture == 32007 &&
+                world.sprites[shiftedVisualIndex].extra == INT16_MIN,
+            "inserting the persistent actor preserves the transient visual and its shifted index");
+
+    const std::vector<Duke3DActorSaveState> beforeChildUpdate = actors.CaptureSaveState();
+    const auto savedChild = std::find_if(beforeChildUpdate.begin(), beforeChildUpdate.end(),
+        [childIndex](const Duke3DActorSaveState &entry)
+        { return entry.spriteIndex == childIndex; });
+    Require(savedChild != beforeChildUpdate.end() && savedChild->baseTile == 32006,
+            "spawned gameplay actor is included in actor save-state capture");
+
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(runtime.GetActorVariable(childIndex, "child_owner_matched") == 1 &&
+                actors.GetHealth(childIndex) == 12,
+            "spawned actor runs its own CON script on the next update with ifspawnedby context");
+    const std::vector<Duke3DActorSaveState> afterChildUpdate = actors.CaptureSaveState();
+    const auto updatedChild = std::find_if(afterChildUpdate.begin(), afterChildUpdate.end(),
+        [childIndex](const Duke3DActorSaveState &entry)
+        { return entry.spriteIndex == childIndex; });
+    Require(updatedChild != afterChildUpdate.end() && updatedChild->health == 12,
+            "spawned actor script health changes are retained by actor save-state capture");
+
+    Duke3DActorMotion spinMotionBefore;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(spinActorIndex),
+                                   &spinMotionBefore) && spinMotionBefore.spin,
+            "legacy spin flag is active before integer sine-table verification");
+    const std::int32_t initialSpinCounter = spinMotionBefore.moveCounter;
+    const std::int32_t initialSpinAngle =
+        static_cast<std::int32_t>(world.sprites[static_cast<std::size_t>(spinActorIndex)].angle) & 2047;
+    Duke3DActorMotion furthestMotionBefore;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(furthestActorIndex),
+                                   &furthestMotionBefore),
+            "furthestdir movement counter is available before the cadence test");
+    const std::int32_t initialMoveCounter = furthestMotionBefore.moveCounter;
+    for (std::size_t tic = 0; tic < 40; ++tic)
+        actors.FixedUpdate(1.0 / 30.0, player);
+    Require(world.sprites[static_cast<std::size_t>(furthestActorIndex)].owner ==
+                static_cast<std::int16_t>(player.GetPlayerSpriteIndex()),
+            "furthestdir assigns the player sprite as the actor owner on its decision tic");
+    Duke3DActorMotion lookingMotion;
+    std::int32_t lookingActionTile = -1;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(lookingActorIndex),
+                                   &lookingMotion) && lookingMotion.facePlayer &&
+                runtime.GetActorActionTile(static_cast<std::size_t>(lookingActorIndex),
+                                           32009, &lookingActionTile) &&
+                lookingActionTile == 31993,
+            "zero-frame five-view action resolves to one static directional tile");
+    Require(lookingMotion.facePlayer,
+            "legacy looking flag is accepted and resolves to the bounded player-facing turn");
+    Duke3DConRuntime invalidActionRuntime;
+    const std::string negativeActionSource = "action INVALID_ACTION 0 -1 5 1 1\n";
+    Require(!invalidActionRuntime.LoadFromText(imports, player, interactions, actors,
+                                               negativeActionSource, &error),
+            "negative action frame counts remain invalid");
+    Duke3DActorMotion fleeingMotion;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(fleeingActorIndex),
+                                   &fleeingMotion) && fleeingMotion.fleeEnemy,
+            "legacy fleeplayer flag resolves to the single-player flee behavior");
+    const BuildSprite &fleeingSprite =
+        world.sprites[static_cast<std::size_t>(fleeingActorIndex)];
+    const BuildSprite &furthestSprite =
+        world.sprites[static_cast<std::size_t>(furthestActorIndex)];
+    Require(fleeingSprite.angle == furthestSprite.angle &&
+                fleeingSprite.angle == 1024,
+            "fleeenemy and furthestdir share the original 32-tic half-turn phase");
+    Require(fleeingSprite.owner == -1 &&
+                furthestSprite.owner == static_cast<std::int16_t>(player.GetPlayerSpriteIndex()),
+            "only furthestdir assigns the player as owner; fleeenemy leaves ownership unchanged");
+    Duke3DActorMotion furthestMotion;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(furthestActorIndex),
+                                   &furthestMotion) && furthestMotion.moveCounter == initialMoveCounter + 40,
+            "the movement counter advances once after each completed actor CON update");
+    std::int32_t expectedSpinAngle = initialSpinAngle;
+    for (std::int32_t tic = initialSpinCounter + 1;
+         tic <= initialSpinCounter + 40; ++tic)
+    {
+        const std::size_t phase = static_cast<std::size_t>((tic << 3) & 2047);
+        expectedSpinAngle = (expectedSpinAngle + (world.sineTable[phase] >> 6)) & 2047;
+    }
+    Require((static_cast<std::int32_t>(world.sprites[static_cast<std::size_t>(spinActorIndex)].angle) & 2047) ==
+                expectedSpinAngle,
+            "spin advances from the shared BUILD sine table with the original integer >> 6 step");
+    Duke3DActorMotion stoppedMotion;
+    Require(runtime.GetActorMotion(static_cast<std::size_t>(stoppedActorIndex),
+                                   &stoppedMotion) &&
+                stoppedMotion.horizontalSpeed == 0 && stoppedMotion.verticalSpeed == 0 &&
+                !stoppedMotion.accelerateHorizontal && !stoppedMotion.accelerateVertical,
+            "an explicitly selected zero-speed move keeps the actor motor active for deceleration");
+
+    const std::vector<BuildSprite> savedWorldSprites = world.sprites;
+    actors.ResetTransientState();
+    world.sprites.erase(world.sprites.begin() +
+                        static_cast<std::ptrdiff_t>(childIndex));
+    Require(actors.BuildActorsFromMap() == 6 &&
+                actors.IsActor(static_cast<std::size_t>(furthestActorIndex)) &&
+                actors.IsActor(static_cast<std::size_t>(lookingActorIndex)) &&
+                actors.IsActor(static_cast<std::size_t>(fleeingActorIndex)),
+            "map actor reconstruction keeps every authored actor and excludes the runtime-spawned child");
+    world.sprites = savedWorldSprites;
+    Require(actors.RestoreSaveState(afterChildUpdate) &&
+                actors.IsActor(childIndex) && actors.GetHealth(childIndex) == 12,
+            "actor save restoration rebuilds spawned actor records from the saved persistent sprites");
+
+
+    const std::string moneySource =
+        "actor 32005 42\n"
+        "    money 3\n"
+        "enda\n";
+    Duke3DConRuntime moneyRuntime;
+    Require(moneyRuntime.LoadFromText(imports, player, interactions, actors,
+                                      moneySource, &error),
+            "CON money scatter script compiles");
+    actors.SetConRuntime(&moneyRuntime);
+    const std::size_t moneyBefore = static_cast<std::size_t>(std::count_if(
+        world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.texture == 1233 && sprite.status == 102; }));
+    Require(moneyRuntime.RunActor(static_cast<std::size_t>(parentIndex), 32005, 512.0),
+            "CON money command executes for a registered actor");
+    const std::size_t moneyAfter = static_cast<std::size_t>(std::count_if(
+        world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.texture == 1233 && sprite.status == 102; }));
+    Require(moneyAfter == moneyBefore + 3,
+            "money creates the requested number of bounded transient money sprites");
+    const auto moneyVisual = std::find_if(world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.texture == 1233 && sprite.status == 102; });
+    Require(moneyVisual != world.sprites.end() && moneyVisual->shade == -32 &&
+                moneyVisual->xRepeat == 8 && moneyVisual->yRepeat == 8 &&
+                moneyVisual->extra == INT16_MIN &&
+                (moneyVisual->flags & ~12u) == 0,
+            "money visuals use the stock MONEY appearance and transient-pool ownership");
+
+    const std::string mailPaperSource =
+        "actor 32005 42\n"
+        "    mail 2\n"
+        "    paper 4\n"
+        "enda\n";
+    Duke3DConRuntime mailPaperRuntime;
+    Require(mailPaperRuntime.LoadFromText(imports, player, interactions, actors,
+                                          mailPaperSource, &error) &&
+                mailPaperRuntime.GetUnsupportedCommandCount() == 0,
+            "CON mail and paper scatter commands compile without unsupported instructions");
+    actors.SetConRuntime(&mailPaperRuntime);
+    const auto countScatterSprites = [&world](std::int32_t tile)
+    {
+        return static_cast<std::size_t>(std::count_if(
+            world.sprites.begin(), world.sprites.end(),
+            [tile](const BuildSprite &sprite)
+            { return sprite.texture == tile && sprite.status == 102; }));
+    };
+    const std::size_t mailBefore = countScatterSprites(4410);
+    const std::size_t paperBefore = countScatterSprites(4460);
+    Require(mailPaperRuntime.RunActor(static_cast<std::size_t>(parentIndex),
+                                      32005, 512.0),
+            "CON mail and paper commands execute for a registered actor");
+    Require(countScatterSprites(4410) == mailBefore + 2 &&
+                countScatterSprites(4460) == paperBefore + 4,
+            "mail and paper create their requested counts using original tile IDs");
+    const auto mailVisual = std::find_if(world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.texture == 4410 && sprite.status == 102; });
+    const auto paperVisual = std::find_if(world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        { return sprite.texture == 4460 && sprite.status == 102; });
+    Require(mailVisual != world.sprites.end() && paperVisual != world.sprites.end() &&
+                mailVisual->shade == -32 && paperVisual->shade == -32 &&
+                mailVisual->xRepeat == 8 && mailVisual->yRepeat == 8 &&
+                paperVisual->xRepeat == 8 && paperVisual->yRepeat == 8 &&
+                mailVisual->extra == INT16_MIN && paperVisual->extra == INT16_MIN &&
+                (mailVisual->flags & ~12u) == 0 &&
+                (paperVisual->flags & ~12u) == 0,
+            "mail and paper share the stock scatter appearance and transient-pool ownership");
+
+    Duke3DConRuntime invalidScatterRuntime;
+    Require(!invalidScatterRuntime.LoadFromText(imports, player, interactions, actors,
+        "actor 32005 42\n paper 65\n enda\n", &error),
+        "CON scatter count is rejected above the bounded 64-item limit");
+
+
+    const BuildCamera cameraBeforeSleepTest = world.camera;
+    const std::string sleepSource =
+        "gamevar sleep_started 0 2\n"
+        "gamevar sleep_updates 0 2\n"
+        "actor 32005 42\n"
+        "    addvar sleep_updates 1\n"
+        "    ifvare sleep_started 0\n"
+        "    {\n"
+        "        sleeptime 2\n"
+        "        setvar sleep_started 1\n"
+        "    }\n"
+        "enda\n";
+    Duke3DConRuntime sleepRuntime;
+    Require(sleepRuntime.LoadFromText(imports, player, interactions, actors,
+                                      sleepSource, &error),
+            "CON sleeptime actor script compiles");
+    actors.SetConRuntime(&sleepRuntime);
+    world.camera.position.x = 100000.0;
+    world.camera.position.y = 100000.0;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(actors.GetActorSleepTimerTicks(static_cast<std::size_t>(parentIndex)) == 2 &&
+                !actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)),
+            "sleeptime arms a positive actor-local tic countdown");
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(actors.GetActorSleepTimerTicks(static_cast<std::size_t>(parentIndex)) == 1 &&
+                sleepRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                              "sleep_updates") == 2,
+            "sleeptime decrements on the 30 Hz actor tic");
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)) &&
+                sleepRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                              "sleep_updates") == 2,
+            "the last sleep tic moves the actor into its sleeping state before script execution");
+    const std::vector<Duke3DActorSaveState> sleepingSave = actors.CaptureSaveState();
+    const auto savedSleepingActor = std::find_if(sleepingSave.begin(), sleepingSave.end(),
+        [parentIndex](const Duke3DActorSaveState &saved)
+        { return saved.spriteIndex == static_cast<std::size_t>(parentIndex); });
+    Require(savedSleepingActor != sleepingSave.end() && savedSleepingActor->sleeping,
+            "sleep state is included in actor save snapshots");
+    world.camera.position = {
+        world.sprites[static_cast<std::size_t>(parentIndex)].position.x,
+        world.sprites[static_cast<std::size_t>(parentIndex)].position.y,
+        world.sprites[static_cast<std::size_t>(parentIndex)].position.z - 38.0 * 256.0
+    };
+    world.camera.sector = 0;
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(!actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)) &&
+                sleepRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                              "sleep_updates") == 3,
+            "a sleeping actor wakes when the player is close and visible");
+    Require(actors.RestoreSaveState(sleepingSave) &&
+                actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)),
+            "actor save restoration preserves a sleeping actor");
+    Require(actors.SetActorSleepTime(static_cast<std::size_t>(parentIndex), 0) &&
+                !actors.IsActorSleeping(static_cast<std::size_t>(parentIndex)),
+            "zero sleeptime clears the actor sleep state");
+    world.camera = cameraBeforeSleepTest;
+
+    const std::string pkickSource =
+        "gamevar pkick_seen 0 2\n"
+        "actor 32005 42\n"
+        "    pkick\n"
+        "    ifp pkicking setvar pkick_seen 1\n"
+        "enda\n";
+    Duke3DConRuntime pkickRuntime;
+    Require(pkickRuntime.LoadFromText(imports, player, interactions, actors,
+                                      pkickSource, &error),
+            "CON pkick and ifp pkicking script compiles");
+    actors.SetConRuntime(&pkickRuntime);
+    Require(pkickRuntime.RunActor(static_cast<std::size_t>(parentIndex), 32005, 512.0) &&
+                player.IsQuickKicking() &&
+                pkickRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                              "pkick_seen") == 1,
+            "pkick starts the timed quick-kick state visible to ifp pkicking");
+    for (int tic = 0; tic < 5; ++tic)
+        player.FixedUpdate(1.0 / 30.0);
+    Require(player.IsQuickKicking() && !player.ConsumeQuickKickAttack(),
+            "quick kick does not emit its hit before eight tics remain");
+    player.FixedUpdate(1.0 / 30.0);
+    Require(player.IsQuickKicking() && player.ConsumeQuickKickAttack(),
+            "quick kick emits its KNEE hit event at eight remaining tics");
+    for (int tic = 0; tic < 8; ++tic)
+        player.FixedUpdate(1.0 / 30.0);
+    Require(!player.IsQuickKicking(),
+            "quick kick finishes after its fourteen-tic sequence");
+
+    const std::string tipSource =
+        "gamevar tip_seen 0 2\n"
+        "actor 32005 42\n"
+        "    tip\n"
+        "    setvar tip_seen 1\n"
+        "enda\n";
+    Duke3DConRuntime tipRuntime;
+    Require(tipRuntime.LoadFromText(imports, player, interactions, actors,
+                                    tipSource, &error) &&
+                tipRuntime.GetUnsupportedCommandCount() == 0,
+            "CON tip compiles as a native zero-operand command");
+    actors.SetConRuntime(&tipRuntime);
+    Require(tipRuntime.RunActor(static_cast<std::size_t>(parentIndex), 32005, 512.0) &&
+                player.GetTipIncrements() == 26 &&
+                tipRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                            "tip_seen") == 1,
+            "CON tip starts the player HUD animation without consuming the following statement");
+
+    const std::string nullopSource =
+        "gamevar nullop_seen 0 2\n"
+        "actor 32005 42\n"
+        "    nullop\n"
+        "    setvar nullop_seen 1\n"
+        "enda\n";
+    Duke3DConRuntime nullopRuntime;
+    Require(nullopRuntime.LoadFromText(imports, player, interactions, actors,
+                                       nullopSource, &error) &&
+                nullopRuntime.GetUnsupportedCommandCount() == 0,
+            "CON nullop compiles as a native zero-operand no-op");
+    actors.SetConRuntime(&nullopRuntime);
+    Require(nullopRuntime.RunActor(static_cast<std::size_t>(parentIndex), 32005, 512.0) &&
+                nullopRuntime.GetActorVariable(static_cast<std::size_t>(parentIndex),
+                                               "nullop_seen") == 1,
+            "CON nullop consumes only itself and allows the next statement to execute");
+
+    actors.SetConRuntime(nullptr);
+    actors.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestHolodukeLifecycle()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless Holoduke test disables rendering");
+    Require(engine.Initialize(), "engine initializes for Holoduke lifecycle test");
+
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite enemy;
+    enemy.position = { 1000.0, 0.0, 8192.0 };
+    enemy.sector = 0;
+    enemy.status = 1;
+    enemy.texture = 5000;
+    enemy.flags = 1;
+    const std::int32_t enemyIndex = imports.sprites->Create(enemy);
+    Require(enemyIndex >= 0, "Holoduke attraction test enemy is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for Holoduke test");
+    player.GetMutableState().AddInventory(Duke3DInventoryItem::Holoduke, 2400);
+    Require(player.CycleInventoryItem(),
+            "Holoduke can be selected in the inventory");
+    Require(player.UseSelectedInventoryItem() &&
+                player.GetState().IsHolodukeDeployed(),
+            "selected Holoduke deploys into the world");
+
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for Holoduke attraction test");
+    Duke3DActorDefinition definition;
+    definition.tile = 5000;
+    definition.health = 60;
+    definition.moveSpeed = 120.0;
+    definition.contactDamage = 8;
+    definition.attackRange = 64.0;
+    definition.collisionRadius = 48.0;
+    definition.detectionRange = 4096.0;
+    definition.attackType = Duke3DActorAttackType::Melee;
+    Require(actors.RegisterDefinition(definition),
+            "Holoduke attraction test actor definition is accepted");
+    Require(actors.BuildActorsFromMap() == 1,
+            "Holoduke attraction test enemy is registered");
+
+    Duke3DPickupSystem pickups;
+    Require(pickups.Initialize(imports),
+            "pickup system initializes for Holoduke decoy test");
+    actors.FixedUpdate(1.0 / 30.0, player);
+
+    const auto findDecoy = [&world]() -> const BuildSprite *
+    {
+        for (const BuildSprite &sprite : world.sprites)
+            if (sprite.texture == 1348 &&
+                sprite.extra == std::numeric_limits<std::int16_t>::min() &&
+                sprite.status == 101)
+                return &sprite;
+        return nullptr;
+    };
+    const BuildSprite *decoy = findDecoy();
+    Require(decoy != nullptr && decoy->position.x == 0.0 &&
+                decoy->position.y == 0.0 && decoy->sector == 0,
+            "Holoduke creates a transient decoy at its deployment point");
+    Require(pickups.FixedUpdate(player) == 0 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke) == 2400,
+            "transient tile-1348 decoy is ignored by pickup collection");
+
+    Require(player.TeleportTo({ 3000.0, 0.0, -1536.0 }, 0, 0),
+            "player moves away from the deployed Holoduke");
+    const double actorStartX =
+        imports.sprites->Get(static_cast<std::size_t>(enemyIndex))->position.x;
+    for (int tick = 0; tick < 6; ++tick)
+        actors.FixedUpdate(0.1, player);
+    const double actorMovedX =
+        imports.sprites->Get(static_cast<std::size_t>(enemyIndex))->position.x;
+    Require(actorMovedX < actorStartX,
+            "closer visible Holoduke attracts supported actor AI");
+
+    BuildSprite *enemySprite = imports.sprites->Get(
+        static_cast<std::size_t>(enemyIndex));
+    Require(enemySprite != nullptr, "Holoduke test enemy remains in the world");
+    enemySprite->position.x = 48.0;
+    const std::int32_t healthBeforeDecoyAttack = player.GetState().GetHealth();
+    for (int tick = 0; tick < 36; ++tick)
+        actors.FixedUpdate(1.0 / 30.0, player);
+    Require(player.GetState().GetHealth() == healthBeforeDecoyAttack,
+            "enemy attacking the Holoduke does not damage the real player");
+
+    Require(player.UseSelectedInventoryItem() &&
+                !player.GetState().IsHolodukeDeployed(),
+            "selected Holoduke toggles the decoy off");
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(findDecoy() == nullptr,
+            "turning the Holoduke off hides its transient decoy sprite");
+
+    Require(player.UseSelectedInventoryItem() &&
+                player.GetState().IsHolodukeDeployed(),
+            "remaining Holoduke duration allows redeployment");
+    player.GetMutableState().UpdateTimedEffects(80.0, false);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(!player.GetState().IsHolodukeDeployed() &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke) == 0 &&
+                findDecoy() == nullptr,
+            "expired Holoduke duration hides the decoy");
+
+    pickups.Shutdown();
+    actors.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestBuiltInActorTileMappings()
 {
     BuildEngine engine;
@@ -1460,7 +3171,12 @@ static void TestBuiltInActorTileMappings()
         BuildSprite{ { 1500.0, 0.0, 8192.0 }, 0, 1, 1975 });
     const std::int32_t turret = imports.sprites->Create(
         BuildSprite{ { 1900.0, 0.0, 8192.0 }, 0, 1, 2360 });
-    Require(shark >= 0 && recon >= 0 && tank >= 0 && turret >= 0,
+    const std::int32_t normalLizard = imports.sprites->Create(
+        BuildSprite{ { 2300.0, 0.0, 8192.0 }, 0, 1, 1680 });
+    const std::int32_t stayPutLizard = imports.sprites->Create(
+        BuildSprite{ { 2700.0, 0.0, 8192.0 }, 0, 1, 1682 });
+    Require(shark >= 0 && recon >= 0 && tank >= 0 && turret >= 0 &&
+                normalLizard >= 0 && stayPutLizard >= 0,
             "built-in enemy test sprites are created");
 
     Duke3DActorSystem actors;
@@ -1473,7 +3189,11 @@ static void TestBuiltInActorTileMappings()
             "Duke3D tank tile is recognized as an actor");
     Require(actors.IsActor(static_cast<std::size_t>(turret)),
             "Duke3D rotating gun tile is recognized as an actor");
-    Require(actors.GetLivingActorCount() == 4,
+    Require(actors.IsActorNotStayPut(static_cast<std::size_t>(normalLizard)),
+            "ordinary lizard actor tiles do not pin the actor to a sector");
+    Require(!actors.IsActorNotStayPut(static_cast<std::size_t>(stayPutLizard)),
+            "LIZTROOPSTAYPUT initializes the actor's spawn sector marker");
+    Require(actors.GetLivingActorCount() == 6,
             "all built-in enemy sprites enter the actor system");
 
     actors.Shutdown();
@@ -1562,8 +3282,78 @@ static void TestWeaponAndInventoryFramework()
     state.UnlockWeapon(Duke3DWeapon::FreezeRay);
     state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
     fire(BuildKey::Digit0);
+    Require(weapons.GetActiveProjectileCount() == 1,
+            "freeze ray launches a moving FREEZEBLAST projectile");
+    for (int tic = 0; tic < 10 && actors.GetEffect(
+            static_cast<std::size_t>(targetIndex)) != Duke3DActorEffect::Frozen; ++tic)
+        weapons.FixedUpdate(0.01);
     Require(actors.GetEffect(static_cast<std::size_t>(targetIndex)) == Duke3DActorEffect::Frozen,
-            "freeze ray applies its actor effect");
+            "freeze ray projectile applies its frozen actor effect on impact");
+    Require(weapons.GetActiveProjectileCount() == 0,
+            "freeze ray projectile is consumed after striking a living target");
+
+    imports.sprites->Get(static_cast<std::size_t>(targetIndex))->flags |= 0x8000u;
+    weapons.SetStartupFreezeOptions(0, false);
+    state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
+    fire(BuildKey::Digit0);
+    Require(weapons.GetActiveProjectileCount() == 1,
+            "zero-bounce freeze blast is spawned before its first native update");
+    weapons.FixedUpdate(0.01);
+    Require(weapons.GetActiveProjectileCount() == 0,
+            "numfreezebounces zero terminates the blast on its first update");
+    const auto freezeStar = std::find_if(world.sprites.begin(), world.sprites.end(),
+        [](const BuildSprite &sprite)
+        {
+            return sprite.texture == 1630 && sprite.status == 97 &&
+                sprite.palette == 1 && sprite.xRepeat == 32 && sprite.yRepeat == 32;
+        });
+    Require(freezeStar != world.sprites.end(),
+            "an exhausted FREEZEBLAST uses the stock palette-1 transporter star");
+
+    weapons.SetStartupFreezeOptions(1, false);
+    world.walls[1].texture = -1;
+    state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
+    fire(BuildKey::Digit0);
+    for (int tic = 0; tic < 15; ++tic)
+        weapons.FixedUpdate(0.02);
+    Require(weapons.GetActiveProjectileCount() == 0,
+            "an ordinary wall consumes the configured last freeze bounce");
+
+    weapons.ResetTransientState();
+    world.walls[1].texture = 560;
+    state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
+    fire(BuildKey::Digit0);
+    for (int tic = 0; tic < 15; ++tic)
+        weapons.FixedUpdate(0.02);
+    Require(weapons.GetActiveProjectileCount() == 1,
+            "a mirror wall reflects the freeze blast without consuming its bounce");
+    weapons.ResetTransientState();
+    world.walls[1].texture = -1;
+
+    const std::int32_t playerSpriteIndex = player.GetPlayerSpriteIndex();
+    BuildSprite *playerSprite = imports.sprites->Get(
+        static_cast<std::size_t>(playerSpriteIndex));
+    Require(playerSprite && playerSprite->texture < 0,
+            "first-person player sprite remains intentionally non-rendered");
+    const std::int32_t healthBeforeOwnerSafeShot = state.GetHealth();
+    weapons.SetStartupFreezeOptions(3, false);
+    state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
+    fire(BuildKey::Digit0);
+    for (int tic = 0; tic < 36; ++tic)
+        weapons.FixedUpdate(0.02);
+    Require(state.GetHealth() == healthBeforeOwnerSafeShot,
+            "freezerhurtowner zero prevents a returning freeze blast from damaging its owner");
+
+    weapons.SetStartupFreezeOptions(3, true);
+    state.AddAmmo(Duke3DAmmo::FreezerCells, 1);
+    fire(BuildKey::Digit0);
+    for (int tic = 0; tic < 36 && state.GetHealth() == healthBeforeOwnerSafeShot; ++tic)
+        weapons.FixedUpdate(0.02);
+    Require(state.GetHealth() < healthBeforeOwnerSafeShot,
+            "freezerhurtowner enables damage when a returning freeze blast intersects the hidden player body");
+    weapons.SetStartupFreezeOptions(3, false);
+    weapons.ResetTransientState();
+    imports.sprites->Get(static_cast<std::size_t>(targetIndex))->flags &= 0x7fffu;
 
     state.UnlockWeapon(Duke3DWeapon::Expander);
     state.AddAmmo(Duke3DAmmo::ExpanderCells, 1);
@@ -1602,6 +3392,27 @@ static void TestWeaponAndInventoryFramework()
         weapons.FixedUpdate(0.1);
     Require(weapons.GetActiveMineCount() == 0,
             "trip mine detonates after an actor enters its trigger radius");
+
+    weapons.ResetTransientState();
+    imports.sprites->Get(static_cast<std::size_t>(targetIndex))->position.x = 80.0;
+    const std::int32_t healthBeforeQuickKick =
+        actors.GetHealth(static_cast<std::size_t>(targetIndex));
+    weapons.QuickKick();
+    for (int tic = 0; tic < 6; ++tic)
+    {
+        player.FixedUpdate(1.0 / 30.0);
+        weapons.FixedUpdate(1.0 / 30.0);
+    }
+    Require(actors.GetHealth(static_cast<std::size_t>(targetIndex)) < healthBeforeQuickKick &&
+                player.IsQuickKicking(),
+            "the timed quick-kick impact reaches the weapon system and applies KNEE damage");
+    for (int tic = 0; tic < 8; ++tic)
+    {
+        player.FixedUpdate(1.0 / 30.0);
+        weapons.FixedUpdate(1.0 / 30.0);
+    }
+    Require(!player.IsQuickKicking(),
+            "weapon-driven quick kick exits its active state after fourteen tics");
 
     state.AddInventory(Duke3DInventoryItem::Medkit, 1);
     state.AddInventory(Duke3DInventoryItem::Steroids, 1);
@@ -1796,6 +3607,21 @@ static void TestScriptRuntime()
     rejectedUserActorSprite.position.y += 512.0;
     world.sprites.push_back(rejectedUserActorSprite);
     const std::size_t rejectedUserActorIndex = world.sprites.size() - 1;
+    BuildSprite stayPutUserActorSprite = conActor;
+    stayPutUserActorSprite.texture = 32002;
+    stayPutUserActorSprite.position.y += 768.0;
+    world.sprites.push_back(stayPutUserActorSprite);
+    const std::size_t stayPutUserActorIndex = world.sprites.size() - 1;
+    BuildSprite passiveUserActorSprite = conActor;
+    passiveUserActorSprite.texture = 32003;
+    passiveUserActorSprite.position.y += 1024.0;
+    world.sprites.push_back(passiveUserActorSprite);
+    const std::size_t passiveUserActorIndex = world.sprites.size() - 1;
+    BuildSprite combinedUserActorSprite = conActor;
+    combinedUserActorSprite.texture = 32004;
+    combinedUserActorSprite.position.y += 1280.0;
+    world.sprites.push_back(combinedUserActorSprite);
+    const std::size_t combinedUserActorIndex = world.sprites.size() - 1;
     BuildSprite rangedConActor = conActor;
     rangedConActor.texture = 1820;
     rangedConActor.position.x += 16384.0;
@@ -1945,18 +3771,97 @@ static void TestScriptRuntime()
         std::string source = "gamestartup";
         for (std::int32_t index = 0; index < 30; ++index)
         {
-            const std::int32_t value = index == 7 ? gravity
-                : index == 6 ? 53200 : index;
+            std::int32_t value = index;
+            if (index == 6) value = 53200;
+            else if (index == 7) value = gravity;
+            else if (index == 25) value = 1;       // camerashitable
+            else if (index == 26) value = 4;       // numfreezebounces
+            else if (index == 27) value = 1;       // freezerhurtowner
+            else if (index == 28) value = 2048;    // spriteqamount is clamped to 1024
+            else if (index == 29) value = 2;       // lasermode
             source += " " + std::to_string(value);
         }
         source += "\n";
         return source;
     };
+    const std::string sharewareStartup =
+        "define DEFAULTVISIBILITY 512\n"
+        "define GENERICIMPACTDAMAGE 10\n"
+        "define MAXPLAYERHEALTH 100\n"
+        "define STARTARMORHEALTH 0\n"
+        "define RESPAWNACTORTIME 768\n"
+        "define RESPAWNITEMTIME 768\n"
+        "define RUNNINGSPEED 53200\n"
+        "define RPGBLASTRADIUS 1780\n"
+        "define PIPEBOMBRADIUS 2500\n"
+        "define SHRINKERBLASTRADIUS 2048\n"
+        "define TRIPBOMBBLASTRADIUS 3880\n"
+        "define MORTERBLASTRADIUS 2500\n"
+        "define BOUNCEMINEBLASTRADIUS 2500\n"
+        "define SEENINEBLASTRADIUS 2048\n"
+        "define MAXPISTOLAMMO 200\n"
+        "define MAXSHOTGUNAMMO 50\n"
+        "define MAXCHAINGUNAMMO 200\n"
+        "define MAXRPGAMMO 50\n"
+        "define MAXHANDBOMBAMMO 50\n"
+        "define MAXSHRINKERAMMO 50\n"
+        "define MAXFLAMETHROWERAMMO 99\n"
+        "define MAXTRIPBOMBAMMO 10\n"
+        "gamestartup DEFAULTVISIBILITY GENERICIMPACTDAMAGE MAXPLAYERHEALTH "
+        "STARTARMORHEALTH RESPAWNACTORTIME RESPAWNITEMTIME RUNNINGSPEED "
+        "RPGBLASTRADIUS PIPEBOMBRADIUS SHRINKERBLASTRADIUS TRIPBOMBBLASTRADIUS "
+        "MORTERBLASTRADIUS BOUNCEMINEBLASTRADIUS SEENINEBLASTRADIUS "
+        "MAXPISTOLAMMO MAXSHOTGUNAMMO MAXCHAINGUNAMMO MAXRPGAMMO "
+        "MAXHANDBOMBAMMO MAXSHRINKERAMMO MAXFLAMETHROWERAMMO MAXTRIPBOMBAMMO\n"
+        "define AFTER_STARTUP 123\n";
+    Duke3DConRuntime sharewareStartupRuntime;
+    Require(sharewareStartupRuntime.LoadFromText(imports, player, interactions, actors,
+                sharewareStartup, &error) &&
+                sharewareStartupRuntime.GetGravity() == 176 &&
+                sharewareStartupRuntime.GetUnsupportedCommandCount() == 0 &&
+                sharewareStartupRuntime.GetStartupSettings().configured &&
+                !sharewareStartupRuntime.GetStartupSettings().atomicLayout &&
+                sharewareStartupRuntime.GetStartupSettings().maximumPlayerHealth == 100 &&
+                sharewareStartupRuntime.GetStartupSettings().startingArmor == 0 &&
+                sharewareStartupRuntime.GetStartupSettings().runningFriction == 53200 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[0] == 200 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[1] == 50 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[2] == 50 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[3] == 50 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[4] == 50 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[5] == 999 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[6] == 10 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[7] == 999 &&
+                sharewareStartupRuntime.GetStartupSettings().maximumAmmo[8] == 999 &&
+                !sharewareStartupRuntime.GetStartupSettings().cameraShitable &&
+                sharewareStartupRuntime.GetStartupSettings().numFreezeBounces == 3 &&
+                !sharewareStartupRuntime.GetStartupSettings().freezerHurtsOwner &&
+                sharewareStartupRuntime.GetStartupSettings().spriteQueueAmount == 64 &&
+                sharewareStartupRuntime.GetStartupSettings().laserMode == 0,
+            "the 22-value shareware gamestartup record maps player limits and keeps the default gravity");
+
     Duke3DConRuntime stockStartupRuntime;
     Require(stockStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 makeStartupSettings(176), &error) &&
-                stockStartupRuntime.GetGravity() == 176,
-            "the stock 30-value gamestartup record supplies gravity 176");
+                stockStartupRuntime.GetGravity() == 176 &&
+                stockStartupRuntime.GetStartupSettings().atomicLayout &&
+                stockStartupRuntime.GetStartupSettings().maximumArmor == 3 &&
+                stockStartupRuntime.GetStartupSettings().startingArmor == 0 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[0] == 17 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[1] == 16 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[2] == 18 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[3] == 19 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[4] == 20 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[5] == 21 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[6] == 22 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[7] == 23 &&
+                stockStartupRuntime.GetStartupSettings().maximumAmmo[8] == 24 &&
+                stockStartupRuntime.GetStartupSettings().cameraShitable &&
+                stockStartupRuntime.GetStartupSettings().numFreezeBounces == 4 &&
+                stockStartupRuntime.GetStartupSettings().freezerHurtsOwner &&
+                stockStartupRuntime.GetStartupSettings().spriteQueueAmount == 1024 &&
+                stockStartupRuntime.GetStartupSettings().laserMode == 2,
+            "the 30-value Atomic gamestartup record preserves all 30 settings fields");
     Duke3DConRuntime customStartupRuntime;
     Require(customStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 makeStartupSettings(312), &error) &&
@@ -1970,7 +3875,7 @@ static void TestScriptRuntime()
     Duke3DConRuntime truncatedStartupRuntime;
     Require(!truncatedStartupRuntime.LoadFromText(imports, player, interactions, actors,
                 "gamestartup 0 1 2 3 4 5 6 176\n", &error),
-            "numeric gamestartup records reject missing settings instead of becoming script blocks");
+            "numeric gamestartup records reject fewer than 22 settings instead of becoming script blocks");
 
     const std::string unsupportedCondition =
         "gamevar guarded_value 0 0\n"
@@ -1997,6 +3902,38 @@ static void TestScriptRuntime()
     Require(unsupportedCon.GetVariables().at("guarded_value") == 0,
             "unsupported predicates do not execute either conditional branch");
 
+    const std::string internalGlassHelperSource =
+        "state internal_glass_helper\\n"
+        "    lotsofcolour 3\\n"
+        "ends\\n";
+    Duke3DConRuntime internalGlassHelperRuntime;
+    Require(internalGlassHelperRuntime.LoadFromText(imports, player, interactions, actors,
+                                                     internalGlassHelperSource, &error),
+            "unknown internal glass helper remains parseable as a bounded unsupported command");
+    Require(internalGlassHelperRuntime.GetUnsupportedCommandCount() == 1,
+            "lotsofcolourglass remains an internal helper rather than a native CON keyword");
+    const std::string chainedElseActorSource =
+        "actor 1680 42\\n"
+        "    ifcount 48\\n"
+        "        resetcount\\n"
+        "    else\\n"
+        "    {\\n"
+        "        ifcount 32\\n"
+        "            resetactioncount\\n"
+        "    }\\n"
+        "    else\\n"
+        "        ifcount 16\\n"
+        "        {\\n"
+        "            resetcount\\n"
+        "        }\\n"
+        "enda\\n";
+    Duke3DConRuntime chainedElseActorRuntime;
+    Require(chainedElseActorRuntime.LoadFromText(
+                imports, player, interactions, actors, chainedElseActorSource, &error),
+            "actor scripts accept a chained else-if after a braced conditional alternative");
+    Require(chainedElseActorRuntime.GetUnsupportedCommandCount() == 0,
+            "stock chained else-if branches do not become unsupported CON commands");
+
     const std::string inlineConSource =
         "gamevar inline_value 0 0\n"
         "gamevar inline_a 7 0\n"
@@ -2021,13 +3958,13 @@ static void TestScriptRuntime()
             "inline nested branches, else and following commands retain token boundaries");
 
     const std::string actorConSource =
-        "state actor_distance_reaction\\n"
-        "    ifpdistl 128 addphealth -2\\n"
-        "    else ifpdistg 128 addphealth 1\\n"
-        "ends\\n"
-        "actor 1680 42\\n"
-        "    state actor_distance_reaction\\n"
-        "enda\\n";
+        "state actor_distance_reaction\n"
+        "    ifpdistl 128 addphealth -2\n"
+        "    else ifpdistg 128 addphealth 1\n"
+        "ends\n"
+        "actor 1680 42\n"
+        "    state actor_distance_reaction\n"
+        "enda\n";
     Duke3DConRuntime actorCon;
     Require(actorCon.LoadFromText(imports, player, interactions, actors,
                                   actorConSource, &error),
@@ -2052,35 +3989,35 @@ static void TestScriptRuntime()
     player.GetMutableState().SetArmor(actorArmorBefore);
 
     const std::string actorBreakSource =
-        "gamevar block_break_once 0 2\\n"
-        "gamevar block_break_prefix 0 2\\n"
-        "gamevar block_break_suffix 0 2\\n"
-        "gamevar after_block 0 2\\n"
-        "gamevar state_break_prefix 0 2\\n"
-        "gamevar state_break_suffix 0 2\\n"
-        "gamevar after_state 0 2\\n"
-        "gamevar root_break_count 0 2\\n"
-        "gamevar root_break_suffix 0 2\\n"
-        "state break_state\\n"
-        "    setvar state_break_prefix 1\\n"
-        "    break\\n"
-        "    setvar state_break_suffix 100\\n"
-        "ends\\n"
-        "actor 1680 42\\n"
-        "    ifvare block_break_once 0\\n"
-        "    {\\n"
-        "        setvar block_break_prefix 1\\n"
-        "        setvar block_break_once 1\\n"
-        "        break\\n"
-        "        setvar block_break_suffix 100\\n"
-        "    }\\n"
-        "    addvar after_block 1\\n"
-        "    state break_state\\n"
-        "    addvar after_state 1\\n"
-        "    addvar root_break_count 1\\n"
-        "    break\\n"
-        "    setvar root_break_suffix 100\\n"
-        "enda\\n";
+        "gamevar block_break_once 0 2\n"
+        "gamevar block_break_prefix 0 2\n"
+        "gamevar block_break_suffix 0 2\n"
+        "gamevar after_block 0 2\n"
+        "gamevar state_break_prefix 0 2\n"
+        "gamevar state_break_suffix 0 2\n"
+        "gamevar after_state 0 2\n"
+        "gamevar root_break_count 0 2\n"
+        "gamevar root_break_suffix 0 2\n"
+        "state break_state\n"
+        "    setvar state_break_prefix 1\n"
+        "    break\n"
+        "    setvar state_break_suffix 100\n"
+        "ends\n"
+        "actor 1680 42\n"
+        "    ifvare block_break_once 0\n"
+        "    {\n"
+        "        setvar block_break_prefix 1\n"
+        "        setvar block_break_once 1\n"
+        "        break\n"
+        "        setvar block_break_suffix 100\n"
+        "    }\n"
+        "    addvar after_block 1\n"
+        "    state break_state\n"
+        "    addvar after_state 1\n"
+        "    addvar root_break_count 1\n"
+        "    break\n"
+        "    setvar root_break_suffix 100\n"
+        "enda\n";
     Duke3DConRuntime actorBreakRuntime;
     Require(actorBreakRuntime.LoadFromText(imports, player, interactions, actors,
                                             actorBreakSource, &error),
@@ -2235,16 +4172,16 @@ static void TestScriptRuntime()
     world.sprites[conActorIndex].position.z = 0.0;
 
     const std::string actorVerticalDistanceSource =
-        "gamevar floor_at_limit 0 2\\n"
-        "gamevar floor_below_limit 0 2\\n"
-        "gamevar ceiling_at_limit 0 2\\n"
-        "gamevar ceiling_below_limit 0 2\\n"
-        "actor 1680 42\\n"
-        "    iffloordistl 32 setvar floor_at_limit 1\\n"
-        "    iffloordistl 31 setvar floor_below_limit 1\\n"
-        "    ifceilingdistl 32 setvar ceiling_at_limit 1\\n"
-        "    ifceilingdistl 31 setvar ceiling_below_limit 1\\n"
-        "enda\\n";
+        "gamevar floor_at_limit 0 2\n"
+        "gamevar floor_below_limit 0 2\n"
+        "gamevar ceiling_at_limit 0 2\n"
+        "gamevar ceiling_below_limit 0 2\n"
+        "actor 1680 42\n"
+        "    iffloordistl 32 setvar floor_at_limit 1\n"
+        "    iffloordistl 31 setvar floor_below_limit 1\n"
+        "    ifceilingdistl 32 setvar ceiling_at_limit 1\n"
+        "    ifceilingdistl 31 setvar ceiling_below_limit 1\n"
+        "enda\n";
     Duke3DConRuntime actorVerticalDistanceRuntime;
     Require(actorVerticalDistanceRuntime.LoadFromText(imports, player, interactions,
                                                         actors, actorVerticalDistanceSource,
@@ -2264,20 +4201,308 @@ static void TestScriptRuntime()
     world.sectors[0] = predicateSectorBefore;
     world.sprites[conActorIndex] = predicateActorBefore;
 
+    const BuildSprite predicateWallActorBefore = world.sprites[conActorIndex];
+    const std::vector<Duke3DActorSaveState> predicateWallSaveBefore =
+        actors.CaptureSaveState();
+
+    const std::string awayFromWallSource =
+        "gamevar away_from_wall 0 2\n"
+        "actor 1680 42\n"
+        "    ifawayfromwall setvar away_from_wall 1\n"
+        "enda\n";
+    Duke3DConRuntime awayFromWallRuntime;
+    Require(awayFromWallRuntime.LoadFromText(imports, player, interactions, actors,
+                                              awayFromWallSource, &error),
+            "ifawayfromwall compiles as a zero-operand native condition");
+    world.sprites[conActorIndex].position = { 0.0, 0.0, 8192.0 };
+    Require(awayFromWallRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                awayFromWallRuntime.GetActorVariable(conActorIndex,
+                    "away_from_wall") == 1,
+            "ifawayfromwall is true when all four diagonal probes remain in the sector");
+
+    const std::string edgeAwayFromWallSource =
+        "gamevar edge_away 0 2\n"
+        "actor 1680 42\n"
+        "    ifawayfromwall setvar edge_away 1\n"
+        "enda\n";
+    Duke3DConRuntime edgeAwayFromWallRuntime;
+    world.sprites[conActorIndex].position.x = 4000.0;
+    Require(edgeAwayFromWallRuntime.LoadFromText(imports, player, interactions, actors,
+                                                  edgeAwayFromWallSource, &error) &&
+                edgeAwayFromWallRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                edgeAwayFromWallRuntime.GetActorVariable(conActorIndex, "edge_away") == 0,
+            "ifawayfromwall is false when any diagonal probe crosses the sector boundary");
+
+    world.sprites[conActorIndex] = predicateWallActorBefore;
+    Require(actors.RestoreSaveState(predicateWallSaveBefore),
+            "wall-predicate setup restores actor state and clears transient collision flags");
+
+    // HitScan needs ART dimensions to test the target sprite's actual bounds.
+    const std::vector<BuildTile> shootingTilesBefore = world.tiles;
+    world.tiles.resize(1681);
+    world.tiles[1680].width = 64;
+    world.tiles[1680].height = 128;
+
+    const BuildSprite shootingActorBefore = world.sprites[conActorIndex];
+    const BuildSprite shootingTargetBefore = world.sprites[secondConActorIndex];
+    const BuildWall shootingWallBefore = world.walls[1];
+    const BuildWall shootingWallNextBefore = world.walls[2];
+    const std::string canShootTargetSource =
+        "gamevar target_shootable 0 2\n"
+        "actor 1680 42\n"
+        "    ifcanshoottarget setvar target_shootable 1\n"
+        "enda\n";
+    const auto canShootAt = [&](double playerDistance)
+    {
+        Duke3DConRuntime runtime;
+        Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                     canShootTargetSource, &error),
+                "ifcanshoottarget compiles as a zero-operand native condition");
+        Require(runtime.GetUnsupportedCommandCount() == 0,
+                "ifcanshoottarget is counted as an executable predicate");
+        Require(runtime.RunActor(conActorIndex, 1680, playerDistance),
+                "ifcanshoottarget executes in the current actor context");
+        return runtime.GetActorVariable(conActorIndex, "target_shootable") == 1;
+    };
+
+    world.sprites[conActorIndex].position = { 512.0, 512.0, 8192.0 };
+    world.sprites[conActorIndex].angle = 0;
+    world.sprites[secondConActorIndex].flags = static_cast<std::uint16_t>(
+        world.sprites[secondConActorIndex].flags | 0x8000u);
+    Require(canShootAt(1024.0),
+            "ifcanshoottarget is true at the original 1024-unit close-range boundary");
+    Require(canShootAt(1025.0),
+            "ifcanshoottarget is true when all three firing rays are unobstructed");
+
+    world.sprites[conActorIndex].position.x = 3500.0;
+    world.walls[1].flags = 0;
+    Require(!canShootAt(1025.0),
+            "ifcanshoottarget is false when a normal wall blocks the firing ray inside 768 units");
+    world.walls[1].flags = 16;
+    Require(canShootAt(1025.0),
+            "ifcanshoottarget preserves the bad-guy masked-wall special case");
+
+    world.walls[1] = shootingWallBefore;
+    world.sprites[conActorIndex].position = { 512.0, 512.0, 8192.0 };
+    world.sprites[secondConActorIndex].position = { 1600.0, 512.0, 8192.0 };
+    world.sprites[secondConActorIndex].flags = 0x0100u;
+    world.sprites[secondConActorIndex].texture = 1680;
+    world.sprites[secondConActorIndex].xRepeat = 16;
+    world.sprites[secondConActorIndex].yRepeat = 32;
+    Require(!canShootAt(1025.0),
+            "ifcanshoottarget rejects a blocking sprite with the same tile as the shooter");
+    world.sprites[secondConActorIndex].texture = 1;
+    Require(canShootAt(1025.0),
+            "ifcanshoottarget accepts a clear ray after a different-tile sprite hit");
+
+    world.sprites[secondConActorIndex].flags = static_cast<std::uint16_t>(
+        world.sprites[secondConActorIndex].flags | 0x8000u);
+    world.walls[1].x = 2000;
+    world.walls[2].x = 2000;
+    world.sprites[conActorIndex].position.x = 512.0;
+    world.sprites[conActorIndex].xRepeat = 16;
+    Require(canShootAt(1025.0),
+            "ordinary enemies use the 768-unit shooting clearance threshold");
+    world.sprites[conActorIndex].xRepeat = 64;
+    Require(!canShootAt(1025.0),
+            "large bad guys use the wider 3084-unit shooting clearance threshold");
+
+    world.sprites[conActorIndex] = shootingActorBefore;
+    world.sprites[secondConActorIndex] = shootingTargetBefore;
+    world.walls[1] = shootingWallBefore;
+    world.walls[2] = shootingWallNextBefore;
+    world.tiles = shootingTilesBefore;
+
+    // Exercise the additional native predicates through the actual token parser,
+    // actor context and host gameplay services.
+    const BuildSprite advancedActorBefore = world.sprites[conActorIndex];
+    const BuildCamera advancedCameraBefore = world.camera;
+    const BuildSector advancedSectorBefore = world.sectors[0];
+    world.sprites[conActorIndex].position = { 512.0, 512.0, 0.0 };
+    world.sprites[conActorIndex].angle = 0;
+    world.sprites[conActorIndex].palette = 21;
+    world.camera.position = { 1024.0, 512.0, 0.0 };
+    world.camera.sector = 0;
+    world.camera.angle = 0;
+    world.sectors[0].ceilingZ = -32768;
+    world.sectors[0].floorZ = 8192;
+    world.sectors[0].lotag = 0;
+    world.sectors[0].ceilingFlags = 1;
+    world.sectors[0].floorFlags = 1;
+
+    BuildSprite approachingBullet;
+    approachingBullet.texture = 1;
+    approachingBullet.status = 96;
+    approachingBullet.sector = 0;
+    approachingBullet.position = { 1024.0, 512.0, 0.0 };
+    approachingBullet.angle = 1024;
+    approachingBullet.owner = static_cast<std::int16_t>(spawnParentIndex);
+    world.sprites.push_back(approachingBullet);
+
+    BuildInputEvent spaceDown;
+    spaceDown.type = BuildInputEventType::KeyDown;
+    spaceDown.key = BuildKey::Space;
+    player.HandleInput(spaceDown);
+
+    Duke3DPickupSystem conPickups;
+    Require(conPickups.Initialize(imports),
+            "pickup system initializes for native CON condition tests");
+    Duke3DConRuntime advancedPredicateRuntime;
+    const std::string advancedPredicateSource =
+        "gamevar can_see_target 0 2\n"
+        "gamevar bullet_near 0 2\n"
+        "gamevar no_sounds 0 2\n"
+        "gamevar respawn_enabled 0 2\n"
+        "gamevar palette_matches 0 2\n"
+        "gamevar angle_matches 0 2\n"
+        "gamevar hit_space 0 2\n"
+        "gamevar multiplayer 1 2\n"
+        "gamevar in_space 0 2\n"
+        "gamevar outer_space 0 2\n"
+        "actor 1680 42\n"
+        "    ifcanseetarget setvar can_see_target 1\n"
+        "    ifbulletnear setvar bullet_near 1\n"
+        "    ifnosounds setvar no_sounds 1\n"
+        "    ifrespawn setvar respawn_enabled 1\n"
+        "    ifspritepal 21 setvar palette_matches 1\n"
+        "    ifangdiffl 0 setvar angle_matches 1\n"
+        "    ifhitspace setvar hit_space 1\n"
+        "    ifmultiplayer setvar multiplayer 2\n"
+        "    ifinspace setvar in_space 1\n"
+        "    ifinouterspace setvar outer_space 1\n"
+        "enda\n";
+    Require(advancedPredicateRuntime.LoadFromText(
+                imports, player, interactions, actors, advancedPredicateSource, &error),
+            "additional native CON predicates compile through the normal loader");
+    advancedPredicateRuntime.SetPickupSystem(&conPickups);
+    advancedPredicateRuntime.SetRespawnOptions(true, true, true);
+    Require(advancedPredicateRuntime.RunActor(conActorIndex, 1680, 100.0),
+            "additional native CON predicates execute in actor context");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "can_see_target") == 1,
+            "ifcanseetarget evaluates geometry visibility from the actor eye point");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "bullet_near") == 1,
+            "ifbulletnear detects an approaching player projectile without rotating the actor");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "no_sounds") == 1,
+            "ifnosounds sees no active actor-owned sound voices");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "respawn_enabled") == 1,
+            "ifrespawn reads the configured respawn policy");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "palette_matches") == 1,
+            "ifspritepal compares the live sprite palette");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "angle_matches") == 1,
+            "ifangdiffl compares wrapped Build angles");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "hit_space") == 1,
+            "ifhitspace reads the live player input state");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "multiplayer") == 1,
+            "ifmultiplayer remains false in the single-player module");
+    Require(advancedPredicateRuntime.GetActorVariable(conActorIndex, "in_space") == 1 &&
+                advancedPredicateRuntime.GetActorVariable(conActorIndex, "outer_space") == 1,
+            "ifinspace and ifinouterspace read ceiling and floor parallax flags");
+
+    BuildInputEvent spaceUp;
+    spaceUp.type = BuildInputEventType::KeyUp;
+    spaceUp.key = BuildKey::Space;
+    player.HandleInput(spaceUp);
+    world.sprites.pop_back();
+    world.sprites[conActorIndex] = advancedActorBefore;
+    world.camera = advancedCameraBefore;
+    world.sectors[0] = advancedSectorBefore;
+
+    const BuildSprite squishActorBefore = world.sprites[conActorIndex];
+    const BuildSector squishSectorBefore = world.sectors[0];
+    world.sprites[conActorIndex].position = { 512.0, 512.0, 6000.0 };
+    world.sprites[conActorIndex].palette = 0;
+    world.sectors[0].ceilingZ = world.sectors[0].floorZ - 11 * 256;
+    world.sectors[0].lotag = 0;
+    Duke3DConRuntime squishedRuntime;
+    const std::string squishedSource =
+        "gamevar squished 0 2\n"
+        "actor 1680 42\n"
+        "    ifsquished setvar squished 1\n"
+        "enda\n";
+    Require(squishedRuntime.LoadFromText(imports, player, interactions, actors,
+                                          squishedSource, &error) &&
+                squishedRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                squishedRuntime.GetActorVariable(conActorIndex, "squished") == 1,
+            "ifsquished detects a bounded sector clearance below twelve Build units");
+    world.sprites[conActorIndex] = squishActorBefore;
+    world.sectors[0] = squishSectorBefore;
+
+    const std::string cactorSource =
+        "gamevar cactor_seen 0 2\n"
+        "actor 1680 42\n"
+        "    cactor 1681\n"
+        "    ifactor 1681 setvar cactor_seen 1\n"
+        "enda\n";
+    Duke3DConRuntime cactorRuntime;
+    Require(cactorRuntime.LoadFromText(imports, player, interactions, actors,
+                                        cactorSource, &error),
+            "cactor declarations compile through the native actor parser");
+    Require(cactorRuntime.RunActor(conActorIndex, 1680, 100.0) &&
+                world.sprites[conActorIndex].texture == 1681 &&
+                cactorRuntime.GetActorVariable(conActorIndex, "cactor_seen") == 1 &&
+                actors.CanSetActorTile(conActorIndex, 1680),
+            "cactor changes the live tile and later predicates observe the new texture");
+    Require(actors.SetActorTile(conActorIndex, 1680),
+            "cactor regression restores the actor source tile after verification");
+
+    const std::string wallMovementSource =
+        "gamevar wall_move_initialized 0 2\n"
+        "gamevar wall_hit 0 2\n"
+        "gamevar no_wall_hit 0 2\n"
+        "action wall_move_idle 0\n"
+        "move wall_move_fast 1000 0\n"
+        "ai wall_move_ai wall_move_idle wall_move_fast geth\n"
+        "actor 1680 42\n"
+        "    ifvare wall_move_initialized 0\n"
+        "    {\n"
+        "        ai wall_move_ai\n"
+        "        setvar wall_move_initialized 1\n"
+        "    }\n"
+        "    ifnotmoving setvar wall_hit 1\n"
+        "    ifvare wall_hit 0 setvar no_wall_hit 1\n"
+        "enda\n";
+    Duke3DConRuntime wallMovementRuntime;
+    Require(wallMovementRuntime.LoadFromText(imports, player, interactions, actors,
+                                              wallMovementSource, &error),
+            "ifnotmoving compiles as a zero-operand native condition");
+    std::vector<Duke3DActorSaveState> wallMovementSave = actors.CaptureSaveState();
+    for (Duke3DActorSaveState &saved : wallMovementSave)
+    {
+        saved.horizontalVelocity = 0.0;
+        saved.verticalVelocity = 0.0;
+    }
+    Require(actors.RestoreSaveState(wallMovementSave),
+            "wall movement test resets all actor velocities");
+    world.sprites[conActorIndex].position = { 3500.0, 0.0, 8192.0 };
+    world.sprites[conActorIndex].angle = 0;
+    actors.SetConRuntime(&wallMovementRuntime);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(wallMovementRuntime.GetActorVariable(conActorIndex, "no_wall_hit") == 1 &&
+                wallMovementRuntime.GetActorVariable(conActorIndex, "wall_hit") == 0,
+            "ifnotmoving is false before the actor's first wall collision");
+    actors.FixedUpdate(1.0 / 30.0, player);
+    Require(wallMovementRuntime.GetActorVariable(conActorIndex, "wall_hit") == 1,
+            "ifnotmoving observes a wall collision on the following actor update");
+    actors.SetConRuntime(nullptr);
+    world.sprites[conActorIndex] = predicateWallActorBefore;
+    Require(actors.RestoreSaveState(predicateWallSaveBefore),
+            "wall movement test restores actor state and clears collision history");
+
     const BuildSprite visualActorBefore = world.sprites[conActorIndex];
     const std::string actorVisualCommandSource =
-        "gamevar visual_commands_run 0 2\\n"
-        "actor 1680 42\\n"
-        "    ifvare visual_commands_run 0\\n"
-        "    {\\n"
-        "        sizeat 48 48\\n"
-        "        sizeto 49 47\\n"
-        "        cstat 257\\n"
-        "        cstator 32768\\n"
-        "        spritepal 21\\n"
-        "        setvar visual_commands_run 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar visual_commands_run 0 2\n"
+        "actor 1680 42\n"
+        "    ifvare visual_commands_run 0\n"
+        "    {\n"
+        "        sizeat 48 48\n"
+        "        sizeto 49 47\n"
+        "        cstat 257\n"
+        "        cstator 32768\n"
+        "        spritepal 21\n"
+        "        clipdist 24\n"
+        "        setvar visual_commands_run 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime actorVisualCommandCon;
     Require(actorVisualCommandCon.LoadFromText(imports, player, interactions, actors,
                                                 actorVisualCommandSource, &error),
@@ -2288,21 +4513,27 @@ static void TestScriptRuntime()
                 world.sprites[conActorIndex].yRepeat == 47 &&
                 world.sprites[conActorIndex].flags == 33025 &&
                 world.sprites[conActorIndex].palette == 21 &&
+                world.sprites[conActorIndex].clipDistance == 24 &&
                 world.sprites[conActorIndex].texture == 1680,
             "visual commands update sprite repeats, flags and palette without changing tile identity");
     world.sprites[conActorIndex].xRepeat = visualActorBefore.xRepeat;
     world.sprites[conActorIndex].yRepeat = visualActorBefore.yRepeat;
     world.sprites[conActorIndex].flags = visualActorBefore.flags;
     world.sprites[conActorIndex].palette = visualActorBefore.palette;
+    world.sprites[conActorIndex].clipDistance = visualActorBefore.clipDistance;
 
     const std::string invalidVisualSource =
-        "actor 1680 42\\n"
-        "    sizeat 300 48\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    sizeat 300 48\n"
+        "enda\n";
     const std::string invalidCstatSource =
-        "actor 1680 42\\n"
-        "    cstat 65536\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    cstat 65536\n"
+        "enda\n";
+    const std::string invalidClipDistanceSource =
+        "actor 1680 42\n"
+        "    clipdist 256\n"
+        "enda\n";
     Duke3DConRuntime invalidVisualRuntime;
     Require(!invalidVisualRuntime.LoadFromText(imports, player, interactions,
                                                 actors, invalidVisualSource, &error),
@@ -2311,19 +4542,24 @@ static void TestScriptRuntime()
     Require(!invalidCstatRuntime.LoadFromText(imports, player, interactions,
                                                 actors, invalidCstatSource, &error),
             "cstat rejects values that do not fit its 16-bit bitfield");
+    Duke3DConRuntime invalidClipDistanceRuntime;
+    Require(!invalidClipDistanceRuntime.LoadFromText(
+                imports, player, interactions, actors,
+                invalidClipDistanceSource, &error),
+            "clipdist rejects values outside the sprite byte range");
 
     const std::string actorSoundCommandSource =
-        "gamevar sound_commands_run 0 2\\n"
-        "actor 1680 42\\n"
-        "    ifvare sound_commands_run 0\\n"
-        "    {\\n"
-        "        sound 2\\n"
-        "        soundonce 2\\n"
-        "        globalsound 2\\n"
-        "        stopsound 2\\n"
-        "        setvar sound_commands_run 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar sound_commands_run 0 2\n"
+        "actor 1680 42\n"
+        "    ifvare sound_commands_run 0\n"
+        "    {\n"
+        "        sound 2\n"
+        "        soundonce 2\n"
+        "        globalsound 2\n"
+        "        stopsound 2\n"
+        "        setvar sound_commands_run 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime actorSoundCommandCon;
     Require(actorSoundCommandCon.LoadFromText(imports, player, interactions, actors,
                                                actorSoundCommandSource, &error),
@@ -2334,46 +4570,97 @@ static void TestScriptRuntime()
                 "sound_commands_run") == 1,
             "missing optional audio assets do not force the actor script onto fallback AI");
 
-    const std::string nativeActorSource =
-        "gamevar actor_result 0 0\\n"
-        "gamevar actor_ticks 7 2\\n"
-        "gamevar actor_initialized 0 2\\n"
-        "action act_idle 0\\n"
-        "move move_forward 48 0\\n"
-        "ai ai_chase act_idle move_forward geth randomangle\\n"
-        "actor 1680 42\\n"
-        "    strength 30\\n"
-        "    addstrength 5\\n"
-        "    ifvare actor_initialized 0\\n"
-        "    {\\n"
-        "        ai ai_chase\\n"
-        "        move move_forward geth randomangle setvar actor_initialized 1\\n"
-        "    }\\n"
-        "    count 5\\n"
-        "    addvar actor_ticks 1\\n"
-        "    ifcansee addvar actor_result 1\\n"
-        "    ifhitweapon addvar actor_result 2\\n"
-        "    ifactor 1680 addvar actor_result 2048\\n"
-        "    ifactor 999 addvar actor_result 4096\\n"
-        "    ifspawnedby 32001 addvar actor_result 262144\\n"
-        "    ifspawnedby 32002 addvar actor_result 524288\\n"
-        "    ifonwater addvar actor_result 8192\\n"
-        "    ifinwater addvar actor_result 16384\\n"
-        "    ifoutside addvar actor_result 32768\\n"
-        "    ifgapzl 65 addvar actor_result 65536\\n"
-        "    ifgapzl 64 addvar actor_result 131072\\n"
-        "    ifai ai_chase addvar actor_result 4\\n"
-        "    ifaction act_idle addvar actor_result 8\\n"
-        "    ifmove move_forward addvar actor_result 16\\n"
-        "    ifcount 5 addvar actor_result 32\\n"
-        "    resetcount\\n"
-        "    ifcount 1 addvar actor_result 64\\n"
-        "    ifactioncount 0 addvar actor_result 64\\n"
-        "    ifstrength 35 addvar actor_result 128\\n"
-        "    ifphealthl 100 addvar actor_result 256\\n"
-        "    ifrnd 255 addvar actor_result 512\\n"
-        "    ifdead addvar actor_result 1024\\n"
-        "enda\\n";
+    std::string nativeActorSource =
+        "define RPG 2605\n"
+        "define KNEE 2521\n"
+        "define RADIUSEXPLOSION 1670\n"
+        "gamevar weapon_result 0 2\n"
+        "gamevar actor_result 0 0\n"
+        "gamevar actor_ticks 7 2\n"
+        "gamevar chance_64 0 2\n"
+        "gamevar chance_1 0 2\n"
+        "gamevar chance_0 0 2\n"
+        "gamevar chance_256 0 2\n"
+        "gamevar player_health_equal 0 2\n"
+        "gamevar player_health_greater 0 2\n"
+        "gamevar legacy_shade_noop 0 2\n"
+        "gamevar players_less_two 0 2\n"
+        "gamevar players_less_one 0 2\n"
+        "gamevar players_greater_zero 0 2\n"
+        "gamevar players_greater_one 0 2\n"
+        "gamevar actor_initialized 0 2\n"
+        "action act_idle 0\n"
+        "move move_forward 48 0\n"
+        "ai ai_chase act_idle move_forward geth randomangle\n"
+        "actor 1680 42\n"
+        "    strength 30\n"
+        "    addstrength 5\n"
+        "    setvar weapon_result 0\n"
+        "    ifwasweapon RPG addvar weapon_result 1\n"
+        "    ifwasweapon KNEE addvar weapon_result 2\n"
+        "    ifwasweapon RADIUSEXPLOSION addvar weapon_result 4\n"
+        "    ifvare actor_initialized 0\n"
+        "    {\n"
+        "        ai ai_chase\n"
+        "        move move_forward geth randomangle setvar actor_initialized 1\n"
+        "    }\n"
+        "    count 5\n"
+        "    addvar actor_ticks 1\n"
+        "    ifcansee addvar actor_result 1\n"
+        "    ifhitweapon addvar actor_result 2\n"
+        "    ifactor 1680 addvar actor_result 2048\n"
+        "    ifactor 999 addvar actor_result 4096\n"
+        "    ifspawnedby 32001 addvar actor_result 262144\n"
+        "    ifspawnedby 32002 addvar actor_result 524288\n"
+        "    ifonwater addvar actor_result 8192\n"
+        "    ifinwater addvar actor_result 16384\n"
+        "    ifoutside addvar actor_result 32768\n"
+        "    ifgapzl 65 addvar actor_result 65536\n"
+        "    ifgapzl 64 addvar actor_result 131072\n"
+        "    ifai ai_chase addvar actor_result 4\n"
+        "    ifaction act_idle addvar actor_result 8\n"
+        "    ifmove move_forward addvar actor_result 16\n"
+        "    ifcount 5 addvar actor_result 32\n"
+        "    resetcount\n"
+        "    ifcount 1 addvar actor_result 64\n"
+        "    ifactioncount 0 addvar actor_result 64\n"
+        "    ifstrength 35 addvar actor_result 128\n"
+        "    ifphealthl 100 addvar actor_result 256\n"
+        "    shadeto -127 setvar legacy_shade_noop 1\n"
+        "    ifplayersl 2 setvar players_less_two 1\n"
+        "    ifplayersl 1 setvar players_less_one 1\n"
+        "    ifplayersg 0 setvar players_greater_zero 1\n"
+        "    ifplayersg 1 setvar players_greater_one 1\n"
+        "    ifrnd 64 setvar chance_64 1\n"
+        "    ifrnd 1 setvar chance_1 1\n"
+        "    ifrnd 0 setvar chance_0 1\n"
+        "    ifrnd 256 setvar chance_256 1\n"
+        "    ifrnd 255 addvar actor_result 512\n"
+        "    ifdead addvar actor_result 1024\n";
+    const std::int32_t playerHealthForConTest = player.GetState().GetHealth();
+    nativeActorSource += "    ifphealthg " + std::to_string(playerHealthForConTest) +
+        " setvar player_health_equal 1\n";
+    nativeActorSource += "    ifphealthg " + std::to_string(playerHealthForConTest - 1) +
+        " setvar player_health_greater 1\n";
+    nativeActorSource += "enda\n";
+    Duke3DConRuntime invalidShadeRuntime;
+    const std::string invalidShadeSource =
+        "actor 1680 42\n"
+        "    shadeto 128\n"
+        "enda\n";
+    Require(!invalidShadeRuntime.LoadFromText(imports, player, interactions, actors,
+                                              invalidShadeSource, &error) &&
+                error.find("shadeto requires a shade value from -127 to 127") != std::string::npos,
+            "CON rejects invalid legacy shadeto ranges");
+    Duke3DConRuntime invalidRandomRuntime;
+    const std::string invalidRandomSource =
+        "actor 1680 42\n"
+        "    ifrnd 257 nullop\n"
+        "enda\n";
+    Require(!invalidRandomRuntime.LoadFromText(imports, player, interactions, actors,
+                                               invalidRandomSource, &error) &&
+                error.find("ifrnd requires a threshold from 0 to 256") != std::string::npos,
+            "CON rejects probability thresholds above 256");
     Duke3DConRuntime nativeActorCon;
     Require(nativeActorCon.LoadFromText(imports, player, interactions, actors,
                                         nativeActorSource, &error),
@@ -2382,18 +4669,35 @@ static void TestScriptRuntime()
             "non-weapon actor damage is accepted");
     Require(!actors.ConsumeWasHitByWeapon(conActorIndex),
             "non-weapon damage does not set the CON ifhitweapon flag");
-    Require(actors.ApplyDamage(conActorIndex, 1, true),
-            "player weapon damage is accepted");
+    Require(actors.ApplyDamage(conActorIndex, 1, true, 2605),
+            "player weapon damage records its RPG source tile");
     const bool wasHitByWeapon = actors.ConsumeWasHitByWeapon(conActorIndex);
     Require(wasHitByWeapon && !actors.ConsumeWasHitByWeapon(conActorIndex),
             "player weapon hit state is a one-shot actor-tic flag");
     bool nativeActorOwnsUpdate = true;
     Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
                                     true, wasHitByWeapon, 42,
-                                    &nativeActorOwnsUpdate),
+                                    &nativeActorOwnsUpdate, 2605),
             "native actor context executes with geometry visibility and weapon-hit inputs");
     Require(nativeActorOwnsUpdate,
             "compiled action, AI and move definitions execute as one actor-owned update");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "weapon_result") == 1,
+            "ifwasweapon matches the tile recorded by the RPG player hit");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "chance_64") == 1 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "chance_1") == 0 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "chance_0") == 0 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "chance_256") == 1,
+            "ifrnd uses the documented 0–256 probability threshold, including both boundaries");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "legacy_shade_noop") == 1,
+            "retired shadeto syntax is consumed as a no-op without disabling its actor body");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "player_health_equal") == 0 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "player_health_greater") == 1,
+            "ifphealthg uses a strict greater-than comparison against live player health");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "players_less_two") == 1 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "players_less_one") == 0 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "players_greater_zero") == 1 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "players_greater_one") == 0,
+            "ifplayersl/ifplayersg compare the available single-player count strictly");
     Duke3DActorMotion nativeActorMotion;
     Require(nativeActorCon.GetActorMotion(conActorIndex, &nativeActorMotion) &&
                 nativeActorMotion.horizontalSpeed == 48 &&
@@ -2413,6 +4717,163 @@ static void TestScriptRuntime()
             "actor-local variables persist across calls for the same sprite");
     Require(nativeActorCon.GetVariables().at("actor_result") == 743419,
             "false visibility and hit predicates skip only their own branches");
+    Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
+                                    false, false, 35, nullptr, 2605) &&
+                nativeActorCon.GetActorVariable(conActorIndex, "weapon_result") == 1,
+            "ifwasweapon retains the last source tile after ifhitweapon is consumed");
+    Require(actors.ApplyDamage(conActorIndex, 1, true, 2521) &&
+                actors.ConsumeWasHitByWeapon(conActorIndex),
+            "a later kick hit replaces the recorded weapon source tile");
+    Require(nativeActorCon.RunActor(conActorIndex, 1680, 100.0,
+                                    false, false, 35, nullptr, 2521) &&
+                nativeActorCon.GetActorVariable(conActorIndex, "weapon_result") == 2,
+            "ifwasweapon distinguishes a later KNEE source from the earlier RPG source");
+
+    const std::int16_t originalConActorLotag =
+        world.sprites[static_cast<std::size_t>(conActorIndex)].lotag;
+    world.sprites[static_cast<std::size_t>(conActorIndex)].lotag = 0;
+    const std::string actionTimingSource =
+        "gamevar action_switched 0 2\n"
+        "gamevar movement_first 0 2\n"
+        "gamevar movement_second 0 2\n"
+        "gamevar action_first 0 2\n"
+        "gamevar action_second 0 2\n"
+        "action TIMER_ACTION 0 4 1 1 4\n"
+        "action NEXT_ACTION 20 4 1 1 4\n"
+        "move TIMER_STOP 0 0\n"
+        "actor 1680 42 TIMER_ACTION TIMER_STOP\n"
+        "    ifcount 0 setvar movement_first 1\n"
+        "    ifvare action_switched 0\n"
+        "    {\n"
+        "        action NEXT_ACTION\n"
+        "        setvar action_switched 1\n"
+        "    }\n"
+        "    ifactioncount 0 setvar action_first 1\n"
+        "    ifcount 1 setvar movement_second 1\n"
+        "    ifactioncount 1 setvar action_second 1\n"
+        "enda\n";
+    Duke3DConRuntime actionTimingRuntime;
+    Require(actionTimingRuntime.LoadFromText(imports, player, interactions, actors, actionTimingSource, &error),
+            "Atomic action delay fixture compiles");
+    Require(actionTimingRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0),
+            "first timed action update executes");
+    std::int32_t timedActionTile = -1;
+    Require(actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "movement_first") == 1 &&
+                actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "action_first") == 1 &&
+                actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "movement_second") == 0 &&
+                actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "action_second") == 0 &&
+                world.sprites[static_cast<std::size_t>(conActorIndex)].lotag == 4 &&
+                actionTimingRuntime.GetActorActionTile(static_cast<std::size_t>(conActorIndex), 1680, &timedActionTile) &&
+                timedActionTile == 1700,
+            "action selection resets only action counters; delay four waits another clock update");
+    Require(actionTimingRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0),
+            "second timed action update executes");
+    Require(actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "movement_second") == 1 &&
+                actionTimingRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "action_second") == 1 &&
+                world.sprites[static_cast<std::size_t>(conActorIndex)].lotag == 0 &&
+                actionTimingRuntime.GetActorActionTile(static_cast<std::size_t>(conActorIndex), 1680, &timedActionTile) &&
+                timedActionTile == 1701,
+            "the four-unit sprite clock advances frame and ifactioncount on its threshold");
+    const Duke3DConRuntimeSaveState savedTimingState = actionTimingRuntime.CaptureSaveState();
+    Require(savedTimingState.actors.size() == 1 && savedTimingState.actors[0].actionFrameOffset == 1,
+            "CON save state captures the accumulated action frame offset");
+    Require(actionTimingRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0) &&
+                actionTimingRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0),
+            "timed action advances beyond its saved frame");
+    actionTimingRuntime.RestoreSaveState(savedTimingState);
+    Require(actionTimingRuntime.GetActorActionTile(static_cast<std::size_t>(conActorIndex), 1680, &timedActionTile) &&
+                timedActionTile == 1701,
+            "restoring CON save state restores the accumulated action frame offset");
+
+    const std::string movementCountSource =
+        "gamevar count_started 0 2\n"
+        "gamevar count_at_five 0 2\n"
+        "gamevar count_at_six 0 2\n"
+        "gamevar reset_done 0 2\n"
+        "gamevar count_after_reset 0 2\n"
+        "actor 1680 42\n"
+        "    ifvare count_started 0\n"
+        "    {\n"
+        "        count 5\n"
+        "        setvar count_started 1\n"
+        "    }\n"
+        "    ifcount 5 setvar count_at_five 1\n"
+        "    ifcount 6\n"
+        "    {\n"
+        "        setvar count_at_six 1\n"
+        "        resetcount\n"
+        "        setvar reset_done 1\n"
+        "    }\n"
+        "    ifvare reset_done 1 ifcount 1 setvar count_after_reset 1\n"
+        "enda\n";
+    Duke3DConRuntime movementCountRuntime;
+    Require(movementCountRuntime.LoadFromText(imports, player, interactions, actors, movementCountSource, &error),
+            "shared movement/count counter fixture compiles");
+    Require(movementCountRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0) &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_at_five") == 1 &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_at_six") == 0 &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_after_reset") == 0,
+            "count writes the movement counter before ifcount observes it");
+    Require(movementCountRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0) &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_at_six") == 1 &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_after_reset") == 0,
+            "the movement counter advances after the actor body and resetcount clears it immediately");
+    Require(movementCountRuntime.RunActor(static_cast<std::size_t>(conActorIndex), 1680, 100.0) &&
+                movementCountRuntime.GetActorVariable(static_cast<std::size_t>(conActorIndex), "count_after_reset") == 1,
+            "ifcount observes the reset movement counter on the following actor update");
+    world.sprites[static_cast<std::size_t>(conActorIndex)].lotag = originalConActorLotag;
+
+    const std::string actorHitRadiusSource =
+        "actor 1680 42\n"
+        "    hitradius 1024 1 2 3 4\n"
+        "enda\n";
+    Duke3DConRuntime actorHitRadiusCon;
+    Require(actorHitRadiusCon.LoadFromText(imports, player, interactions, actors,
+                                           actorHitRadiusSource, &error),
+            "hitradius compiles with the original radius and four damage bands");
+    const std::int32_t secondActorHealthBeforeHitRadius =
+        actors.GetHealth(secondConActorIndex);
+    const std::int32_t sourceActorTextureBeforeHitRadius =
+        world.sprites[conActorIndex].texture;
+    world.sprites[conActorIndex].texture = 1680;
+    const double secondActorOriginalX =
+        world.sprites[secondConActorIndex].position.x;
+    Require(actorHitRadiusCon.RunActor(conActorIndex, 1680, 100.0),
+            "hitradius executes from an actor script");
+    Require(actors.GetHealth(secondConActorIndex) ==
+                secondActorHealthBeforeHitRadius - 3,
+            "hitradius uses its high damage band inside one third of the radius");
+
+    world.sprites[secondConActorIndex].position.x =
+        world.sprites[conActorIndex].position.x + 512.0;
+    Require(actorHitRadiusCon.RunActor(conActorIndex, 1680, 100.0) &&
+                actors.GetHealth(secondConActorIndex) ==
+                    secondActorHealthBeforeHitRadius - 5,
+            "hitradius uses its medium damage band between one and two thirds");
+
+    world.sprites[secondConActorIndex].position.x =
+        world.sprites[conActorIndex].position.x + 800.0;
+    Require(actorHitRadiusCon.RunActor(conActorIndex, 1680, 100.0) &&
+                actors.GetHealth(secondConActorIndex) ==
+                    secondActorHealthBeforeHitRadius - 6,
+            "hitradius uses its weakest damage band in the outer third");
+    world.sprites[secondConActorIndex].position.x = secondActorOriginalX;
+
+    actors.SetConRuntime(&nativeActorCon);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    actors.SetConRuntime(nullptr);
+    Require(nativeActorCon.GetActorVariable(secondConActorIndex, "weapon_result") == 4,
+            "ordinary hitradius damage records RADIUSEXPLOSION for the target's later ifwasweapon test");
+    world.sprites[conActorIndex].texture = sourceActorTextureBeforeHitRadius;
+
+    const std::string invalidHitRadiusSource =
+        "actor 1680 42\n"
+        "    hitradius 1024 10 8 6 4\n"
+        "enda\n";
+    Duke3DConRuntime invalidHitRadiusCon;
+    Require(!invalidHitRadiusCon.LoadFromText(imports, player, interactions, actors,
+                                               invalidHitRadiusSource, &error),
+            "hitradius rejects unordered damage bands");
 
     const std::string actorActionSource =
         "gamevar action_started 0 2\n"
@@ -2465,13 +4926,13 @@ static void TestScriptRuntime()
     actors.SetConRuntime(nullptr);
 
     const std::string conSpawnSource =
-        "gamevar spawn_once 0 2\\n"
-        "actor 1680 42\\n"
-        "    ifvare spawn_once 0\\n"
-        "    {\\n"
-        "        spawn 32003 setvar spawn_once 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar spawn_once 0 2\n"
+        "actor 1680 42\n"
+        "    ifvare spawn_once 0\n"
+        "    {\n"
+        "        spawn 32003 setvar spawn_once 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime conSpawnRuntime;
     Require(conSpawnRuntime.LoadFromText(imports, player, interactions, actors,
                                           conSpawnSource, &error),
@@ -2492,27 +4953,14 @@ static void TestScriptRuntime()
                 world.sprites.size() == spriteCountBeforeSpawn + 1,
             "actor-local gamevars can guard a one-time spawn");
 
-    const std::string rejectedActorSpawnSource =
-        "actor 1680 42\\n"
-        "    spawn 1820\\n"
-        "enda\\n";
-    Duke3DConRuntime rejectedActorSpawnRuntime;
-    Require(rejectedActorSpawnRuntime.LoadFromText(imports, player, interactions,
-                                                    actors, rejectedActorSpawnSource, &error),
-            "actor spawn syntax is parsed before runtime support validation");
-    const std::size_t beforeRejectedActorSpawn = world.sprites.size();
-    Require(!rejectedActorSpawnRuntime.RunActor(conActorIndex, 1680, 100.0) &&
-                world.sprites.size() == beforeRejectedActorSpawn,
-            "spawning a registered actor tile is rejected before side effects");
-
     const std::string conShootSource =
-        "gamevar shoot_once 0 2\\n"
-        "actor 1820 100\\n"
-        "    ifvare shoot_once 0\\n"
-        "    {\\n"
-        "        shoot 32004 setvar shoot_once 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar shoot_once 0 2\n"
+        "actor 1820 100\n"
+        "    ifvare shoot_once 0\n"
+        "    {\n"
+        "        shoot 32004 setvar shoot_once 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime conShootRuntime;
     Require(conShootRuntime.LoadFromText(imports, player, interactions, actors,
                                           conShootSource, &error),
@@ -2531,9 +4979,9 @@ static void TestScriptRuntime()
             "CON shoot uses its tile operand for the projectile visual");
 
     const std::string rejectedShootSource =
-        "actor 1680 42\\n"
-        "    shoot 32004\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    shoot 32004\n"
+        "enda\n";
     Duke3DConRuntime rejectedShootRuntime;
     Require(rejectedShootRuntime.LoadFromText(imports, player, interactions, actors,
                                                rejectedShootSource, &error),
@@ -2544,17 +4992,17 @@ static void TestScriptRuntime()
             "unsupported hitscan/non-ranged shoot requests fail preflight");
 
     const std::string baselineMoveSource =
-        "gamevar baseline_initialized 0 2\\n"
-        "action baseline_idle 0\\n"
-        "move baseline_forward 48 0\\n"
-        "ai baseline_seek baseline_idle baseline_forward seekplayer\\n"
-        "actor 1680 42\\n"
-        "    ifvare baseline_initialized 0\\n"
-        "    {\\n"
-        "        ai baseline_seek\\n"
-        "        setvar baseline_initialized 1\\n"
-        "    }\\n"
-        "enda\\n";
+        "gamevar baseline_initialized 0 2\n"
+        "action baseline_idle 0\n"
+        "move baseline_forward 48 0\n"
+        "ai baseline_seek baseline_idle baseline_forward seekplayer\n"
+        "actor 1680 42\n"
+        "    ifvare baseline_initialized 0\n"
+        "    {\n"
+        "        ai baseline_seek\n"
+        "        setvar baseline_initialized 1\n"
+        "    }\n"
+        "enda\n";
     Duke3DConRuntime baselineMoveCon;
     Require(baselineMoveCon.LoadFromText(imports, player, interactions, actors,
                                           baselineMoveSource, &error),
@@ -2581,24 +5029,60 @@ static void TestScriptRuntime()
                 baselineMotion.horizontalSpeed == 48,
             "a move without geth retains its declared horizontal target");
     Require(baselineMovedActor != baselineMovedActors.end() &&
-                baselineMovedActor->horizontalVelocity > 0.0,
-            "active moves converge toward their horizontal target without geth");
+                baselineMovedActor->horizontalVelocity == 9.0,
+            "alterang baseline uses integer division by five with truncation toward zero");
+    actors.SetConRuntime(nullptr);
+
+    const std::string acceleratedMoveSource =
+        "gamevar accelerated_initialized 0 2\n"
+        "action accelerated_idle 0\n"
+        "move accelerated_forward 48 0\n"
+        "ai accelerated_chase accelerated_idle accelerated_forward geth\n"
+        "actor 1680 42\n"
+        "    ifvare accelerated_initialized 0\n"
+        "    {\n"
+        "        ai accelerated_chase\n"
+        "        setvar accelerated_initialized 1\n"
+        "    }\n"
+        "enda\n";
+    Duke3DConRuntime acceleratedMoveCon;
+    Require(acceleratedMoveCon.LoadFromText(imports, player, interactions, actors,
+                                              acceleratedMoveSource, &error),
+            "geth movement fixture compiles");
+    std::vector<Duke3DActorSaveState> beforeAcceleratedMove = actors.CaptureSaveState();
+    for (Duke3DActorSaveState &state : beforeAcceleratedMove)
+    {
+        state.horizontalVelocity = 0.0;
+        state.verticalVelocity = 0.0;
+    }
+    Require(actors.RestoreSaveState(beforeAcceleratedMove),
+            "actor velocities reset before the geth integer convergence test");
+    actors.SetConRuntime(&acceleratedMoveCon);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    const std::vector<Duke3DActorSaveState> acceleratedActors = actors.CaptureSaveState();
+    const auto acceleratedActor = std::find_if(
+        acceleratedActors.begin(), acceleratedActors.end(),
+        [conActorIndex](const Duke3DActorSaveState &entry)
+        { return entry.spriteIndex == conActorIndex; });
+    Require(acceleratedActor != acceleratedActors.end() &&
+                acceleratedActor->horizontalVelocity == 28.0,
+            "geth applies integer half-delta convergence followed by alterang integer /5");
     actors.SetConRuntime(nullptr);
 
     const std::string unsupportedMoveSource =
-        "action act_idle 0\\n"
-        "move unsafe_move 32 0\\n"
-        "ai unsafe_ai act_idle unsafe_move dodgebullet\\n"
-        "actor 1680 42\\n"
-        "    ai unsafe_ai\\n"
-        "enda\\n";
+        "action act_idle 0\n"
+        "move unsafe_move 32 0\n"
+        "ai unsafe_ai act_idle unsafe_move dodgebullet\n"
+        "actor 1680 42\n"
+        "    ai unsafe_ai\n"
+        "enda\n";
     const std::string furthestMoveSource =
-        "action act_idle 0\\n"
-        "move escape_move 32 0\\n"
-        "ai escape_ai act_idle escape_move furthestdir\\n"
-        "actor 1680 42\\n"
-        "    ai escape_ai\\n"
-        "enda\\n";
+        "action act_idle 0\n"
+        "move escape_move 32 0\n"
+        "ai escape_ai act_idle escape_move furthestdir\n"
+        "actor 1680 42\n"
+        "    ai escape_ai\n"
+        "enda\n";
     Duke3DConRuntime furthestMoveCon;
     Require(furthestMoveCon.LoadFromText(imports, player, interactions, actors,
                                           furthestMoveSource, &error),
@@ -2609,28 +5093,62 @@ static void TestScriptRuntime()
     Require(unsupportedMoveCon.LoadFromText(imports, player, interactions, actors,
                                              unsupportedMoveSource, &error),
             "unsupported AI movement flags are retained as explicit unsupported metadata");
-    Require(!unsupportedMoveCon.RunActor(conActorIndex, 1680, 100.0),
-            "an actor script using dodgebullet remains fail-closed before side effects");
+    Duke3DActorMotion dodgeMotion;
+    Require(unsupportedMoveCon.RunActor(conActorIndex, 1680, 100.0) &&
+                unsupportedMoveCon.GetActorMotion(conActorIndex, &dodgeMotion) &&
+                dodgeMotion.dodgeBullet,
+            "dodgebullet is accepted by the actor motor and retained in runtime motion state");
+
+    const BuildSprite &dodgeActorBefore =
+        world.sprites[static_cast<std::size_t>(conActorIndex)];
+    const std::int32_t dodgeActorAngle =
+        static_cast<std::int32_t>(dodgeActorBefore.angle) & 2047;
+    const double dodgeDirectionX =
+        static_cast<double>(world.sineTable[static_cast<std::size_t>(
+            (dodgeActorAngle + 512) & 2047)]) / 16384.0;
+    const double dodgeDirectionY =
+        static_cast<double>(world.sineTable[static_cast<std::size_t>(
+            dodgeActorAngle)]) / 16384.0;
+    BuildSprite incomingBullet = dodgeActorBefore;
+    incomingBullet.position.x += dodgeDirectionX * 128.0;
+    incomingBullet.position.y += dodgeDirectionY * 128.0;
+    incomingBullet.status = 96;
+    incomingBullet.texture = 1;
+    incomingBullet.owner = -1;
+    incomingBullet.angle = static_cast<std::int16_t>(
+        (dodgeActorAngle + 1024) & 2047);
+    const std::int32_t incomingBulletIndex = imports.sprites->Create(incomingBullet);
+    Require(incomingBulletIndex >= 0,
+            "incoming projectile for the Atomic dodgebullet test is created");
+    actors.SetConRuntime(&unsupportedMoveCon);
+    actors.FixedUpdate(1.0 / 30.0, player);
+    actors.SetConRuntime(nullptr);
+    const std::int32_t dodgeTurn = (dodgeActorAngle -
+        (static_cast<std::int32_t>(world.sprites[
+            static_cast<std::size_t>(conActorIndex)].angle) & 2047) + 2048) & 2047;
+    Require(dodgeTurn == 512 || dodgeTurn == 1536,
+            "dodgebullet detects an approaching projectile and chooses one of Atomic's two turn amounts");
+    world.sprites[static_cast<std::size_t>(incomingBulletIndex)].flags |= 0x8000u;
 
     Duke3DConRuntime invalidMoveCon;
     Require(!invalidMoveCon.LoadFromText(imports, player, interactions, actors,
-                                          "move out_of_range 40000 0\\n", &error),
+                                          "move out_of_range 40000 0\n", &error),
             "move declarations reject velocities outside the signed 16-bit range");
 
     world.sprites[conActorIndex].palette = 21;
     const Duke3DPlayerState::SaveData playerBeforeConPickups =
         player.GetState().CaptureSaveData();
     const std::string pickupCommandSource =
-        "actor 1680 42\\n"
-        "    addammo 1 10\\n"
-        "    addweapon 2 5\\n"
-        "    addinventory 0 2\\n"
-        "    addinventory 1 20\\n"
-        "    addinventory 6 1\\n"
-        "    addinventory 7 1\\n"
-        "    addinventory 9 1\\n"
-        "    addinventory 10 1\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    addammo 1 10\n"
+        "    addweapon 2 5\n"
+        "    addinventory 0 2\n"
+        "    addinventory 1 20\n"
+        "    addinventory 6 1\n"
+        "    addinventory 7 1\n"
+        "    addinventory 9 1\n"
+        "    addinventory 10 1\n"
+        "enda\n";
     Duke3DConRuntime pickupCommandCon;
     Require(pickupCommandCon.LoadFromText(imports, player, interactions, actors,
                                           pickupCommandSource, &error),
@@ -2663,28 +5181,168 @@ static void TestScriptRuntime()
                 player.GetState().GetInventoryCount(Duke3DInventoryItem::ProtectiveBoots) == 1,
             "addinventory overwrites item quantities while armor continues to accumulate");
     const std::string unsupportedInventorySource =
-        "actor 1680 42\\n"
-        "    addhealth 5\\n"
-        "    addinventory 3 1\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    addhealth 5\n"
+        "    addinventory 3 1\n"
+        "enda\n";
     Duke3DConRuntime unsupportedInventoryCon;
     Require(unsupportedInventoryCon.LoadFromText(imports, player, interactions, actors,
                                                   unsupportedInventorySource, &error),
-            "unsupported Holoduke inventory command parses");
+            "Holoduke inventory command parses");
     const std::int32_t healthBeforeUnsupportedInventory =
         player.GetState().GetHealth();
-    Require(!unsupportedInventoryCon.RunActor(conActorIndex, 1680, 100.0) &&
-                player.GetState().GetHealth() == healthBeforeUnsupportedInventory,
-            "unsupported Holoduke inventory rejects the entire actor body before side effects");
+    Require(unsupportedInventoryCon.RunActor(conActorIndex, 1680, 100.0) &&
+                player.GetState().GetHealth() == healthBeforeUnsupportedInventory + 5 &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke) == 1,
+            "Holoduke addinventory executes after preceding actor commands");
+
+    Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Holoduke) &&
+                player.GetState().IsHolodukeDeployed(),
+            "using Holoduke inventory activates its deployment state");
+    const std::string deployedPredicateSource =
+        "gamevar holoduke_deployed 0 2\n"
+        "actor 1680 42\n"
+        "    ifdeployed setvar holoduke_deployed 1\n"
+        "enda\n";
+    Duke3DConRuntime deployedPredicateCon;
+    Require(deployedPredicateCon.LoadFromText(imports, player, interactions, actors,
+                                               deployedPredicateSource, &error) &&
+                deployedPredicateCon.RunActor(conActorIndex, 1680, 100.0) &&
+                deployedPredicateCon.GetActorVariable(conActorIndex, "holoduke_deployed") == 1,
+            "ifdeployed observes the saved player deployment state");
+    Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Holoduke) &&
+                !player.GetState().IsHolodukeDeployed(),
+            "using an active Holoduke retracts it without consuming another inventory charge");
+
+    player.GetMutableState().SetInventoryCount(Duke3DInventoryItem::Steroids, 2);
+    const std::string inventoryPredicateSource =
+        "actor 1680 42\n"
+        "    ifpinventory 0 2\n"
+        "        addhealth 1\n"
+        "enda\n";
+    Duke3DConRuntime inventoryPredicateCon;
+    Require(inventoryPredicateCon.LoadFromText(imports, player, interactions, actors,
+                                                inventoryPredicateSource, &error) &&
+                inventoryPredicateCon.RunActor(conActorIndex, 1680, 100.0) &&
+                player.GetState().GetHealth() == healthBeforeUnsupportedInventory + 5,
+            "ifpinventory follows Atomic not-equal semantics when amounts match");
+    player.GetMutableState().SetInventoryCount(Duke3DInventoryItem::Steroids, 1);
+    Require(inventoryPredicateCon.RunActor(conActorIndex, 1680, 100.0) &&
+                player.GetState().GetHealth() == healthBeforeUnsupportedInventory + 6,
+            "ifpinventory executes when the live amount differs");
+
+    const Duke3DPlayerState::SaveData playerBeforeIfp =
+        player.GetState().CaptureSaveData();
+    const BuildCamera cameraBeforeIfp = world.camera;
+    const BuildSprite actorBeforeIfp = world.sprites[conActorIndex];
+    world.camera.position = { 0.0, 0.0, 4096.0 };
+    world.camera.angle = 0;
+    world.sprites[conActorIndex].position = { 1000.0, 0.0, 8192.0 };
+
+    player.GetMutableState().SetInventoryCount(Duke3DInventoryItem::Steroids, 1);
+    Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Steroids),
+            "ifp test activates steroids through the player inventory state");
+    player.GetMutableState().SetInventoryCount(Duke3DInventoryItem::Jetpack, 1);
+    Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Jetpack),
+            "ifp test activates the jetpack through the player inventory state");
+
+    const std::string playerFlagSource =
+        "gamevar ifp_result 0 2\n"
+        "actor 1680 42\n"
+        "    setvar ifp_result 0\n"
+        "    ifp palive addvar ifp_result 1\n"
+        "    ifp pdead addvar ifp_result 2\n"
+        "    ifp phigher addvar ifp_result 8\n"
+        "    ifp pfacing addvar ifp_result 16\n"
+        "    ifp pwalking addvar ifp_result 32\n"
+        "    ifp pwalkingback addvar ifp_result 64\n"
+        "    ifp prunning addvar ifp_result 128\n"
+        "    ifp prunningback addvar ifp_result 256\n"
+        "    ifp pjumping addvar ifp_result 512\n"
+        "    ifp pducking addvar ifp_result 1024\n"
+        "    ifp ponsteroids addvar ifp_result 2048\n"
+        "    ifp pstanding addvar ifp_result 4096\n"
+        "    ifp pjetpack addvar ifp_result 8192\n"
+        "    ifp ponground addvar ifp_result 16384\n"
+        "    ifp pfalling addvar ifp_result 32768\n"
+        "enda\n";
+    Duke3DConRuntime playerFlagCon;
+    Require(playerFlagCon.LoadFromText(imports, player, interactions, actors,
+                                       playerFlagSource, &error),
+            "stock ifp player-state flag conditions compile");
+    auto sendPlayerKey = [&player](BuildInputEventType type, BuildKey key)
+    {
+        BuildInputEvent event;
+        event.type = type;
+        event.key = key;
+        player.HandleInput(event);
+    };
+
+    sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::W);
+    sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::LeftShift);
+    sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::LeftControl);
+    Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 11417,
+            "ifp evaluates alive, higher/facing, running, ducking and active inventory states");
+
+    sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::LeftShift);
+    sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::LeftControl);
+    Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10297,
+            "ifp distinguishes walking forward from running forward");
+
+    sendPlayerKey(BuildInputEventType::KeyUp, BuildKey::W);
+    sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::S);
+    Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10329,
+            "ifp distinguishes walking backward from walking forward");
+
+    sendPlayerKey(BuildInputEventType::KeyDown, BuildKey::RightShift);
+    Require(playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10521,
+            "ifp distinguishes running backward from walking backward");
+
+    player.ClearInputState();
+    player.Damage(1000);
+    Require(player.GetState().GetHealth() == 0 &&
+                playerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                playerFlagCon.GetActorVariable(conActorIndex, "ifp_result") == 10266,
+            "ifp switches from palive to pdead when the player dies");
+
+    Require(player.GetMutableState().RestoreSaveData(playerBeforeIfp),
+            "player state restores after ifp predicate tests");
+    player.ClearInputState();
+    world.camera = cameraBeforeIfp;
+    world.sprites[conActorIndex] = actorBeforeIfp;
+
+    const std::string shrunkPlayerFlagSource =
+        "actor 1680 42\n"
+        "    setvar pshrunk_result 0\n"
+        "    ifp pshrunk addvar pshrunk_result 1\n"
+        "enda\n";
+    Duke3DConRuntime shrunkPlayerFlagCon;
+    Require(shrunkPlayerFlagCon.LoadFromText(imports, player, interactions, actors,
+                                              shrunkPlayerFlagSource, &error) &&
+                shrunkPlayerFlagCon.GetUnsupportedCommandCount() == 0,
+            "stock ifp pshrunk compiles as a supported player-state predicate");
+    player.GetMutableState().ApplyShrinkEffect(5.0);
+    Require(shrunkPlayerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                shrunkPlayerFlagCon.GetActorVariable(conActorIndex, "pshrunk_result") == 1,
+            "ifp pshrunk is true while the player has an active shrink effect");
+    player.GetMutableState().UpdateTimedEffects(5.1);
+    Require(shrunkPlayerFlagCon.RunActor(conActorIndex, 1680, 100.0) &&
+                shrunkPlayerFlagCon.GetActorVariable(conActorIndex, "pshrunk_result") == 0,
+            "ifp pshrunk becomes false when the shrink timer expires");
+
     Require(player.GetMutableState().RestoreSaveData(playerBeforeConPickups),
             "player state is restored after CON pickup tests");
 
     const Duke3DPlayerState::SaveData healthBeforeConHealth =
         player.GetState().CaptureSaveData();
     const std::string godModeHealthSource =
-        "actor 1680 42\\n"
-        "    addphealth -10\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    addphealth -10\n"
+        "enda\n";
     Duke3DConRuntime godModeHealthCon;
     Require(godModeHealthCon.LoadFromText(imports, player, interactions, actors,
                                           godModeHealthSource, &error),
@@ -2698,10 +5356,10 @@ static void TestScriptRuntime()
     player.GetMutableState().SetGodMode(false);
 
     const std::string atomicHealthSource =
-        "define ATOMICHEALTH 1680\\n"
-        "actor 1680 42\\n"
-        "    addphealth 80\\n"
-        "enda\\n";
+        "define ATOMICHEALTH 1680\n"
+        "actor 1680 42\n"
+        "    addphealth 80\n"
+        "enda\n";
     Duke3DConRuntime atomicHealthCon;
     Require(atomicHealthCon.LoadFromText(imports, player, interactions, actors,
                                          atomicHealthSource, &error),
@@ -2738,9 +5396,9 @@ static void TestScriptRuntime()
             "tiles without an actor declaration have no CON actor body");
 
     const std::string unsupportedActorSource =
-        "actor 1680 42\\n"
-        "    ifunknownnative 0 addphealth -50\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    ifunknownnative 0 addphealth -50\n"
+        "enda\n";
     Duke3DConRuntime unsupportedActorCon;
     Require(unsupportedActorCon.LoadFromText(imports, player, interactions, actors,
                                              unsupportedActorSource, &error),
@@ -2752,10 +5410,10 @@ static void TestScriptRuntime()
             "skipped partial actor scripts do not duplicate fallback AI effects");
 
     const std::string unknownActorCommandSource =
-        "actor 1680 42\\n"
-        "    addphealth -50\\n"
-        "    unknownnativecommand 0\\n"
-        "enda\\n";
+        "actor 1680 42\n"
+        "    addphealth -50\n"
+        "    unknownnativecommand 0\n"
+        "enda\n";
     Duke3DConRuntime unknownActorCommandCon;
     Require(unknownActorCommandCon.LoadFromText(imports, player, interactions, actors,
                                                 unknownActorCommandSource, &error),
@@ -2765,10 +5423,10 @@ static void TestScriptRuntime()
     Require(player.GetState().GetHealth() == healthBeforeUnsupportedActor,
             "supported commands are not partially executed before an unknown actor command");
 
-    std::string oversizedActorSource = "actor 1680 42\\n";
+    std::string oversizedActorSource = "actor 1680 42\n";
     for (std::size_t index = 0; index < 2049; ++index)
-        oversizedActorSource += "    addphealth -1\\n";
-    oversizedActorSource += "enda\\n";
+        oversizedActorSource += "    addphealth -1\n";
+    oversizedActorSource += "enda\n";
     Duke3DConRuntime oversizedActorCon;
     Require(oversizedActorCon.LoadFromText(imports, player, interactions, actors,
                                            oversizedActorSource, &error),
@@ -2794,40 +5452,160 @@ static void TestScriptRuntime()
     Require(con.LoadFromText(imports, player, interactions, actors,
                              atomicControl, &error),
             "CON runtime recognizes globalsound and state declarations with modifiers");
+    const std::string actorHeaderSource =
+        "action actor_header_pose 2 3 1 1 0\n"
+        "move actor_header_move -12 18\n"
+        "action actor_replacement_pose 4 2 1 1 0\n"
+        "move actor_replacement_move 0 -24\n"
+        "gamevar actor_header_action_seen 0 2\n"
+        "gamevar actor_header_move_seen 0 2\n"
+        "gamevar actor_replacement_default_seen 0 2\n"
+        "actor 1680 42 actor_header_pose actor_header_move 257 face_player geth random_angle looking fleeplayer\n"
+        "    ifaction actor_header_pose setvar actor_header_action_seen 1\n"
+        "    ifmove actor_header_move setvar actor_header_move_seen 1\n"
+        "enda\n"
+        "actor 1681 42 actor_replacement_pose actor_replacement_move getv 2048\n"
+        "    setvar actor_replacement_default_seen 1\n"
+        "enda\n";
+    Duke3DConRuntime actorHeaderCon;
+    Require(actorHeaderCon.LoadFromText(imports, player, interactions, actors,
+                                        actorHeaderSource, &error),
+            "actor header action, move and movement flags parse");
+    Require(actorHeaderCon.RunActor(conActorIndex, 1680, 100.0),
+            "actor header defaults are applied before the actor body executes");
+    std::int32_t actorHeaderFrame = 0;
+    Duke3DActorMotion actorHeaderMotion;
+    Require(actorHeaderCon.GetActorActionTile(conActorIndex, 1680, &actorHeaderFrame) &&
+                actorHeaderFrame == 1682,
+            "actor header action selects its initial relative frame");
+    Require(actorHeaderCon.GetActorMotion(conActorIndex, &actorHeaderMotion) &&
+                actorHeaderMotion.horizontalSpeed == -12 &&
+                actorHeaderMotion.verticalSpeed == 18 &&
+                actorHeaderMotion.facePlayer &&
+                actorHeaderMotion.accelerateHorizontal &&
+                actorHeaderMotion.randomAngle &&
+                actorHeaderMotion.jumpToPlayer &&
+                actorHeaderMotion.fleeEnemy,
+            "actor header move, legacy named flags and numeric jump flag are retained");
+    Require(actorHeaderCon.GetActorVariable(conActorIndex, "actor_header_action_seen") == 1 &&
+                actorHeaderCon.GetActorVariable(conActorIndex, "actor_header_move_seen") == 1,
+            "ifaction and ifmove observe actor header defaults on first update");
+    Require(actorHeaderCon.RunActor(conActorIndex, 1680, 100.0) &&
+                actorHeaderCon.GetActorActionTile(conActorIndex, 1680, &actorHeaderFrame) &&
+                actorHeaderFrame == 1683,
+            "actor header defaults are not reapplied on every actor update");
+    Require(actors.SetActorTile(conActorIndex, 1681) &&
+                actorHeaderCon.RunActor(conActorIndex, 1681, 100.0),
+            "changing the live cactor tile selects the replacement header defaults");
+    Duke3DActorMotion replacementMotion;
+    std::int32_t replacementFrame = 0;
+    Require(actorHeaderCon.GetActorActionTile(conActorIndex, 1681, &replacementFrame) &&
+                replacementFrame == 1685 &&
+                actorHeaderCon.GetActorMotion(conActorIndex, &replacementMotion) &&
+                replacementMotion.verticalSpeed == -24 &&
+                replacementMotion.accelerateVertical && replacementMotion.facePlayer &&
+                actorHeaderCon.GetActorVariable(conActorIndex,
+                    "actor_replacement_default_seen") == 1,
+            "cactor tile changes reinitialize action, move and flags from the new header");
+    Require(actors.SetActorTile(conActorIndex, 1680),
+            "actor header regression restores the original live tile");
+
     const std::string userActorState =
-        "state inner_state\\n"
-        "    addhealth 1\\n"
-        "ends\\n"
-        "useractor enemy 32000 20\\n"
-        "    state inner_state\\n"
-        "enda\\n";
+        "action useractor_pose 1 2 1 1 0\n"
+        "move useractor_move 0 -12\n"
+        "gamevar useractor_header_action_seen 0 2\n"
+        "gamevar useractor_header_move_seen 0 2\n"
+        "state inner_state\n"
+        "    addhealth 1\n"
+        "ends\n"
+        "useractor enemy 32000 20 useractor_pose useractor_move getv face_player_slow\n"
+        "    ifaction useractor_pose setvar useractor_header_action_seen 1\n"
+        "    ifmove useractor_move setvar useractor_header_move_seen 1\n"
+        "    state inner_state\n"
+        "enda\n"
+        "useractor item 32003 20\n"
+        "enda\n"
+        "useractor 3 32004 20\n"
+        "enda\n";
     Duke3DConRuntime userActorCon;
     Require(userActorCon.LoadFromText(imports, player, interactions, actors,
                                       userActorState, &error),
-            "CON parser compiles useractor declarations into actor scripts");
+            "CON parser compiles useractor declarations with initial movement state");
     const std::int32_t userActorHealth = player.GetState().GetHealth();
     Require(actors.IsActor(userActorIndex) && actors.GetHealth(userActorIndex) == 20,
             "useractor declaration registers its matching live map sprite");
+    Require(actors.IsBadGuy(userActorIndex) &&
+                actors.IsActorNotStayPut(userActorIndex),
+            "useractor type 1 is hostile without the stay-put sector restriction");
+    Require(actors.IsActor(passiveUserActorIndex) &&
+                !actors.IsBadGuy(passiveUserActorIndex) &&
+                actors.IsActorNotStayPut(passiveUserActorIndex),
+            "useractor type 0 remains passive and does not acquire the stay-put restriction");
+    Require(actors.IsActor(combinedUserActorIndex) &&
+                actors.IsBadGuy(combinedUserActorIndex) &&
+                !actors.IsActorNotStayPut(combinedUserActorIndex),
+            "numeric useractor type 3 combines hostile and stay-put bits");
     Require(userActorCon.RunActor(userActorIndex, 32000, 100.0),
             "useractor tile invokes its declared state program");
+    std::int32_t userActorFrame = 0;
+    Duke3DActorMotion userActorMotion;
+    Require(userActorCon.GetActorActionTile(userActorIndex, 32000, &userActorFrame) &&
+                userActorFrame == 32001,
+            "useractor header action selects its initial relative frame");
+    Require(userActorCon.GetActorMotion(userActorIndex, &userActorMotion) &&
+                userActorMotion.verticalSpeed == -12 &&
+                userActorMotion.accelerateVertical &&
+                userActorMotion.facePlayerSlow,
+            "useractor header move and underscore movement flags are retained");
+    Require(userActorCon.GetActorVariable(userActorIndex, "useractor_header_action_seen") == 1 &&
+                userActorCon.GetActorVariable(userActorIndex, "useractor_header_move_seen") == 1,
+            "ifaction and ifmove observe useractor header defaults on first dispatch");
     Require(player.GetState().GetHealth() == std::min(100, userActorHealth + 1),
             "useractor scripts execute their supported state commands");
+
+    const std::string stayPutUserActorSource =
+        "gamevar stayput_condition_result 0 2\n"
+        "useractor badguyjunk 32002 20\n"
+        "    ifactornotstayput setvar stayput_condition_result 1\n"
+        "    else setvar stayput_condition_result 2\n"
+        "enda\n";
+    Duke3DConRuntime stayPutUserActorCon;
+    Require(stayPutUserActorCon.LoadFromText(imports, player, interactions, actors,
+                                             stayPutUserActorSource, &error),
+            "type-2 useractor stay-put metadata parses");
+    Require(actors.IsActor(stayPutUserActorIndex) &&
+                actors.IsBadGuy(stayPutUserActorIndex) &&
+                !actors.IsActorNotStayPut(stayPutUserActorIndex),
+            "badguyjunk remains hostile and initializes its spawn sector as the stay-put sector");
+    Require(stayPutUserActorCon.RunActor(stayPutUserActorIndex, 32002, 100.0) &&
+                stayPutUserActorCon.GetActorVariable(stayPutUserActorIndex,
+                    "stayput_condition_result") == 2,
+            "ifactornotstayput is false for a type-2 useractor");
     Duke3DConRuntime invalidUserActorCon;
     Require(!invalidUserActorCon.LoadFromText(imports, player, interactions, actors,
-                                              "useractor enemy 32001 20\\n"
-                                              "    addhealth 1\\n", &error),
+                                              "useractor enemy 32001 20\n"
+                                              "    addhealth 1\n", &error),
             "malformed useractor declarations reject the CON file");
     Require(!actors.IsActor(rejectedUserActorIndex),
             "a rejected CON file cannot leave a partially registered useractor tile");
+    Duke3DConRuntime invalidActorHeaderCon;
+    Require(!invalidActorHeaderCon.LoadFromText(imports, player, interactions, actors,
+                                                "actor 1680 42 missing_action 0\n"
+                                                "enda\n", &error),
+            "actor headers reject unresolved default action references");
+    Require(!invalidActorHeaderCon.LoadFromText(imports, player, interactions, actors,
+                                                "actor 1680 42 0 0 32768\n"
+                                                "enda\n", &error),
+            "actor headers reject unsupported numeric movement flags");
 
     const std::string killActorSource =
-        "gamevar after_killit 0 0\\n"
-        "gamevar kill_state 0 2\\n"
-        "actor 1680 42\\n"
-        "    setvar kill_state 77\\n"
-        "    killit\\n"
-        "    addvar after_killit 1\\n"
-        "enda\\n";
+        "gamevar after_killit 0 0\n"
+        "gamevar kill_state 0 2\n"
+        "actor 1680 42\n"
+        "    setvar kill_state 77\n"
+        "    killit\n"
+        "    addvar after_killit 1\n"
+        "enda\n";
     Duke3DConRuntime killActorCon;
     Require(killActorCon.LoadFromText(imports, player, interactions, actors,
                                      killActorSource, &error),
@@ -2916,6 +5694,444 @@ static void TestWorldSimulation()
 }
 
 
+static void TestConHitRadiusWorldObjects()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless CON radius-prop test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for CON radius-prop test");
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    world.camera.position = { -768.0, 0.0, -1536.0 };
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite source;
+    source.position = { 0.0, 0.0, 8192.0 };
+    source.sector = 0;
+    source.status = 1;
+    source.texture = 32080;
+    source.flags = 1;
+    source.xRepeat = 16;
+    source.yRepeat = 32;
+    source.clipDistance = 32;
+    const std::int32_t sourceIndex = imports.sprites->Create(source);
+    Require(sourceIndex >= 0, "CON radius source actor is created");
+
+    BuildSprite nearProp;
+    nearProp.position = { 256.0, 0.0, 8192.0 };
+    nearProp.sector = 0;
+    nearProp.status = 1;
+    nearProp.texture = 32081;
+    nearProp.flags = 1;
+    nearProp.xRepeat = 16;
+    nearProp.yRepeat = 16;
+    const std::int32_t nearPropIndex = imports.sprites->Create(nearProp);
+    Require(nearPropIndex >= 0, "near breakable prop is created");
+
+    BuildSprite farProp = nearProp;
+    farProp.position.x = 1536.0;
+    const std::int32_t farPropIndex = imports.sprites->Create(farProp);
+    Require(farPropIndex >= 0, "out-of-radius breakable prop is created");
+
+    BuildSprite decorative = nearProp;
+    decorative.position.x = 512.0;
+    decorative.texture = 32083;
+    const std::int32_t decorativeIndex = imports.sprites->Create(decorative);
+    Require(decorativeIndex >= 0, "unregistered decorative prop is created");
+
+    BuildSprite explosive = nearProp;
+    explosive.position = { 400.0, 700.0, 8192.0 };
+    explosive.texture = 32084;
+    const std::int32_t explosiveIndex = imports.sprites->Create(explosive);
+    Require(explosiveIndex >= 0, "radius-damage explosive prop is created");
+    BuildSprite chainedExplosive = explosive;
+    chainedExplosive.position = { 800.0, 700.0, 8192.0 };
+    const std::int32_t chainedExplosiveIndex =
+        imports.sprites->Create(chainedExplosive);
+    Require(chainedExplosiveIndex >= 0, "nearby chain-reaction explosive is created");
+
+    BuildSprite targetActor = nearProp;
+    targetActor.position = { 768.0, 0.0, 8192.0 };
+    targetActor.texture = 32085;
+    const std::int32_t targetActorIndex = imports.sprites->Create(targetActor);
+    Require(targetActorIndex >= 0, "radial knockback target actor is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for CON radius-prop test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "interactions initialize for CON radius-prop test");
+    Duke3DWorldSimulation simulation;
+    Require(simulation.Initialize(imports, player, interactions),
+            "world simulation initializes for CON radius-prop test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for CON radius-prop test");
+    Duke3DActorDefinition passiveTarget;
+    passiveTarget.tile = 32085;
+    passiveTarget.health = 40;
+    passiveTarget.attackType = Duke3DActorAttackType::Passive;
+    Require(actors.RegisterDefinition(passiveTarget),
+            "passive actor definition accepts a radial knockback target");
+    Require(actors.EnsureConActorDefinition(32080, 40) &&
+                actors.RegisterConActorSprites() &&
+                actors.IsActor(static_cast<std::size_t>(sourceIndex)) &&
+                actors.IsActor(static_cast<std::size_t>(targetActorIndex)),
+            "CON radius source and passive target are registered as live actors");
+
+    Duke3DWorldObjectSystem objects;
+    Require(objects.Initialize(imports, player, simulation, actors),
+            "world-object system initializes for CON radius-prop test");
+    Require(objects.RegisterBreakableTile(32081, 0, 32082),
+            "both test props register with inherited generic impact health");
+    Require(objects.RegisterExplosiveTile(32084, 10, 80, 512.0),
+            "both test barrels register as explosive world objects");
+    actors.SetWorldObjectSystem(&objects);
+
+    const std::string sourceText =
+        "gamestartup 512 15 100 0 768 768 53200 "
+        "1780 2500 2048 3880 2500 2500 2048 "
+        "200 50 200 50 50 50 99 10\n"
+        "actor 32080 40\n"
+        "    hitradius 1024 20 20 20 20\n"
+        "enda\n";
+    std::string error;
+    Duke3DConRuntime runtime;
+    Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                 sourceText, &error),
+            "CON hitradius script compiles for world-object integration");
+    Require(runtime.GetStartupSettings().genericImpactDamage == 15,
+            "CON gamestartup parses the generic impact health default");
+    objects.SetGenericImpactDamage(runtime.GetStartupSettings().genericImpactDamage);
+    actors.SetConRuntime(&runtime);
+    actors.FixedUpdate(1.0 / 30.0, player);
+
+    Require(player.GetHorizontalVelocity().x < 0.0,
+            "hitradius pushes the player outward through normal movement velocity");
+    Require(world.sprites[static_cast<std::size_t>(targetActorIndex)].position.x >
+                targetActor.position.x,
+            "hitradius applies a collision-clipped outward shove to registered actors");
+    Require(world.sprites[static_cast<std::size_t>(nearPropIndex)].texture == 32082,
+            "hitradius destroys a registered breakable prop inside its radius");
+    Require(world.sprites[static_cast<std::size_t>(farPropIndex)].texture == 32081,
+            "hitradius leaves a registered breakable prop outside its radius unchanged");
+    Require(world.sprites[static_cast<std::size_t>(decorativeIndex)].texture == 32083,
+            "hitradius does not damage unregistered decorative sprites");
+    Require((world.sprites[static_cast<std::size_t>(explosiveIndex)].flags & 0x8000u) != 0 &&
+                (world.sprites[static_cast<std::size_t>(chainedExplosiveIndex)].flags & 0x8000u) != 0,
+            "hitradius detonates a registered barrel and chains to a nearby explosive");
+    const Duke3DWorldObjectSystem::SaveState saved = objects.CaptureSaveState();
+    Require(saved.breakables.size() == 2 &&
+                saved.breakables[0].destroyed && saved.breakables[0].health == 0 &&
+                !saved.breakables[1].destroyed && saved.breakables[1].health == 15 &&
+                saved.explosives.size() == 2 &&
+                saved.explosives[0].exploded && saved.explosives[1].exploded,
+            "CON hitradius updates persistent breakable and explosive damage state");
+
+    actors.SetConRuntime(nullptr);
+    actors.SetWorldObjectSystem(nullptr);
+    objects.Shutdown();
+    actors.Shutdown();
+    simulation.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestNativeGlassBreakage()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless native-glass test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for native-glass test");
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for native-glass test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "interactions initialize for native-glass test");
+    Duke3DWorldSimulation simulation;
+    Require(simulation.Initialize(imports, player, interactions),
+            "world simulation initializes for native-glass test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for native-glass test");
+    Duke3DWorldObjectSystem objects;
+    Require(objects.Initialize(imports, player, simulation, actors),
+            "world-object system initializes for native-glass test");
+    actors.SetWorldObjectSystem(&objects);
+
+    const auto glassPieceCount = [&world]()
+    {
+        return static_cast<std::size_t>(std::count_if(
+            world.sprites.begin(), world.sprites.end(),
+            [](const BuildSprite &sprite)
+            {
+                return sprite.status == 102 &&
+                    sprite.extra == std::numeric_limits<std::int16_t>::min() &&
+                    sprite.texture >= 1031 && sprite.texture <= 1033;
+            }));
+    };
+
+    world.walls[0].overTexture = 503;
+    world.walls[0].flags = 0x0051u;
+    world.walls[0].nextWall = 2;
+    world.walls[2].overTexture = 503;
+    world.walls[2].flags = 0x0051u;
+    world.walls[2].nextWall = 0;
+    const std::int32_t glassOwnerIndex = player.GetPlayerSpriteIndex();
+    const BuildSprite *glassOwner = glassOwnerIndex >= 0
+        ? imports.sprites->Get(static_cast<std::size_t>(glassOwnerIndex)) : nullptr;
+    Require(glassOwner != nullptr,
+            "glass impact resolves its attacking player sprite");
+    Require(objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0,
+                                    512, glassOwner->position.z, glassOwnerIndex),
+            "ordinary masked glass breaks on impact");
+    Require(world.walls[0].overTexture == 504 &&
+                world.walls[2].overTexture == 503 &&
+                world.walls[0].flags == 0 && world.walls[2].flags == 0,
+            "ordinary glass changes the hit side to GLASS2 and clears both linked wall cstats");
+    Require(glassPieceCount() == 10,
+            "ordinary glass spawns ten GLASSPIECES shards");
+    std::int32_t ordinaryShardCount = 0;
+    const auto firstOrdinaryShard = std::find_if(
+        world.sprites.begin(), world.sprites.end(),
+        [glassOwnerIndex](const BuildSprite &sprite)
+        {
+            return sprite.status == 102 && sprite.texture >= 1031 &&
+                sprite.texture <= 1033 && sprite.owner == glassOwnerIndex;
+        });
+    Require(firstOrdinaryShard != world.sprites.end() &&
+                firstOrdinaryShard->position.x == -3352.0 &&
+                firstOrdinaryShard->position.y == -4095.0 &&
+                firstOrdinaryShard->angle == 1536 &&
+                firstOrdinaryShard->texture == 1032 &&
+                firstOrdinaryShard->shade == -32 &&
+                firstOrdinaryShard->xVelocity >= 32 &&
+                firstOrdinaryShard->xVelocity <= 95 &&
+                firstOrdinaryShard->zVelocity <= 0 &&
+                firstOrdinaryShard->zVelocity >= -1023,
+            "ordinary wall shards use the one-unit interior offset, integer spacing, attack-relative angle and lotsofglass launch profile");
+    for (const BuildSprite &sprite : world.sprites)
+    {
+        if (sprite.status != 102 || sprite.owner != glassOwnerIndex ||
+            sprite.texture < 1031 || sprite.texture > 1033)
+            continue;
+        ++ordinaryShardCount;
+        Require(sprite.shade == -32 && sprite.angle == 1536 &&
+                    sprite.xVelocity >= 32 && sprite.xVelocity <= 95 &&
+                    sprite.zVelocity <= 0 && sprite.zVelocity >= -1023,
+                "ordinary wall shards keep the stock fixed shade, wall angle and vertical speed range");
+    }
+    Require(ordinaryShardCount == 10,
+            "all ten ordinary wall shards retain their attacking sprite owner");
+    const std::size_t afterOrdinary = glassPieceCount();
+    Require(!objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0) &&
+                glassPieceCount() == afterOrdinary,
+            "already-broken glass does not emit duplicate shards");
+
+    world.walls[1].overTexture = 510;
+    world.walls[1].flags = 0x0051u;
+    world.walls[1].nextWall = 3;
+    world.walls[3].overTexture = 510;
+    world.walls[3].flags = 0x0051u;
+    world.walls[3].nextWall = 1;
+    const std::size_t firstStainedSprite = world.sprites.size();
+    Require(objects.ApplyWallImpact(1, { 4096.0, 0.0, 0.0 }, 0,
+                                    512, glassOwner->position.z, glassOwnerIndex),
+            "stained glass breaks on impact");
+    Require(world.walls[1].flags == 0 && world.walls[3].flags == 0,
+            "stained glass clears blocking flags on both linked walls");
+    Require(glassPieceCount() == afterOrdinary + 64,
+            "stained glass emits a bounded palette-varied shard batch");
+    std::int32_t stainedShardCount = 0;
+    for (std::size_t index = firstStainedSprite; index < world.sprites.size(); ++index)
+    {
+        const BuildSprite &sprite = world.sprites[index];
+        if (sprite.status != 102 || sprite.texture < 1031 || sprite.texture > 1033)
+            continue;
+        ++stainedShardCount;
+        Require(sprite.palette <= 7 && sprite.shade == -32 &&
+                    sprite.angle == 1536 && sprite.xVelocity >= 32 &&
+                    sprite.xVelocity <= 95 && sprite.zVelocity <= 0 &&
+                    sprite.zVelocity >= -2047 && sprite.owner == glassOwnerIndex,
+                "stained shards use TRAND palette 0..7, fixed shade, attack-relative angle and the wider lotsofcolourglass vertical range");
+    }
+    Require(stainedShardCount == 64,
+            "the entire bounded stained-glass batch retains distinct transient ownership and launch metadata");
+
+    world.walls[0].texture = 703;
+    world.walls[0].overTexture = -1;
+    world.walls[0].flags = 1;
+    const std::size_t beforeWallLightShards = glassPieceCount();
+    Require(objects.ApplyWallImpact(0, { 0.0, -4096.0, 0.0 }, 0,
+                                    512, glassOwner->position.z, glassOwnerIndex) &&
+                world.walls[0].texture == 704,
+            "wall light changes to its busted tile");
+    Require(glassPieceCount() == beforeWallLightShards + 30,
+            "wall-light shattering uses the wall-fragment helper with its 30-piece count");
+    world.sectors[0].ceilingTexture = 703;
+    const std::size_t firstCeilingShardIndex = world.sprites.size();
+    const std::size_t beforeCeilingShards = glassPieceCount();
+    Require(objects.ApplyCeilingImpact(0, glassOwnerIndex) &&
+                world.sectors[0].ceilingTexture == 704,
+            "ceiling light changes to WALLLIGHTBUST1");
+    Require(glassPieceCount() == beforeCeilingShards + 30,
+            "ceiling glass emits ten shards on each sequential edge, excluding the closing edge");
+
+    const BuildSprite *firstCeilingShard =
+        firstCeilingShardIndex < world.sprites.size()
+        ? &world.sprites[firstCeilingShardIndex] : nullptr;
+    Require(firstCeilingShard && firstCeilingShard->status == 102 &&
+                firstCeilingShard->texture == 1032 &&
+                firstCeilingShard->position.x == -3352.0 &&
+                firstCeilingShard->position.y == -4096.0 &&
+                firstCeilingShard->owner == glassOwnerIndex &&
+                firstCeilingShard->shade == -32 &&
+                firstCeilingShard->zVelocity == 0 &&
+                firstCeilingShard->xVelocity >= 0 &&
+                firstCeilingShard->xVelocity <= 31,
+            "ceiling shards preserve the integer first-edge position, descending tile cycle, owner and native launch metadata");
+
+    constexpr std::array<std::int32_t, 10> firstEdgeTileVariants = {
+        1, 0, 2, 1, 0, 2, 1, 0, 2, 1
+    };
+    for (std::size_t piece = 0; piece < firstEdgeTileVariants.size(); ++piece)
+    {
+        const BuildSprite &sprite = world.sprites[firstCeilingShardIndex + piece];
+        Require(sprite.texture == 1031 + firstEdgeTileVariants[piece] &&
+                    sprite.position.x == -4096.0 +
+                        static_cast<double>((piece + 1) * 744) &&
+                    sprite.position.y == -4096.0 &&
+                    sprite.position.z >= world.sectors[0].ceilingZ &&
+                    sprite.position.z <= world.sectors[0].ceilingZ + (15 << 8),
+                "ceiling edge fragments follow the integer step and stock tile/z variation sequence");
+    }
+
+    std::int32_t ceilingShardCount = 0;
+    for (std::size_t index = firstCeilingShardIndex; index < world.sprites.size(); ++index)
+    {
+        const BuildSprite &sprite = world.sprites[index];
+        if (sprite.status != 102 || sprite.extra != INT16_MIN ||
+            sprite.texture < 1031 || sprite.texture > 1033)
+            continue;
+        ++ceilingShardCount;
+        Require(sprite.owner == glassOwnerIndex && sprite.shade == -32 &&
+                    sprite.zVelocity == 0 && sprite.xVelocity >= 0 &&
+                    sprite.xVelocity <= 31,
+                "every ceiling shard keeps the firing sprite as owner and the native ceiling launch profile");
+    }
+    Require(ceilingShardCount == 30,
+            "ceiling fragments remain owner-linked transient sprites");
+
+    world.walls[1].overTexture = 503;
+    world.walls[1].flags = 0x0051u;
+    world.walls[1].nextWall = -1;
+    Require(objects.ApplyRadiusGlassDamage({ 0.0, 0.0, 0.0 }, 0, 6000.0,
+                                             glassOwnerIndex) > 0 &&
+                world.walls[1].overTexture == 504,
+            "visible glass breaks under radius damage");
+
+    world.sectors[0].ceilingTexture = 703;
+    const std::size_t firstRadiusCeilingShard = world.sprites.size();
+    Require(objects.ApplyRadiusGlassDamage({ 0.0, 0.0, 0.0 }, 0, 6000.0,
+                                             glassOwnerIndex) > 0 &&
+                world.sectors[0].ceilingTexture == 704,
+            "radius damage breaks visible ceiling lights");
+    const BuildSprite *radiusCeilingShard =
+        firstRadiusCeilingShard < world.sprites.size()
+        ? &world.sprites[firstRadiusCeilingShard] : nullptr;
+    Require(radiusCeilingShard && radiusCeilingShard->owner == glassOwnerIndex,
+            "radius ceiling shards retain the originating player sprite");
+
+    world.walls.resize(10);
+    const std::array<std::array<std::int32_t, 2>, 10> complexSectorPoints = {{
+        {{ -4096, -4096 }}, {{ -2048, -4096 }}, {{ 0, -4096 }},
+        {{ 2048, -4096 }}, {{ 4096, -4096 }}, {{ 4096, 0 }},
+        {{ 4096, 4096 }}, {{ 2048, 4096 }}, {{ 0, 4096 }},
+        {{ -2048, 4096 }}
+    }};
+    for (std::size_t index = 0; index < complexSectorPoints.size(); ++index)
+    {
+        world.walls[index].x = complexSectorPoints[index][0];
+        world.walls[index].y = complexSectorPoints[index][1];
+    }
+    world.sectors[0].firstWall = 0;
+    world.sectors[0].wallCount = static_cast<std::uint16_t>(complexSectorPoints.size());
+    const std::size_t beforeComplexSector = glassPieceCount();
+    Require(actors.SpawnCeilingGlass(0, 10) &&
+                glassPieceCount() == beforeComplexSector + 64,
+            "complex ceiling polygons evenly distribute a capped 64-shard batch instead of dropping all shards");
+
+    actors.SetWorldObjectSystem(nullptr);
+    objects.Shutdown();
+    actors.Shutdown();
+    simulation.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
+static void TestWeaponGlassWallImpact()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr),
+            "headless weapon-glass test disables rendering");
+    Require(engine.Initialize(),
+            "engine initializes for weapon-glass test");
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    world.walls[1].overTexture = 503;
+    world.walls[1].flags = 0x0051u;
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports),
+            "player initializes for weapon-glass test");
+    Duke3DWorldInteraction interactions;
+    Require(interactions.Initialize(imports),
+            "interactions initialize for weapon-glass test");
+    Duke3DWorldSimulation simulation;
+    Require(simulation.Initialize(imports, player, interactions),
+            "world simulation initializes for weapon-glass test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports),
+            "actor system initializes for weapon-glass test");
+    Duke3DWorldObjectSystem objects;
+    Require(objects.Initialize(imports, player, simulation, actors),
+            "world objects initialize for weapon-glass test");
+    actors.SetWorldObjectSystem(&objects);
+    Duke3DWeaponSystem weapons;
+    Require(weapons.Initialize(imports, player, actors, &objects),
+            "weapon system connects to native wall glass damage");
+
+    BuildInputEvent press;
+    press.type = BuildInputEventType::MouseButtonDown;
+    press.mouseButton = 1;
+    weapons.HandleInput(press);
+    weapons.FixedUpdate(0.01);
+    BuildInputEvent release;
+    release.type = BuildInputEventType::MouseButtonUp;
+    release.mouseButton = 1;
+    weapons.HandleInput(release);
+    Require(world.walls[1].overTexture == 504 && world.walls[1].flags == 0,
+            "pistol hitscan breaks masked glass and opens the wall");
+
+    weapons.Shutdown();
+    actors.SetWorldObjectSystem(nullptr);
+    objects.Shutdown();
+    actors.Shutdown();
+    simulation.Shutdown();
+    interactions.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
+
 static void TestWorldObjectsAndKeycards()
 {
     BuildEngine engine;
@@ -2998,6 +6214,7 @@ static void TestWorldObjectsAndKeycards()
             "one-use switch rule is accepted");
     Require(objects.RegisterBreakableTile(3, 35, -1),
             "breakable tile rule finds the map sprite");
+    objects.SetGenericImpactDamage(100);
     Require(objects.RegisterExplosiveTile(5, 20, 80, 512.0),
             "explosive tile rule finds map barrels");
 
@@ -3028,11 +6245,11 @@ static void TestWorldObjectsAndKeycards()
             "one-use switch cannot trigger twice");
 
     Require(objects.ApplyDamage(static_cast<std::size_t>(breakableIndex), 20),
-            "first weapon hit damages the breakable");
+            "first weapon hit damages the explicitly configured breakable");
     Require(objects.ApplyDamage(static_cast<std::size_t>(breakableIndex), 20),
             "second weapon hit destroys the breakable");
     Require((imports.sprites->Get(static_cast<std::size_t>(breakableIndex))->flags & 0x8000u) != 0,
-            "destroyed breakable sprite is hidden");
+            "explicit 35-point breakable health is not overwritten by generic impact damage");
     Require(objects.ApplyDamage(static_cast<std::size_t>(barrelIndex), 25),
             "weapon hit detonates an explosive barrel");
     const auto *firstBarrel = imports.sprites->Get(static_cast<std::size_t>(barrelIndex));
@@ -3058,6 +6275,44 @@ static void TestWorldObjectsAndKeycards()
     engine.Shutdown();
 }
 
+static void TestConMetadata()
+{
+    Duke3DConMetadata metadata;
+    std::string error;
+    const std::string source =
+        "definevolumename 0 \"L.A. MELTDOWN\"\n"
+        "defineskillname 2 \"COME GET SOME\"\n"
+        "definelevelname 0 0 E1L1.MAP 01:45 00:53 HOLLYWOOD HOLOCAUST\n"
+        "music 0 GRABBAG.MID ITSGREEN.MID\n"
+        "music 1 STALKER.MID DETHTOLL.MID\n"
+        "    STREETS.MID WATRWLD1.MID\n"
+        "// a comment does not terminate the continuation table\n"
+        "    SNAKE1.MID THECALL.MID\n";
+    Require(metadata.LoadFromText(source, &error),
+            "CON metadata declarations parse within their bounded source limit");
+    Require(metadata.GetVolumeNames()[0] == "L.A. MELTDOWN" &&
+                metadata.GetSkillNames()[2] == "COME GET SOME",
+            "CON volume and skill labels are retained");
+    Require(metadata.GetLevels().size() == 1 &&
+                metadata.GetLevels()[0].mapName == "E1L1.MAP" &&
+                metadata.GetLevels()[0].title == "HOLLYWOOD HOLOCAUST" &&
+                metadata.GetLevels()[0].parSeconds == 105 &&
+                metadata.GetLevels()[0].designerSeconds == 53,
+            "definelevelname records map title and both times");
+    std::string invalidClockError;
+    Require(metadata.LoadFromText(
+                "definelevelname 0 0 E1L1.MAP 01:45junk 00:53 HOLLYWOOD HOLOCAUST\n",
+                &invalidClockError) &&
+                metadata.GetLevels()[0].parSeconds == 0,
+            "invalid time tokens do not accept a valid numeric prefix");
+    std::string track;
+    Require(metadata.GetTitleMusicTrack() == "GRABBAG.MID" &&
+                metadata.GetEndMusicTrack() == "ITSGREEN.MID" &&
+                metadata.GetMusicTrack(0, 0, track) && track == "STALKER.MID" &&
+                metadata.GetMusicTrack(0, 5, track) && track == "THECALL.MID",
+            "music rows preserve slots across indented continuation lines");
+}
+
 static void TestEpisodeProgression()
 {
     Duke3DEpisodeSystem episode;
@@ -3076,6 +6331,14 @@ static void TestEpisodeProgression()
     episode.BeginLevel("e1l1.map");
     Require(episode.GetCurrentLevel() && episode.GetCurrentLevel()->title == "The First Stage",
             "episode finds level information without case differences");
+    Require(episode.ApplyConLevelMetadata("e1l1.map", "CON TITLE", 90, 53, 0, 0),
+            "CON metadata enriches an explicitly configured episode level");
+    Require(episode.GetCurrentLevel()->title == "The First Stage" &&
+                episode.GetCurrentLevel()->parSeconds == 120 &&
+                episode.GetCurrentLevel()->designerSeconds == 53 &&
+                episode.GetCurrentLevel()->volumeIndex == 0 &&
+                episode.GetCurrentLevel()->levelIndex == 0,
+            "DUKE3D.EPISODE title/par time win while CON adds missing metadata");
     episode.FixedUpdate(5.0);
     episode.AddKill();
     episode.AddPickup();
@@ -3111,6 +6374,42 @@ static void TestEpisodeProgression()
     Require(episode.TryExit(100, 0), "last level exit starts intermission");
     Require(!episode.Continue() && episode.GetStage() == Duke3DEpisodeSystem::Stage::Complete,
             "episode ends when the last level has no next map");
+
+    Duke3DEpisodeSystem conEpisode;
+    const std::string conLevels =
+        "start E1L1.MAP\n"
+        "level E1L1.MAP \"Hollywood Holocaust\" 105 - -\n"
+        "level E1L2.MAP \"Red Light District\" 90 - -\n";
+    Require(conEpisode.LoadFromText(conLevels, &error),
+            "CON route test episode loads with manifest level entries");
+    Require(conEpisode.ApplyConLevelMetadata("E1L1.MAP", "Hollywood Holocaust", 105, 53, 0, 0) &&
+                conEpisode.ApplyConLevelMetadata("E1L2.MAP", "Red Light District", 90, 48, 0, 1),
+            "CON metadata associates volume and sequential level indexes");
+    conEpisode.BeginLevel("E1L1.MAP");
+    Require(conEpisode.EndLevel(52) &&
+                conEpisode.GetStage() == Duke3DEpisodeSystem::Stage::LevelEnding,
+            "endoflevel enters a separate delayed level-ending stage");
+    conEpisode.FixedUpdate(1.0);
+    Require(conEpisode.GetStage() == Duke3DEpisodeSystem::Stage::LevelEnding,
+            "endoflevel honours the first half of its 52-tic countdown");
+    conEpisode.FixedUpdate(1.0);
+    Require(conEpisode.GetStage() == Duke3DEpisodeSystem::Stage::Intermission,
+            "endoflevel countdown enters the existing intermission stage");
+    Require(conEpisode.Continue() && conEpisode.ConsumeTransition(nextMap) &&
+                nextMap == "E1L2.MAP",
+            "CON levels without explicit routes advance to the next map in their volume");
+
+    Duke3DEpisodeSystem finalConEpisode;
+    Require(finalConEpisode.LoadFromText(
+                "start E1L1.MAP\nlevel E1L1.MAP \"Finale\" 60 - -\n", &error) &&
+                finalConEpisode.ApplyConLevelMetadata("E1L1.MAP", "Finale", 60, 30, 0, 0),
+            "final CON-only level receives its volume metadata");
+    finalConEpisode.BeginLevel("E1L1.MAP");
+    Require(finalConEpisode.EndLevel(0) &&
+                finalConEpisode.GetStage() == Duke3DEpisodeSystem::Stage::Intermission &&
+                !finalConEpisode.Continue() &&
+                finalConEpisode.GetStage() == Duke3DEpisodeSystem::Stage::Complete,
+            "endoflevel without a following volume level completes after intermission");
 
     Require(!episode.LoadFromText("start MISSING.MAP\nlevel E1L1.MAP \"Bad\" 20 - -\n", &error),
             "episode rejects a start map with no level entry");
@@ -3230,12 +6529,14 @@ static void TestGameFlowAndMenu()
     std::string error;
     Require(settings.LoadFromText(
         "mouse_sensitivity 3.5\ninvert_mouse 1\nalways_run 1\n"
+        "respawn_monsters 1\nrespawn_items 1\nrespawn_inventory 0\n"
         "detail_high 0\nshadows_enabled 0\nscreen_tilting 2\n"
         "screen_size 48\nbrightness 40\nsound_enabled 0\nmusic_enabled 0\n"
         "sound_volume 128\nmusic_volume 96\nduke_talk_enabled 0\n"
         "ambience_enabled 0\nreverse_stereo 1\nparental_lock 1\nparental_password hunter2\n", &error),
         "player and audio/video settings parse");
     Require(settings.mouseSensitivity == 3.5 && settings.invertMouse && settings.alwaysRun &&
+                settings.respawnMonsters && settings.respawnItems && !settings.respawnInventory &&
                 !settings.detailHigh && !settings.shadowsEnabled &&
                 settings.screenTilting == 2 && settings.screenSize == 48 &&
                 settings.brightness == 40 && !settings.soundEnabled &&
@@ -3246,7 +6547,7 @@ static void TestGameFlowAndMenu()
             "all original Options and Sounds controls and parental password load into runtime settings");
     const std::string savedSettings = settings.ToText();
     Require(savedSettings.find("parental_password hunter2\n") != std::string::npos &&
-                savedSettings.find("parental_password hunter2\\n") == std::string::npos,
+                savedSettings.find("parental_password hunter2\n") == std::string::npos,
             "parental password serialization writes a single newline terminator");
     Duke3DSettings loadedSettings;
     Require(loadedSettings.LoadFromText(savedSettings, &error),
@@ -3254,6 +6555,9 @@ static void TestGameFlowAndMenu()
     Require(loadedSettings.mouseSensitivity == settings.mouseSensitivity &&
                 loadedSettings.invertMouse == settings.invertMouse &&
                 loadedSettings.alwaysRun == settings.alwaysRun &&
+                loadedSettings.respawnMonsters == settings.respawnMonsters &&
+                loadedSettings.respawnItems == settings.respawnItems &&
+                loadedSettings.respawnInventory == settings.respawnInventory &&
                 loadedSettings.detailHigh == settings.detailHigh &&
                 loadedSettings.shadowsEnabled == settings.shadowsEnabled &&
                 loadedSettings.screenTilting == settings.screenTilting &&
@@ -3844,6 +7148,8 @@ static void TestHudPresentation()
     addTile(2462);
     addTile(2467);
     addTile(2523);
+    addTile(2576);
+    addTile(2577);
     for (std::size_t index = 2472; index <= 2481; ++index) addTile(index);
     for (std::size_t index = 3010; index <= 3020; ++index) addTile(index);
 
@@ -3870,6 +7176,40 @@ static void TestHudPresentation()
     Require(std::find(view.drawnText.begin(), view.drawnText.end(), "JETPACK 1 ON 15") !=
                 view.drawnText.end(),
             "the selected inventory HUD reports remaining stock and active timer");
+
+    playerController.StartTip();
+    Require(playerController.GetTipIncrements() == 26,
+            "starting the CON tip resets its 26-tic HUD counter");
+    view.drawnTiles.clear();
+    hud.Render(imports, playerController.GetState(), true, {}, nullptr,
+               &playerController, 0.0f, 14, false);
+    Require(std::find(view.drawnTiles.begin(), view.drawnTiles.end(), 2576) !=
+                view.drawnTiles.end(),
+            "the initial tip frame uses the original TIP tile");
+
+    for (int tic = 0; tic < 16; ++tic)
+        playerController.FixedUpdate(1.0 / 26.0);
+    Require(playerController.GetTipIncrements() == 10,
+            "the tip counter advances at the original 26 Hz player tic rate");
+    view.drawnTiles.clear();
+    hud.Render(imports, playerController.GetState(), true, {}, nullptr,
+               &playerController, 0.0f, 14, false);
+    Require(std::find(view.drawnTiles.begin(), view.drawnTiles.end(), 2577) !=
+                view.drawnTiles.end(),
+            "the latter tip animation frame uses TIP+1");
+
+    for (int tic = 0; tic < 10; ++tic)
+        playerController.FixedUpdate(1.0 / 26.0);
+    Require(playerController.GetTipIncrements() == 0,
+            "the HUD tip ends after its 26 player tics");
+    view.drawnTiles.clear();
+    hud.Render(imports, playerController.GetState(), true, {}, nullptr,
+               &playerController, 0.0f, 14, false);
+    Require(std::find(view.drawnTiles.begin(), view.drawnTiles.end(), 2576) ==
+                view.drawnTiles.end() &&
+                std::find(view.drawnTiles.begin(), view.drawnTiles.end(), 2577) ==
+                view.drawnTiles.end(),
+            "the HUD hides both TIP tiles after the timer expires");
 
     playerController.Shutdown();
     engine.Shutdown();
@@ -3929,6 +7269,227 @@ static void TestEnemyProjectiles()
     engine.Shutdown();
 }
 
+
+static void TestConProjectileWorldObjectImpacts()
+{
+    const auto runScenario = [](bool explosive)
+    {
+        BuildEngine engine;
+        Require(engine.ConfigureRenderer(nullptr),
+                "headless CON projectile-object test disables rendering");
+        Require(engine.Initialize(),
+                "engine initializes for CON projectile-object test");
+        BuildWorld &world = engine.GetWorld();
+        BuildTestRoom(world);
+        BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+        Duke3DPlayerController player;
+        Require(player.Initialize(imports),
+                "player initializes for CON projectile-object test");
+        Duke3DWorldInteraction interactions;
+        Require(interactions.Initialize(imports),
+                "world interactions initialize for CON projectile-object test");
+        Duke3DWorldSimulation simulation;
+        Require(simulation.Initialize(imports, player, interactions),
+                "world simulation initializes for CON projectile-object test");
+        Duke3DActorSystem actors;
+        Require(actors.Initialize(imports),
+                "actor system initializes for CON projectile-object test");
+
+        constexpr std::int32_t ActorTile = 32100;
+        constexpr std::int32_t BreakableTile = 32101;
+        constexpr std::int32_t BrokenTile = 32102;
+        constexpr std::int32_t ProjectileTile = 32103;
+        constexpr std::int32_t ImpactTile = 32104;
+        constexpr std::int32_t ExplosiveTile = 32105;
+
+        BuildSprite enemy;
+        enemy.position = { 1100.0, 0.0, 8192.0 };
+        enemy.sector = 0;
+        enemy.status = 1;
+        enemy.texture = ActorTile;
+        enemy.flags = 1;
+        enemy.xRepeat = 16;
+        enemy.yRepeat = 32;
+        enemy.clipDistance = 32;
+        const std::int32_t enemyIndex = imports.sprites->Create(enemy);
+        Require(enemyIndex >= 0,
+                "CON projectile source actor is created");
+
+        Duke3DActorDefinition ranged;
+        ranged.tile = ActorTile;
+        ranged.health = 100;
+        ranged.moveSpeed = 0.0;
+        ranged.attackRange = 0.0;
+        ranged.collisionRadius = 64.0;
+        ranged.detectionRange = 4096.0;
+        ranged.attackInterval = 10.0;
+        ranged.painDuration = 0.1;
+        ranged.attackType = Duke3DActorAttackType::Ranged;
+        ranged.projectileSpeed = 18000.0;
+        ranged.projectileDamage = 10;
+        ranged.impactTile = ImpactTile;
+        Require(actors.RegisterDefinition(ranged),
+                "CON projectile source actor definition is accepted");
+        Require(actors.BuildActorsFromMap() == 1,
+                "CON projectile source actor is registered");
+
+        Duke3DWorldObjectSystem objects;
+        Require(objects.Initialize(imports, player, simulation, actors),
+                "world objects initialize for CON projectile-object test");
+        actors.SetWorldObjectSystem(&objects);
+
+        std::int32_t firstTargetIndex = -1;
+        std::int32_t secondTargetIndex = -1;
+        if (explosive)
+        {
+            BuildSprite barrel;
+            barrel.position = { 800.0, 0.0, -1536.0 };
+            barrel.sector = 0;
+            barrel.status = 1;
+            barrel.texture = ExplosiveTile;
+            barrel.flags = 1;
+            barrel.xRepeat = 16;
+            barrel.yRepeat = 16;
+            barrel.clipDistance = 32;
+            firstTargetIndex = imports.sprites->Create(barrel);
+            barrel.position.x = 650.0;
+            secondTargetIndex = imports.sprites->Create(barrel);
+            Require(firstTargetIndex >= 0 && secondTargetIndex >= 0,
+                    "direct-hit and chained explosive sprites are created");
+            Require(objects.RegisterExplosiveTile(ExplosiveTile, 1, 80, 512.0),
+                    "CON projectile explosive props are registered");
+        } else
+        {
+            BuildSprite prop;
+            prop.position = { 800.0, 0.0, -1536.0 };
+            prop.sector = 0;
+            prop.status = 1;
+            prop.texture = BreakableTile;
+            prop.flags = 1;
+            prop.xRepeat = 16;
+            prop.yRepeat = 16;
+            prop.clipDistance = 32;
+            firstTargetIndex = imports.sprites->Create(prop);
+            Require(firstTargetIndex >= 0,
+                    "registered breakable target sprite is created");
+            Require(objects.RegisterBreakableTile(BreakableTile, 1, BrokenTile),
+                    "CON projectile breakable prop is registered");
+        }
+
+        const std::string source =
+            "actor " + std::to_string(ActorTile) + " 100\n"
+            "    shoot " + std::to_string(ProjectileTile) + "\n"
+            "enda\n";
+        std::string error;
+        Duke3DConRuntime runtime;
+        Require(runtime.LoadFromText(imports, player, interactions, actors,
+                                     source, &error),
+                "CON shoot projectile script compiles");
+        Require(runtime.GetUnsupportedCommandCount() == 0,
+                "CON shoot projectile is recognized as a supported command");
+        Require(runtime.RunActor(static_cast<std::size_t>(enemyIndex),
+                                 ActorTile, 1100.0),
+                "CON actor dispatch launches its configured projectile");
+
+        actors.FixedUpdate(0.03, player);
+        if (explosive)
+        {
+            const BuildSprite *firstBarrel = imports.sprites->Get(
+                static_cast<std::size_t>(firstTargetIndex));
+            const BuildSprite *secondBarrel = imports.sprites->Get(
+                static_cast<std::size_t>(secondTargetIndex));
+            Require(firstBarrel && secondBarrel &&
+                        (firstBarrel->flags & 0x8000u) != 0 &&
+                        (secondBarrel->flags & 0x8000u) != 0,
+                    "CON projectile damages a barrel and triggers its bounded chain reaction");
+        } else
+        {
+            const BuildSprite *prop = imports.sprites->Get(
+                static_cast<std::size_t>(firstTargetIndex));
+            Require(prop && prop->texture == BrokenTile,
+                    "CON projectile damage uses the registered breakable's normal destruction path");
+        }
+        const bool hasImpactVisual = std::any_of(
+            world.sprites.begin(), world.sprites.end(),
+            [ImpactTile](const BuildSprite &sprite)
+            {
+                return sprite.texture == ImpactTile &&
+                    sprite.extra == std::numeric_limits<std::int16_t>::min();
+            });
+        Require(hasImpactVisual,
+                "CON projectile retains its configured impact visual after world-object collision");
+
+        actors.SetWorldObjectSystem(nullptr);
+        objects.Shutdown();
+        actors.Shutdown();
+        simulation.Shutdown();
+        interactions.Shutdown();
+        player.Shutdown();
+        engine.Shutdown();
+    };
+
+    runScenario(false);
+    runScenario(true);
+}
+
+static void TestEnemyShrinkProjectiles()
+{
+    BuildEngine engine;
+    Require(engine.ConfigureRenderer(nullptr), "headless test engine disables rendering");
+    Require(engine.Initialize(), "engine initializes for shrink projectile test");
+    BuildWorld &world = engine.GetWorld();
+    BuildTestRoom(world);
+    BuildGameImports imports = MakeGameImports(engine.GetImports());
+
+    BuildSprite enemy;
+    enemy.position = { 1100.0, 0.0, 8192.0 };
+    enemy.sector = 0;
+    enemy.status = 1;
+    enemy.texture = 11;
+    enemy.flags = 1;
+    enemy.xRepeat = 16;
+    enemy.yRepeat = 32;
+    enemy.clipDistance = 32;
+    const std::int32_t enemyIndex = imports.sprites->Create(enemy);
+    Require(enemyIndex >= 0, "enemy shrinker sprite is created");
+
+    Duke3DPlayerController player;
+    Require(player.Initialize(imports), "player initializes for shrink projectile test");
+    Duke3DActorSystem actors;
+    Require(actors.Initialize(imports), "actor system initializes for shrink projectile test");
+    Duke3DActorDefinition shrinker;
+    shrinker.tile = 11;
+    shrinker.health = 100;
+    shrinker.moveSpeed = 0.0;
+    shrinker.contactDamage = 0;
+    shrinker.attackRange = 2048.0;
+    shrinker.collisionRadius = 64.0;
+    shrinker.detectionRange = 4096.0;
+    shrinker.attackInterval = 0.25;
+    shrinker.painDuration = 0.1;
+    shrinker.attackType = Duke3DActorAttackType::Ranged;
+    shrinker.projectileSpeed = 18000.0;
+    shrinker.projectileDamage = 9;
+    shrinker.projectileTile = 1646;
+    Require(actors.RegisterDefinition(shrinker),
+            "enemy shrinker definition is accepted");
+    Require(actors.BuildActorsFromMap() == 1,
+            "enemy shrinker is registered");
+
+    const std::int32_t healthBefore = player.GetState().GetHealth();
+    for (int frame = 0; frame < 40; ++frame)
+        actors.FixedUpdate(1.0 / 60.0, player);
+
+    Require(player.GetState().IsShrunk(),
+            "SHRINKSPARK projectile applies the timed player shrink effect");
+    Require(player.GetState().GetHealth() == healthBefore,
+            "SHRINKSPARK projectile applies shrink instead of ordinary projectile damage");
+
+    actors.Shutdown();
+    player.Shutdown();
+    engine.Shutdown();
+}
 
 static void TestWeaponVisualDefinitions()
 {
@@ -4407,6 +7968,10 @@ static void TestSaveAndLoad()
     world.mapName = "save-test.map";
     world.walls[1].lotag = 5;
     world.walls[1].hitag = 2;
+    world.walls[0].texture = 300;
+    world.walls[0].overTexture = 503;
+    world.walls[0].flags = 0x0051u;
+    world.sectors[0].ceilingTexture = 703;
     BuildGameImports imports = MakeGameImports(engine.GetImports());
 
     BuildSprite enemy;
@@ -4437,6 +8002,7 @@ static void TestSaveAndLoad()
     player.GetMutableState().AddInventory(Duke3DInventoryItem::ScubaGear, 1);
     player.GetMutableState().AddInventory(Duke3DInventoryItem::NightVision, 1);
     player.GetMutableState().AddInventory(Duke3DInventoryItem::ProtectiveBoots, 1);
+    player.GetMutableState().AddInventory(Duke3DInventoryItem::Holoduke, 1800);
     player.GetMutableState().AddKeycard(Duke3DKeycard::Red);
     player.GetMutableState().SetLives(2);
     player.GetMutableState().AddScore(400);
@@ -4450,6 +8016,10 @@ static void TestSaveAndLoad()
             "save test activates night vision");
     Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::ProtectiveBoots),
             "save test activates protective boots");
+    Require(player.GetMutableState().UseInventoryItem(Duke3DInventoryItem::Holoduke) &&
+                player.GetMutableState().SetHolodukeDeploymentPosition(
+                    512.0, 256.0, 8192.0, 0, 256),
+            "save test deploys a Holoduke at a separate world position");
     Duke3DPlayerState::SaveData physicsSaveData = player.GetState().CaptureSaveData();
     physicsSaveData.airTicksRemaining = 123;
     physicsSaveData.drowningDamageAccumulator = 128;
@@ -4504,6 +8074,39 @@ static void TestSaveAndLoad()
             "save test script parses");
     scripts.TriggerMapStart();
 
+    Duke3DConRuntime conRuntime;
+    const std::string conSource =
+        "gamevar con_global 17 0\n"
+        "gamevar con_player 1 1\n"
+        "gamevar con_actor 3 2\n"
+        "action SAVE_ACTION 0 2 5 1 0\n"
+        "move SAVE_STOP 0 0\n"
+        "actor 10 40 SAVE_ACTION SAVE_STOP\n"
+        "    addvar con_global 1\n"
+        "    addvar con_player 5\n"
+        "    addvar con_actor 2\n"
+        "enda\n";
+    Require(conRuntime.LoadFromText(imports, player, interactions, actors,
+                                    conSource, &error),
+            "save test CON script parses");
+    actors.SetConRuntime(&conRuntime);
+    Require(conRuntime.RunActor(static_cast<std::size_t>(enemyIndex), 10, 100.0),
+            "save test executes the CON actor script before saving");
+    Require(conRuntime.GetVariables().at("con_global") == 18 &&
+            conRuntime.GetPlayerVariable("con_player") == 6 &&
+            conRuntime.GetActorVariable(static_cast<std::size_t>(enemyIndex),
+                                        "con_actor") == 5,
+            "save test establishes global, per-player and per-actor CON values");
+    std::int32_t savedConActionTile = -1;
+    bool savedConMirror = false;
+    Require(conRuntime.GetActorActionTile(static_cast<std::size_t>(enemyIndex), 10,
+                                          &savedConActionTile, &savedConMirror),
+            "save test captures an active CON action frame");
+    const Duke3DConRuntimeSaveState preSaveConState = conRuntime.CaptureSaveState();
+    Require(preSaveConState.actors.size() == 1 &&
+                preSaveConState.actors.front().actionFrameOffset == 1,
+            "file save fixture captures a nonzero action frame offset");
+
     BuildSprite transientProjectile;
     transientProjectile.position = { 128.0, 128.0, 0.0 };
     transientProjectile.sector = 0;
@@ -4521,29 +8124,37 @@ static void TestSaveAndLoad()
     episode.BeginLevel(world.mapName);
     for (int second = 0; second < 12; ++second) episode.FixedUpdate(1.0);
     episode.AddKill();
+    player.GetMutableState().ApplyShrinkEffect(5.0);
 
     Duke3DSaveSystem saveSystem;
     const std::filesystem::path savePath = "Duke3D_SaveLoad_Test.sav";
     Require(saveSystem.Save(imports, player.GetState(), actors, interactions,
-                            pickups, scripts, worldSimulation, worldObjects, episode,
-                            savePath.string(), &error),
+                            pickups, scripts, conRuntime, worldSimulation,
+                            worldObjects, episode, savePath.string(), &error),
             "game state is saved");
 
     const double savedCameraX = world.camera.position.x;
     const std::int32_t savedCeiling = world.sectors[0].ceilingZ;
     const std::int32_t savedWallX = world.walls[1].x;
+    const std::int32_t savedWallFlags = world.walls[0].flags;
+    const std::int32_t savedWallTexture = world.walls[0].texture;
+    const std::int32_t savedWallOverTexture = world.walls[0].overTexture;
+    const std::int32_t savedCeilingTexture = world.sectors[0].ceilingTexture;
     const double savedEnemyX = imports.sprites->Get(static_cast<std::size_t>(enemyIndex))->position.x;
     const std::int32_t savedActorHealth = actors.GetHealth(static_cast<std::size_t>(enemyIndex));
     const double savedSteroidsTime = player.GetState().GetSteroidsRemaining();
     const double savedScubaTime = player.GetState().GetScubaRemaining();
     const double savedNightVisionTime = player.GetState().GetNightVisionRemaining();
     const double savedBootsTime = player.GetState().GetBootsRemaining();
+    const double savedShrinkTime = player.GetState().GetShrinkRemaining();
     const std::int32_t savedAirTicks = player.GetState().GetAirTicksRemaining();
     const std::int32_t savedDrowningAccumulator =
         player.GetState().GetDrowningDamageAccumulator();
     const std::uint8_t savedJetpackStartup = player.GetState().GetJetpackStartupTic();
     const std::uint32_t savedFallDamageSeed =
         player.GetState().GetFallDamageRandomSeed();
+    const std::int32_t savedHolodukeTicks =
+        player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke);
 
     player.GetMutableState().Damage(50);
     player.GetMutableState().UpdateTimedEffects(20.0);
@@ -4551,16 +8162,28 @@ static void TestSaveAndLoad()
     world.camera.position.x = 1800.0;
     world.sectors[0].ceilingZ = -7000;
     world.walls[1].x += 256;
+    world.walls[0].flags = 0;
+    world.walls[0].texture = 504;
+    world.walls[0].overTexture = 504;
+    world.sectors[0].ceilingTexture = 704;
     imports.sprites->Get(static_cast<std::size_t>(enemyIndex))->position.x = 2400.0;
     actors.ApplyDamage(static_cast<std::size_t>(enemyIndex), 10);
     Require(worldObjects.ApplyDamage(static_cast<std::size_t>(savedBarrelIndex), 10),
             "save test changes explosive health before loading");
     pickups.RestoreCollectedCount(0);
     scripts.RestoreVariables({ { "quest_stage", 99 } });
+    Require(conRuntime.RunActor(static_cast<std::size_t>(enemyIndex), 10, 100.0),
+            "save test changes CON global, player and actor-local values after saving");
+    Require(conRuntime.GetVariables().at("con_global") == 19 &&
+            conRuntime.GetPlayerVariable("con_player") == 11 &&
+            conRuntime.GetActorVariable(static_cast<std::size_t>(enemyIndex),
+                                        "con_actor") == 7,
+            "save test mutates all scoped CON values after saving");
+    conRuntime.ForgetActorState(static_cast<std::size_t>(enemyIndex));
 
     const bool loaded = saveSystem.Load(imports, player.GetMutableState(), actors, interactions,
-                                        pickups, scripts, worldSimulation, worldObjects, episode,
-                                        savePath.string(), &error);
+                                        pickups, scripts, conRuntime, worldSimulation,
+                                        worldObjects, episode, savePath.string(), &error);
     if (!loaded) std::cerr << "Save load error: " << error << '\n';
     Require(loaded, "game state is loaded");
     Require(player.GetState().GetHealth() == 80, "load restores player health");
@@ -4569,6 +8192,18 @@ static void TestSaveAndLoad()
             "load restores ammunition");
     Require(player.GetState().GetInventoryCount(Duke3DInventoryItem::Medkit) == 2,
             "load restores inventory item counts");
+    Require(player.GetState().IsHolodukeDeployed() &&
+                player.GetState().GetInventoryCount(Duke3DInventoryItem::Holoduke) ==
+                    savedHolodukeTicks &&
+                player.GetState().GetHolodukePositionX() == 512.0 &&
+                player.GetState().GetHolodukePositionY() == 256.0 &&
+                player.GetState().GetHolodukePositionZ() == 8192.0 &&
+                player.GetState().GetHolodukeSector() == 0 &&
+                player.GetState().GetHolodukeAngle() == 256,
+            "load restores Holoduke timer and its original deployment position");
+    Require(player.GetState().IsShrunk() &&
+                player.GetState().GetShrinkRemaining() == savedShrinkTime,
+            "load restores the timed player shrink effect");
     Require(player.GetState().HasSteroidsActive() &&
                 player.GetState().GetSteroidsRemaining() == savedSteroidsTime,
             "load restores timed inventory effects");
@@ -4593,6 +8228,11 @@ static void TestSaveAndLoad()
     Require(world.camera.position.x == savedCameraX, "load restores the player camera");
     Require(world.sectors[0].ceilingZ == savedCeiling, "load restores sector surface positions");
     Require(world.walls[1].x == savedWallX, "load restores moving wall positions");
+    Require(world.walls[0].flags == savedWallFlags &&
+                world.walls[0].texture == savedWallTexture &&
+                world.walls[0].overTexture == savedWallOverTexture &&
+                world.sectors[0].ceilingTexture == savedCeilingTexture,
+            "save version 20 retains version 19 wall glass and ceiling light surface state");
     Require(worldSimulation.GetActiveWallMoverCount() == 1,
             "load restores moving wall motion progress");
     Require(world.sprites.size() == 3,
@@ -4606,6 +8246,21 @@ static void TestSaveAndLoad()
     Require(pickups.GetCollectedCount() == 3, "load restores the pickup count");
     Require(scripts.GetVariables().at("quest_stage") == 17,
             "load restores script variables");
+    Require(conRuntime.GetVariables().at("con_global") == 18 &&
+            conRuntime.GetPlayerVariable("con_player") == 6 &&
+            conRuntime.GetActorVariable(static_cast<std::size_t>(enemyIndex),
+                                        "con_actor") == 5,
+            "load restores global, per-player and per-actor CON variable values");
+    std::int32_t restoredConActionTile = -1;
+    bool restoredConMirror = false;
+    const Duke3DConRuntimeSaveState restoredConState = conRuntime.CaptureSaveState();
+    Require(restoredConState.actors.size() == 1 &&
+                restoredConState.actors.front().actionFrameOffset == 1 &&
+                conRuntime.GetActorActionTile(static_cast<std::size_t>(enemyIndex), 10,
+                                              &restoredConActionTile, &restoredConMirror) &&
+                restoredConActionTile == savedConActionTile &&
+                restoredConMirror == savedConMirror,
+            "load restores the active CON actor action and animation counter");
     Require(episode.GetStats().elapsedSeconds == 12.0 && episode.GetStats().kills == 1,
             "load restores episode time and kill count");
     Require(interactions.HasActiveMotion(), "load restores moving sector state");
@@ -4613,18 +8268,20 @@ static void TestSaveAndLoad()
     const std::int32_t healthBeforeWrongMapLoad = player.GetState().GetHealth();
     world.mapName = "another-map.map";
     Require(!saveSystem.Load(imports, player.GetMutableState(), actors, interactions,
-                             pickups, scripts, worldSimulation, worldObjects, episode, savePath.string(), &error),
+                             pickups, scripts, conRuntime, worldSimulation,
+                             worldObjects, episode, savePath.string(), &error),
             "load rejects a save from another map");
     Require(player.GetState().GetHealth() == healthBeforeWrongMapLoad,
             "rejected map load does not change player state");
     world.mapName = "save-test.map";
 
-    const std::int16_t originalWallTexture = world.walls[0].texture;
-    world.walls[0].texture = static_cast<std::int16_t>(originalWallTexture + 1);
+    const std::int16_t originalWallLotag = world.walls[0].lotag;
+    world.walls[0].lotag = static_cast<std::int16_t>(originalWallLotag + 1);
     Require(!saveSystem.Load(imports, player.GetMutableState(), actors, interactions,
-                             pickups, scripts, worldSimulation, worldObjects, episode, savePath.string(), &error),
-            "load rejects a save when the map layout changed");
-    world.walls[0].texture = originalWallTexture;
+                             pickups, scripts, conRuntime, worldSimulation,
+                             worldObjects, episode, savePath.string(), &error),
+            "load rejects a save when structural wall tags change");
+    world.walls[0].lotag = originalWallLotag;
 
     std::vector<std::uint8_t> damagedSave;
     Require(imports.fileSystem->ReadFile(savePath, damagedSave) && damagedSave.size() > 16,
@@ -4634,13 +8291,16 @@ static void TestSaveAndLoad()
             "damaged save test data can be written");
     const std::int32_t healthBeforeDamagedLoad = player.GetState().GetHealth();
     Require(!saveSystem.Load(imports, player.GetMutableState(), actors, interactions,
-                             pickups, scripts, worldSimulation, worldObjects, episode, savePath.string(), &error),
+                             pickups, scripts, conRuntime, worldSimulation,
+                             worldObjects, episode, savePath.string(), &error),
             "load rejects a save with a broken check value");
     Require(player.GetState().GetHealth() == healthBeforeDamagedLoad,
             "rejected damaged load does not change player state");
 
     std::error_code removeError;
     std::filesystem::remove(savePath, removeError);
+    actors.SetConRuntime(nullptr);
+    conRuntime.Shutdown();
     scripts.Shutdown();
     worldObjects.Shutdown();
     worldSimulation.Shutdown();
@@ -4801,6 +8461,14 @@ static std::vector<std::uint8_t> MakeSoundTestWav()
     return wav;
 }
 
+static std::vector<std::uint8_t> MakeSoundTestMidi()
+{
+    return {
+        'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xE0,
+        'M', 'T', 'r', 'k', 0, 0, 0, 4, 0, 0xFF, 0x2F, 0
+    };
+}
+
 static void TestDuke3DSoundBankPlayback()
 {
     auto engine = std::make_unique<BuildEngine>();
@@ -4818,11 +8486,13 @@ static void TestDuke3DSoundBankPlayback()
         std::vector<std::uint8_t> data;
         bool existed = false;
     };
-    std::array<FileBackup, 4> backups = {{
+    std::array<FileBackup, 6> backups = {{
         { "DUKE3D.SOUNDS", {}, false },
+        { "DUKE3D.MUSIC", {}, false },
         { "DEFS.CON", {}, false },
         { "USER.CON", {}, false },
-        { "TEST.WAV", {}, false }
+        { "TEST.WAV", {}, false },
+        { "TEST.MID", {}, false }
     }};
     for (FileBackup &backup : backups)
         backup.existed = fileSystem->ReadFile(backup.path, backup.data);
@@ -4868,11 +8538,14 @@ static void TestDuke3DSoundBankPlayback()
     {
         return std::vector<std::uint8_t>(value.begin(), value.end());
     };
+    const std::string musicManifest = "E1L1.MAP TEST.MID\n";
     Require(fileSystem->WriteFile("DUKE3D.SOUNDS", bytes(manifest.str())) &&
+            fileSystem->WriteFile("DUKE3D.MUSIC", bytes(musicManifest)) &&
             fileSystem->WriteFile("DEFS.CON", bytes(definitions.str())) &&
             fileSystem->WriteFile("USER.CON", bytes(userSounds.str())) &&
-            fileSystem->WriteFile("TEST.WAV", MakeSoundTestWav()),
-            "sound bank test writes temporary sound, alias and definition assets");
+            fileSystem->WriteFile("TEST.WAV", MakeSoundTestWav()) &&
+            fileSystem->WriteFile("TEST.MID", MakeSoundTestMidi()),
+            "sound bank test writes effect assets plus an explicit map-MIDI manifest");
 
     const std::uint32_t originalMaximumVoices = imports.audio->GetMaximumVoices();
     Duke3DSoundBank sounds;
@@ -4882,6 +8555,14 @@ static void TestDuke3DSoundBankPlayback()
         "sound bank initializes from temporary assets" : error.c_str());
     Require(imports.audio->GetMaximumVoices() == Duke3DSoundBank::DefaultMaximumVoices,
             "Duke3D applies its original eight-voice effects limit");
+
+    sounds.SetLegacyTitleMusicTrack("TEST.MID");
+    Require(sounds.PlayTitleMusic(&error) && imports.audio->Music().IsPlaying(),
+            "CON MUSIC 0 title track plays even when DUKE3D.MUSIC supplies map tracks");
+    sounds.SetLegacyEndMusicTrack("TEST.MID");
+    Require(sounds.PlayEndMusic(&error) && imports.audio->Music().IsPlaying(),
+            "CON MUSIC 0 end track plays even when DUKE3D.MUSIC supplies map tracks");
+    imports.audio->Music().Stop();
 
     const Duke3DSoundBank::NumberedSound *pistol = sounds.FindNumberedSound(2);
     const Duke3DSoundBank::NumberedSound *pistolAlias =
@@ -5124,18 +8805,35 @@ int RunDuke3DGameplayTests()
     TestTraversalRules();
     TestActorsWeaponsAndPickups();
     TestActorStateMachine();
+    TestConDebrisAndGuts();
+    TestConAddKills();
+    TestConNestedConditionParsing();
+    TestConRespawnHitag();
+    TestConTossWeapon();
+    TestConMikesnd();
+    TestConResetPlayer();
+    TestConWackPlayer();
+    TestConOperate();
+    TestConActorSpawn();
+    TestHolodukeLifecycle();
     TestBuiltInActorTileMappings();
     TestWeaponAndInventoryFramework();
     TestTaggedWorldInteraction();
     TestScriptRuntime();
     TestWorldSimulation();
     TestWorldObjectsAndKeycards();
+    TestNativeGlassBreakage();
+    TestWeaponGlassWallImpact();
+    TestConHitRadiusWorldObjects();
+    TestConMetadata();
     TestEpisodeProgression();
     TestPlayerSettingsControls();
     TestParentalLockWallFiltering();
     TestGameFlowAndMenu();
     TestHudPresentation();
     TestEnemyProjectiles();
+    TestConProjectileWorldObjectImpacts();
+    TestEnemyShrinkProjectiles();
     TestWeaponVisualDefinitions();
     TestAtomicDmoFiles();
     TestLegacyDmoFiles();

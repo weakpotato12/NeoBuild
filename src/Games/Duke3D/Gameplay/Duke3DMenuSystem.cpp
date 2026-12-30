@@ -269,6 +269,11 @@ void Duke3DMenuSystem::SetSharewareEdition(bool shareware) noexcept
     orderPage_ = 0;
 }
 
+void Duke3DMenuSystem::SetSkillNames(const std::array<std::string, 4> &names) noexcept
+{
+    skillNames_ = names;
+}
+
 void Duke3DMenuSystem::SetEpisodes(
     std::vector<std::pair<std::string, std::string>> episodes)
 {
@@ -942,7 +947,8 @@ std::string Duke3DMenuSystem::GetItemLabel(
     case Screen::Episode:
         return index < episodes_.size() ? episodes_[index].first : "EPISODE";
     case Screen::Difficulty:
-        return index < skillItems.size() ? skillItems[index] : std::string{};
+        if (index >= skillItems.size()) return {};
+        return skillNames_[index].empty() ? skillItems[index] : skillNames_[index];
     case Screen::LoadGame:
     case Screen::SaveGame:
         return "SLOT " + std::to_string(index + 1);

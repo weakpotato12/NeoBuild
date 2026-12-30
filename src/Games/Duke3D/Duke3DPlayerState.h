@@ -46,6 +46,7 @@ enum class Duke3DInventoryItem : std::uint8_t
     ScubaGear,
     NightVision,
     ProtectiveBoots,
+    Holoduke,
     Count
 };
 
@@ -73,6 +74,8 @@ class Duke3DPlayerState final
 {
 public:
     static constexpr std::int32_t StartingAirTicks = 15 * 26;
+    static constexpr std::int32_t MaximumHolodukeTicks = 2400;
+    static constexpr double MaximumShrinkSeconds = 60.0;
 
     using AmmoArray = std::array<std::int32_t, static_cast<std::size_t>(Duke3DAmmo::Count)>;
     using WeaponArray = std::array<bool, static_cast<std::size_t>(Duke3DWeapon::Count)>;
@@ -95,10 +98,17 @@ public:
         double scubaRemaining = 0.0;
         double nightVisionRemaining = 0.0;
         double bootsRemaining = 0.0;
+        double shrinkRemaining = 0.0;
         std::int32_t airTicksRemaining = StartingAirTicks;
         std::int32_t drowningDamageAccumulator = 0;
         std::uint8_t jetpackStartupTic = 0;
         std::uint32_t fallDamageRandomSeed = 1;
+        bool holodukeDeployed = false;
+        double holodukePositionX = 0.0;
+        double holodukePositionY = 0.0;
+        double holodukePositionZ = 0.0;
+        std::int32_t holodukeSector = -1;
+        std::int32_t holodukeAngle = 0;
     };
 
     Duke3DPlayerState() noexcept
@@ -107,6 +117,7 @@ public:
         ownedWeapons_[static_cast<std::size_t>(Duke3DWeapon::Kick)] = true;
         ownedWeapons_[static_cast<std::size_t>(Duke3DWeapon::Pistol)] = true;
         ammunition_.fill(0);
+        ammoLimits_.fill(999);
         ammunition_[static_cast<std::size_t>(Duke3DAmmo::Bullets)] = 48;
         inventory_.fill(0);
         keycards_.fill(false);
@@ -114,6 +125,37 @@ public:
 
     std::int32_t GetHealth() const noexcept { return health_; }
     std::int32_t GetArmor() const noexcept { return armor_; }
+    std::int32_t GetMaximumHealth() const noexcept { return maximumHealth_; }
+    std::int32_t GetMaximumArmor() const noexcept { return maximumArmor_; }
+    std::int32_t GetStartingArmor() const noexcept { return startingArmor_; }
+    std::int32_t GetAmmoLimit(Duke3DAmmo type) const noexcept
+    {
+        const std::size_t index = static_cast<std::size_t>(type);
+        return index < ammoLimits_.size() ? ammoLimits_[index] : 0;
+    }
+
+    void ConfigureStartupLimits(std::int32_t maximumHealth,
+                                std::int32_t maximumArmor,
+                                std::int32_t startingArmor,
+                                const AmmoArray &ammoLimits) noexcept
+    {
+        maximumHealth_ = Clamp(maximumHealth, 1, 200);
+        maximumArmor_ = Clamp(maximumArmor, 0, 100);
+        startingArmor_ = Clamp(startingArmor, 0, maximumArmor_);
+        for (std::size_t index = 0; index < ammoLimits_.size(); ++index)
+        {
+            ammoLimits_[index] = Clamp(ammoLimits[index], 0, 999);
+            ammunition_[index] = std::min(ammunition_[index], ammoLimits_[index]);
+        }
+        armor_ = std::min(armor_, maximumArmor_);
+        startupRulesConfigured_ = true;
+        if (startupLoadoutPending_)
+        {
+            health_ = maximumHealth_;
+            armor_ = startingArmor_;
+            startupLoadoutPending_ = false;
+        }
+    }
     bool IsGodMode() const noexcept { return godMode_; }
     void SetGodMode(bool enabled) noexcept { godMode_ = enabled; }
     Duke3DWeapon GetCurrentWeapon() const noexcept { return currentWeapon_; }
@@ -159,6 +201,32 @@ public:
     {
         return GetInventoryCount(item) > 0;
     }
+    bool IsHolodukeDeployed() const noexcept { return holodukeDeployed_; }
+    void SetHolodukeDeployed(bool deployed) noexcept
+    {
+        holodukeDeployed_ = deployed &&
+            GetInventoryCount(Duke3DInventoryItem::Holoduke) > 0;
+        if (!holodukeDeployed_) holodukeTicAccumulator_ = 0.0;
+    }
+    bool SetHolodukeDeploymentPosition(double x, double y, double z,
+                                       std::int32_t sector,
+                                       std::int32_t angle) noexcept
+    {
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) ||
+            sector < 0 || sector > INT16_MAX || angle < 0 || angle > 2047)
+            return false;
+        holodukePositionX_ = x;
+        holodukePositionY_ = y;
+        holodukePositionZ_ = z;
+        holodukeSector_ = sector;
+        holodukeAngle_ = angle;
+        return true;
+    }
+    double GetHolodukePositionX() const noexcept { return holodukePositionX_; }
+    double GetHolodukePositionY() const noexcept { return holodukePositionY_; }
+    double GetHolodukePositionZ() const noexcept { return holodukePositionZ_; }
+    std::int32_t GetHolodukeSector() const noexcept { return holodukeSector_; }
+    std::int32_t GetHolodukeAngle() const noexcept { return holodukeAngle_; }
 
     bool HasKeycard(Duke3DKeycard key) const noexcept
     {
@@ -176,20 +244,39 @@ public:
     void SetLives(std::int32_t lives) noexcept { lives_ = Clamp(lives, 0, 99); }
     void PrepareRespawn() noexcept
     {
-        health_ = 100;
+        health_ = maximumHealth_;
         armor_ = 0;
         steroidsRemaining_ = 0.0;
         jetpackRemaining_ = 0.0;
         scubaRemaining_ = 0.0;
         nightVisionRemaining_ = 0.0;
         bootsRemaining_ = 0.0;
+        shrinkRemaining_ = 0.0;
+        holodukeDeployed_ = false;
+        holodukeTicAccumulator_ = 0.0;
         ResetAirSupply();
         ResetJetpackStartupTic();
     }
 
     void StartNewGame() noexcept
     {
+        const bool configured = startupRulesConfigured_;
+        const std::int32_t maximumHealth = maximumHealth_;
+        const std::int32_t maximumArmor = maximumArmor_;
+        const std::int32_t startingArmor = startingArmor_;
+        const AmmoArray ammoLimits = ammoLimits_;
         *this = Duke3DPlayerState{};
+        if (configured)
+        {
+            maximumHealth_ = maximumHealth;
+            maximumArmor_ = maximumArmor;
+            startingArmor_ = startingArmor;
+            ammoLimits_ = ammoLimits;
+            startupRulesConfigured_ = true;
+            startupLoadoutPending_ = false;
+            health_ = maximumHealth_;
+            armor_ = startingArmor_;
+        }
     }
     bool UseLife() noexcept
     {
@@ -228,6 +315,14 @@ public:
     bool HasScubaActive() const noexcept { return scubaRemaining_ > 0.0; }
     bool HasNightVisionActive() const noexcept { return nightVisionRemaining_ > 0.0; }
     bool HasProtectiveBootsActive() const noexcept { return bootsRemaining_ > 0.0; }
+    bool IsShrunk() const noexcept { return shrinkRemaining_ > 0.0; }
+    double GetShrinkRemaining() const noexcept { return shrinkRemaining_; }
+    void ApplyShrinkEffect(double durationSeconds) noexcept
+    {
+        if (!std::isfinite(durationSeconds) || durationSeconds <= 0.0) return;
+        shrinkRemaining_ = std::min(MaximumShrinkSeconds,
+            std::max(shrinkRemaining_, durationSeconds));
+    }
 
     double GetMovementSpeedMultiplier() const noexcept
     {
@@ -236,21 +331,21 @@ public:
 
     void SetArmor(std::int32_t amount) noexcept
     {
-        armor_ = Clamp(amount, 0, 100);
+        armor_ = Clamp(amount, 0, maximumArmor_);
     }
 
     void AddArmor(std::int32_t amount) noexcept
     {
         if (amount > 0)
             armor_ = static_cast<std::int32_t>(std::min<std::int64_t>(
-                100, static_cast<std::int64_t>(armor_) + amount));
+                maximumArmor_, static_cast<std::int64_t>(armor_) + amount));
     }
 
     void AddHealth(std::int32_t amount) noexcept
     {
         if (amount > 0 && health_ > 0)
             health_ = static_cast<std::int32_t>(std::min<std::int64_t>(
-                100, static_cast<std::int64_t>(health_) + amount));
+                maximumHealth_, static_cast<std::int64_t>(health_) + amount));
     }
 
     // CON addphealth changes health directly; it does not consume armor.
@@ -263,10 +358,10 @@ public:
         std::int64_t result = std::max<std::int64_t>(0, adjusted);
         if (amount > 0)
         {
-            const std::int32_t maximum = atomicHealth ? 200 : 100;
+            const std::int32_t maximum = atomicHealth ? 200 : maximumHealth_;
             // A non-Atomic Health actor cannot heal a player who is already
-            // above normal maximum health.
-            if (!atomicHealth && health_ > 100) return;
+            // above the configured normal maximum health.
+            if (!atomicHealth && health_ > maximumHealth_) return;
             result = std::min<std::int64_t>(result, maximum);
         }
         health_ = static_cast<std::int32_t>(result);
@@ -277,7 +372,7 @@ public:
         const std::size_t index = static_cast<std::size_t>(type);
         if (amount <= 0 || index >= ammunition_.size()) return;
         ammunition_[index] = static_cast<std::int32_t>(std::min<std::int64_t>(
-            999, static_cast<std::int64_t>(ammunition_[index]) + amount));
+            ammoLimits_[index], static_cast<std::int64_t>(ammunition_[index]) + amount));
     }
 
     bool SpendAmmo(Duke3DAmmo type, std::int32_t amount) noexcept
@@ -306,28 +401,51 @@ public:
     void SetInventoryCount(Duke3DInventoryItem item, std::int32_t amount) noexcept
     {
         const std::size_t index = static_cast<std::size_t>(item);
-        if (index < inventory_.size())
-            inventory_[index] = Clamp(amount, 0, 99);
+        if (index >= inventory_.size()) return;
+        const std::int32_t maximum = item == Duke3DInventoryItem::Holoduke
+            ? MaximumHolodukeTicks : 99;
+        inventory_[index] = Clamp(amount, 0, maximum);
+        if (item == Duke3DInventoryItem::Holoduke && inventory_[index] == 0)
+        {
+            holodukeDeployed_ = false;
+            holodukeTicAccumulator_ = 0.0;
+        }
     }
 
     void AddInventory(Duke3DInventoryItem item, std::int32_t amount) noexcept
     {
         const std::size_t index = static_cast<std::size_t>(item);
         if (amount <= 0 || index >= inventory_.size()) return;
+        const std::int32_t maximum = item == Duke3DInventoryItem::Holoduke
+            ? MaximumHolodukeTicks : 99;
         inventory_[index] = static_cast<std::int32_t>(std::min<std::int64_t>(
-            99, static_cast<std::int64_t>(inventory_[index]) + amount));
+            maximum, static_cast<std::int64_t>(inventory_[index]) + amount));
     }
 
     bool UseInventoryItem(Duke3DInventoryItem item) noexcept
     {
         const std::size_t index = static_cast<std::size_t>(item);
-        if (index >= inventory_.size() || inventory_[index] <= 0 || health_ <= 0)
+        if (index >= inventory_.size() || health_ <= 0)
             return false;
+        if (item == Duke3DInventoryItem::Holoduke)
+        {
+            if (holodukeDeployed_)
+            {
+                holodukeDeployed_ = false;
+                holodukeTicAccumulator_ = 0.0;
+                return true;
+            }
+            if (inventory_[index] <= 0) return false;
+            holodukeDeployed_ = true;
+            holodukeTicAccumulator_ = 0.0;
+            return true;
+        }
+        if (inventory_[index] <= 0) return false;
 
         switch (item)
         {
         case Duke3DInventoryItem::Medkit:
-            if (health_ >= 100) return false;
+            if (health_ >= maximumHealth_) return false;
             AddHealth(25);
             break;
         case Duke3DInventoryItem::Steroids:
@@ -344,6 +462,9 @@ public:
             break;
         case Duke3DInventoryItem::ProtectiveBoots:
             bootsRemaining_ = std::min(180.0, bootsRemaining_ + 30.0);
+            break;
+        case Duke3DInventoryItem::Holoduke:
+            holodukeDeployed_ = true;
             break;
         case Duke3DInventoryItem::Count:
         default:
@@ -363,6 +484,27 @@ public:
         if (updateScuba) UpdateScubaTime(step);
         nightVisionRemaining_ = std::max(0.0, nightVisionRemaining_ - step);
         bootsRemaining_ = std::max(0.0, bootsRemaining_ - step);
+        shrinkRemaining_ = std::max(0.0, shrinkRemaining_ - step);
+        if (holodukeDeployed_)
+        {
+            holodukeTicAccumulator_ += step * 30.0;
+            const std::int32_t elapsedTicks = static_cast<std::int32_t>(
+                std::floor(holodukeTicAccumulator_));
+            if (elapsedTicks > 0)
+            {
+                const std::size_t index =
+                    static_cast<std::size_t>(Duke3DInventoryItem::Holoduke);
+                inventory_[index] = std::max(0, inventory_[index] - elapsedTicks);
+                holodukeTicAccumulator_ -= static_cast<double>(elapsedTicks);
+            }
+            if (inventory_[static_cast<std::size_t>(
+                    Duke3DInventoryItem::Holoduke)] == 0)
+            {
+                holodukeDeployed_ = false;
+                holodukeTicAccumulator_ = 0.0;
+            }
+        } else
+            holodukeTicAccumulator_ = 0.0;
     }
 
     void UpdateScubaTime(double deltaSeconds) noexcept
@@ -426,10 +568,17 @@ public:
         data.scubaRemaining = scubaRemaining_;
         data.nightVisionRemaining = nightVisionRemaining_;
         data.bootsRemaining = bootsRemaining_;
+        data.shrinkRemaining = shrinkRemaining_;
         data.airTicksRemaining = airTicksRemaining_;
         data.drowningDamageAccumulator = drowningDamageAccumulator_;
         data.jetpackStartupTic = jetpackStartupTic_;
         data.fallDamageRandomSeed = fallDamageRandomSeed_;
+        data.holodukeDeployed = holodukeDeployed_;
+        data.holodukePositionX = holodukePositionX_;
+        data.holodukePositionY = holodukePositionY_;
+        data.holodukePositionZ = holodukePositionZ_;
+        data.holodukeSector = holodukeSector_;
+        data.holodukeAngle = holodukeAngle_;
         return data;
     }
 
@@ -441,21 +590,38 @@ public:
             !std::isfinite(data.steroidsRemaining) || data.steroidsRemaining < 0.0 ||
             data.steroidsRemaining > 120.0 || !std::isfinite(data.jetpackRemaining) ||
             data.jetpackRemaining < 0.0 || data.jetpackRemaining > 120.0 ||
+            !std::isfinite(data.shrinkRemaining) || data.shrinkRemaining < 0.0 ||
+            data.shrinkRemaining > MaximumShrinkSeconds ||
             data.airTicksRemaining < 0 || data.airTicksRemaining > StartingAirTicks ||
             data.drowningDamageAccumulator < 0 || data.drowningDamageAccumulator >= 256 ||
             data.jetpackStartupTic > 11 ||
             (data.jetpackStartupTic > 0 && data.jetpackRemaining <= 0.0) ||
             data.lives < 0 || data.lives > 99 || data.score < 0 || data.score > 999999999)
             return false;
+        if (!std::isfinite(data.holodukePositionX) ||
+            !std::isfinite(data.holodukePositionY) ||
+            !std::isfinite(data.holodukePositionZ) ||
+            (data.holodukeDeployed &&
+                (data.holodukeSector < 0 || data.holodukeSector > INT16_MAX ||
+                 data.holodukeAngle < 0 || data.holodukeAngle > 2047)))
+            return false;
         for (std::int32_t amount : data.ammunition)
             if (amount < 0 || amount > 999) return false;
-        for (std::int32_t amount : data.inventory)
-            if (amount < 0 || amount > 99) return false;
+        for (std::size_t index = 0; index < data.inventory.size(); ++index)
+        {
+            const std::int32_t maximum =
+                index == static_cast<std::size_t>(Duke3DInventoryItem::Holoduke)
+                    ? MaximumHolodukeTicks : 99;
+            if (data.inventory[index] < 0 || data.inventory[index] > maximum)
+                return false;
+        }
 
         health_ = data.health;
-        armor_ = data.armor;
+        armor_ = std::min(data.armor, maximumArmor_);
         currentWeapon_ = data.currentWeapon;
         ammunition_ = data.ammunition;
+        for (std::size_t index = 0; index < ammunition_.size(); ++index)
+            ammunition_[index] = std::min(ammunition_[index], ammoLimits_[index]);
         ownedWeapons_ = data.ownedWeapons;
         inventory_ = data.inventory;
         keycards_ = data.keycards;
@@ -466,10 +632,19 @@ public:
         scubaRemaining_ = data.scubaRemaining;
         nightVisionRemaining_ = data.nightVisionRemaining;
         bootsRemaining_ = data.bootsRemaining;
+        shrinkRemaining_ = data.shrinkRemaining;
         airTicksRemaining_ = data.airTicksRemaining;
         drowningDamageAccumulator_ = data.drowningDamageAccumulator;
         jetpackStartupTic_ = data.jetpackStartupTic;
         fallDamageRandomSeed_ = data.fallDamageRandomSeed;
+        holodukeDeployed_ = data.holodukeDeployed &&
+            inventory_[static_cast<std::size_t>(Duke3DInventoryItem::Holoduke)] > 0;
+        holodukeTicAccumulator_ = 0.0;
+        holodukePositionX_ = data.holodukePositionX;
+        holodukePositionY_ = data.holodukePositionY;
+        holodukePositionZ_ = data.holodukePositionZ;
+        holodukeSector_ = data.holodukeSector;
+        holodukeAngle_ = data.holodukeAngle;
         ownedWeapons_[static_cast<std::size_t>(Duke3DWeapon::Kick)] = true;
         return true;
     }
@@ -495,6 +670,12 @@ private:
 
     std::int32_t health_ = 100;
     std::int32_t armor_ = 0;
+    std::int32_t maximumHealth_ = 100;
+    std::int32_t maximumArmor_ = 100;
+    std::int32_t startingArmor_ = 0;
+    AmmoArray ammoLimits_{};
+    bool startupRulesConfigured_ = false;
+    bool startupLoadoutPending_ = true;
     bool godMode_ = false;
     Duke3DWeapon currentWeapon_ = Duke3DWeapon::Pistol;
     AmmoArray ammunition_{};
@@ -508,8 +689,16 @@ private:
     double scubaRemaining_ = 0.0;
     double nightVisionRemaining_ = 0.0;
     double bootsRemaining_ = 0.0;
+    double shrinkRemaining_ = 0.0;
     std::int32_t airTicksRemaining_ = StartingAirTicks;
     std::int32_t drowningDamageAccumulator_ = 0;
     std::uint8_t jetpackStartupTic_ = 0;
     std::uint32_t fallDamageRandomSeed_ = 1;
+    bool holodukeDeployed_ = false;
+    double holodukeTicAccumulator_ = 0.0;
+    double holodukePositionX_ = 0.0;
+    double holodukePositionY_ = 0.0;
+    double holodukePositionZ_ = 0.0;
+    std::int32_t holodukeSector_ = -1;
+    std::int32_t holodukeAngle_ = 0;
 };

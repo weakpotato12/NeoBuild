@@ -12,6 +12,8 @@ public:
     enum class Stage : std::uint8_t
     {
         Playing,
+        Ending,
+        LevelEnding,
         Intermission,
         Complete
     };
@@ -21,6 +23,9 @@ public:
         std::string mapName;
         std::string title;
         std::uint32_t parSeconds = 0;
+        std::uint32_t designerSeconds = 0;
+        std::int32_t volumeIndex = -1;
+        std::int32_t levelIndex = -1;
         std::string nextMap;
         std::string secretMap;
     };
@@ -43,8 +48,16 @@ public:
     bool LoadFromText(const std::string &source, std::string *error = nullptr);
     void Shutdown() noexcept;
     void BeginLevel(const std::string &mapName) noexcept;
+    bool ApplyConLevelMetadata(const std::string &mapName, const std::string &title,
+                               std::uint32_t parSeconds, std::uint32_t designerSeconds,
+                               std::int32_t volumeIndex, std::int32_t levelIndex) noexcept;
     void FixedUpdate(double deltaSeconds) noexcept;
+    bool RequestPlayerRestart() noexcept;
+    bool ConsumePlayerRestartRequest() noexcept;
+    bool EndGame(std::int32_t timeBeforeExitTicks) noexcept;
+    bool EndLevel(std::int32_t timeBeforeExitTicks) noexcept;
     void AddKill() noexcept;
+    void AddKills(std::int32_t amount) noexcept;
     void AddPickup() noexcept;
     void AddSecret() noexcept;
 
@@ -74,6 +87,7 @@ private:
 
     const Level *FindLevel(const std::string &mapName) const noexcept;
     bool Parse(const std::string &source, std::string *error);
+    void LinkConsecutiveConLevels() noexcept;
 
     const BuildGameImports *imports_ = nullptr;
     std::vector<Level> levels_;
@@ -84,4 +98,7 @@ private:
     Stats stats_;
     Stage stage_ = Stage::Playing;
     bool transitionPending_ = false;
+    double endGameSecondsRemaining_ = 0.0;
+    double levelEndSecondsRemaining_ = 0.0;
+    bool playerRestartRequested_ = false;
 };

@@ -7,13 +7,14 @@
 # Optional columns (keep this order):
 # detection_range attack_interval attack_type pain_seconds
 # projectile_speed projectile_damage projectile_tile impact_tile
-# role patrol_radius
+# role patrol_radius stay_put (optional final column: 0 or 1)
 #
 # Attack types: melee, ranged, passive
 # Roles: chaser (default), guard, patrol, boss
 # Guard actors return toward their starting point when the player leaves range.
 # Patrol actors move between their starting point and a point to the right.
 # Boss actors become more aggressive below half health.
+# Stay-put actors retain their map spawn sector and cannot clip into another sector.
 #
 # All tile IDs are examples only. No original mapping is assumed.
 # 1234 60 90 8 112 128 4096 1.0 melee 0.2 0 8 -1 -1 chaser 512

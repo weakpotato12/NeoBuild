@@ -69,7 +69,8 @@ public:
     BuildRayHit HitScan(const BuildVector3 &origin, std::int32_t startSector,
                         const BuildVector3 &direction, double maximumDistance,
                         bool testSprites = true,
-                        std::uint32_t clipType = 0xffffffffu) const noexcept;
+                        std::uint32_t clipType = 0xffffffffu,
+                        std::int32_t ignoredSpriteIndex = -1) const noexcept;
     BuildMoveResult ClipMove(const BuildVector3 &position, std::int32_t sector,
                              const BuildVector2 &delta, double radius,
                              double ceilingClearance, double floorClearance,

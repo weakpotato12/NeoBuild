@@ -396,7 +396,8 @@ bool BuildCollision::CanSee(const BuildVector3 &from, std::int32_t fromSector,
 
 BuildRayHit BuildCollision::HitScan(const BuildVector3 &origin, std::int32_t startSector,
                                     const BuildVector3 &direction, double maximumDistance,
-                                    bool testSprites, std::uint32_t clipType) const noexcept
+                                    bool testSprites, std::uint32_t clipType,
+                                    std::int32_t ignoredSpriteIndex) const noexcept
 {
     BuildRayHit result;
     if (!imports_ || !imports_->world || maximumDistance <= 0.0) return result;
@@ -516,7 +517,9 @@ BuildRayHit BuildCollision::HitScan(const BuildVector3 &origin, std::int32_t sta
         for (std::size_t index = 0; index < world.sprites.size(); ++index)
         {
             const BuildSprite &sprite = world.sprites[index];
-            if (sprite.sector < 0 || static_cast<std::size_t>(sprite.sector) >= traversedSectors.size() ||
+            if ((ignoredSpriteIndex >= 0 &&
+                 index == static_cast<std::size_t>(ignoredSpriteIndex)) ||
+                sprite.sector < 0 || static_cast<std::size_t>(sprite.sector) >= traversedSectors.size() ||
                 !traversedSectors[static_cast<std::size_t>(sprite.sector)] || sprite.texture < 0 ||
                 (sprite.flags & spriteClipMask) == 0 || (sprite.flags & 0x8000u) != 0 ||
                 sprite.xRepeat == 0 || sprite.yRepeat == 0 ||

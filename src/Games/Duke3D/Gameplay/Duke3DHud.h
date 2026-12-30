@@ -17,5 +17,9 @@ public:
                 const Duke3DPlayerController *playerController = nullptr,
                 float damageFlash = 0.0f,
                 std::uint8_t damageColor = 14,
-                bool gamePaused = false) const;
+                bool gamePaused = false,
+                float paletteFlashAlpha = 0.0f,
+                std::uint8_t paletteFlashRed = 0,
+                std::uint8_t paletteFlashGreen = 0,
+                std::uint8_t paletteFlashBlue = 0) const;
 };

@@ -1,6 +1,7 @@
 #include "Duke3DSaveSystem.h"
 
 #include "Duke3DActorSystem.h"
+#include "Duke3DConRuntime.h"
 #include "Duke3DScriptRuntime.h"
 #include "Duke3DPickupSystem.h"
 #include "Duke3DWorldInteraction.h"
@@ -23,7 +24,9 @@
 
 namespace
 {
-constexpr std::uint32_t SaveVersion = 11;
+constexpr std::uint32_t SaveVersion = 20;
+constexpr std::uint32_t MaximumConVariableCount = 256;
+constexpr std::uint32_t MaximumConActorCount = 4096;
 constexpr std::size_t MaximumSaveSize = 32u * 1024u * 1024u;
 constexpr std::uint32_t MaximumVariableCount = 64;
 constexpr std::uint32_t MaximumActorCount = 4096;
@@ -140,6 +143,52 @@ private:
     std::size_t position_ = 0;
 };
 
+
+void WriteConMotion(ByteWriter &writer, const Duke3DActorMotion &motion)
+{
+    writer.I32(motion.horizontalSpeed);
+    writer.I32(motion.verticalSpeed);
+    writer.I32(motion.moveCounter);
+    writer.U8(motion.accelerateHorizontal ? 1 : 0);
+    writer.U8(motion.accelerateVertical ? 1 : 0);
+    writer.U8(motion.facePlayer ? 1 : 0);
+    writer.U8(motion.facePlayerSlow ? 1 : 0);
+    writer.U8(motion.facePlayerSmart ? 1 : 0);
+    writer.U8(motion.jumpToPlayer ? 1 : 0);
+    writer.U8(motion.spin ? 1 : 0);
+    writer.U8(motion.seekPlayer ? 1 : 0);
+    writer.U8(motion.fleeEnemy ? 1 : 0);
+    writer.U8(motion.furthestDirection ? 1 : 0);
+    writer.U8(motion.randomAngle ? 1 : 0);
+    writer.U8(motion.dodgeBullet ? 1 : 0);
+    writer.U8(motion.supported ? 1 : 0);
+}
+
+bool ReadConMotion(ByteReader &reader, Duke3DActorMotion &motion)
+{
+    std::array<std::uint8_t, 13> flags{};
+    if (!reader.I32(motion.horizontalSpeed) ||
+        !reader.I32(motion.verticalSpeed) ||
+        !reader.I32(motion.moveCounter))
+        return false;
+    for (std::uint8_t &flag : flags)
+        if (!reader.U8(flag) || flag > 1) return false;
+    motion.accelerateHorizontal = flags[0] != 0;
+    motion.accelerateVertical = flags[1] != 0;
+    motion.facePlayer = flags[2] != 0;
+    motion.facePlayerSlow = flags[3] != 0;
+    motion.facePlayerSmart = flags[4] != 0;
+    motion.jumpToPlayer = flags[5] != 0;
+    motion.spin = flags[6] != 0;
+    motion.seekPlayer = flags[7] != 0;
+    motion.fleeEnemy = flags[8] != 0;
+    motion.furthestDirection = flags[9] != 0;
+    motion.randomAngle = flags[10] != 0;
+    motion.dodgeBullet = flags[11] != 0;
+    motion.supported = flags[12] != 0;
+    return true;
+}
+
 std::uint64_t HashBytes(const std::uint8_t *data, std::size_t size) noexcept
 {
     std::uint64_t hash = 14695981039346656037ull;
@@ -151,7 +200,8 @@ std::uint64_t HashBytes(const std::uint8_t *data, std::size_t size) noexcept
     return hash;
 }
 
-std::uint64_t GetMapLayoutHash(const BuildWorld &world)
+std::uint64_t GetMapLayoutHash(const BuildWorld &world,
+                               bool includeSurfaceAppearance = true)
 {
     ByteWriter layout;
     layout.I32(world.mapVersion);
@@ -160,8 +210,11 @@ std::uint64_t GetMapLayoutHash(const BuildWorld &world)
     {
         layout.U32(sector.firstWall);
         layout.U32(sector.wallCount);
-        layout.I32(sector.ceilingTexture);
-        layout.I32(sector.floorTexture);
+        if (includeSurfaceAppearance)
+        {
+            layout.I32(sector.ceilingTexture);
+            layout.I32(sector.floorTexture);
+        }
         layout.I32(sector.lotag);
         layout.I32(sector.hitag);
     }
@@ -171,9 +224,12 @@ std::uint64_t GetMapLayoutHash(const BuildWorld &world)
         layout.U32(wall.point2);
         layout.I32(wall.nextWall);
         layout.I32(wall.nextSector);
-        layout.U16(wall.flags);
-        layout.I32(wall.texture);
-        layout.I32(wall.overTexture);
+        if (includeSurfaceAppearance)
+        {
+            layout.U16(wall.flags);
+            layout.I32(wall.texture);
+            layout.I32(wall.overTexture);
+        }
         layout.I32(wall.lotag);
         layout.I32(wall.hitag);
     }
@@ -267,8 +323,9 @@ bool GetPersistentSpriteCount(const BuildWorld &world, std::uint32_t &count)
             foundTransient = true;
             continue;
         }
-        // Runtime sprites are appended after the map's original sprite list.
-        // Refuse unexpected ordering rather than dropping a real map sprite.
+        // Persistent sprites, including spawned gameplay actors, precede
+        // the runtime-only transient tail. Refuse unexpected ordering rather
+        // than dropping a real saved sprite.
         if (foundTransient) return false;
         ++count;
     }
@@ -336,6 +393,7 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
                             const Duke3DWorldInteraction &interactions,
                             const Duke3DPickupSystem &pickups,
                             const Duke3DScriptRuntime &scripts,
+                            const Duke3DConRuntime &conRuntime,
                             const Duke3DWorldSimulation &worldSimulation,
                             const Duke3DWorldObjectSystem &worldObjects,
                             const Duke3DEpisodeSystem &episode,
@@ -357,7 +415,7 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     if (!writer.String(world.mapName)) return Fail(error, "map name is too long");
     writer.I32(world.mapVersion);
     writer.U32(static_cast<std::uint32_t>(world.walls.size()));
-    writer.U64(GetMapLayoutHash(world));
+    writer.U64(GetMapLayoutHash(world, false));
 
     writer.Double(world.camera.position.x);
     writer.Double(world.camera.position.y);
@@ -382,16 +440,25 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     writer.Double(playerData.scubaRemaining);
     writer.Double(playerData.nightVisionRemaining);
     writer.Double(playerData.bootsRemaining);
+    writer.Double(playerData.shrinkRemaining);
     writer.I32(playerData.airTicksRemaining);
     writer.I32(playerData.drowningDamageAccumulator);
     writer.U8(playerData.jetpackStartupTic);
     writer.U32(playerData.fallDamageRandomSeed);
+    writer.U8(playerData.holodukeDeployed ? 1 : 0);
+    writer.Double(playerData.holodukePositionX);
+    writer.Double(playerData.holodukePositionY);
+    writer.Double(playerData.holodukePositionZ);
+    writer.I32(playerData.holodukeSector);
+    writer.I32(playerData.holodukeAngle);
 
     writer.U32(static_cast<std::uint32_t>(world.sectors.size()));
     for (const BuildSector &sector : world.sectors)
     {
         writer.I32(sector.ceilingZ);
         writer.I32(sector.floorZ);
+        writer.I32(sector.ceilingTexture);
+        writer.I32(sector.floorTexture);
     }
 
     writer.U32(static_cast<std::uint32_t>(world.walls.size()));
@@ -399,6 +466,9 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     {
         writer.I32(wall.x);
         writer.I32(wall.y);
+        writer.I32(wall.flags);
+        writer.I32(wall.texture);
+        writer.I32(wall.overTexture);
     }
 
     writer.U32(persistentSpriteCount);
@@ -412,15 +482,20 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
     {
         writer.U32(static_cast<std::uint32_t>(actor.spriteIndex));
         writer.I32(actor.baseTile);
+        writer.I32(actor.stayPutSector);
         writer.I32(actor.health);
         writer.Double(actor.horizontalVelocity);
         writer.Double(actor.verticalVelocity);
         writer.Double(actor.attackCooldown);
         writer.Double(actor.stateTimer);
         writer.Double(actor.effectRemaining);
+        writer.I32(actor.sleepTimerTicks);
+        writer.U8(actor.sleepTimerArmed ? 1 : 0);
+        writer.U8(actor.sleeping ? 1 : 0);
         writer.U8(static_cast<std::uint8_t>(actor.state));
         writer.U8(static_cast<std::uint8_t>(actor.effect));
         writer.U8(actor.alive ? 1 : 0);
+        writer.U8(actor.previousPalette);
     }
 
     const auto motionState = interactions.CaptureSaveState();
@@ -481,6 +556,56 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
         writer.I32(variable.second);
     }
 
+    const Duke3DConRuntimeSaveState conState = conRuntime.CaptureSaveState();
+    std::string conStateError;
+    if (!conRuntime.CanRestoreSaveState(conState, world.sprites.size(), &conStateError))
+    {
+        if (error) *error = "CON runtime state cannot be saved: " + conStateError;
+        return false;
+    }
+    writer.U32(conState.randomSeed);
+    writer.U8(conState.startupRun ? 1 : 0);
+    writer.U32(static_cast<std::uint32_t>(conState.globalVariables.size()));
+    for (const auto &variable : conState.globalVariables)
+    {
+        if (variable.first.size() > 64 || !writer.String(variable.first))
+            return Fail(error, "CON global variable name is too long");
+        writer.I32(variable.second);
+    }
+    writer.U32(static_cast<std::uint32_t>(conState.playerVariables.size()));
+    for (const auto &variable : conState.playerVariables)
+    {
+        if (variable.first.size() > 64 || !writer.String(variable.first))
+            return Fail(error, "CON player variable name is too long");
+        writer.I32(variable.second);
+    }
+    writer.U32(static_cast<std::uint32_t>(conState.actors.size()));
+    for (const Duke3DConActorSaveState &actor : conState.actors)
+    {
+        writer.U32(actor.spriteIndex);
+        writer.I32(actor.scriptTile);
+        if (actor.action.size() > 64 || !writer.String(actor.action) ||
+            actor.ai.size() > 64 || !writer.String(actor.ai) ||
+            actor.move.size() > 64 || !writer.String(actor.move))
+            return Fail(error, "CON actor state name is too long");
+        WriteConMotion(writer, actor.motion);
+        writer.I32(actor.count);
+        writer.I32(actor.actionFrameOffset);
+        writer.I32(actor.actionCount);
+        writer.I32(actor.moveCount);
+        writer.U32(actor.randomSeed);
+        writer.U8(actor.randomAnglePending ? 1 : 0);
+        if (actor.variables.size() > MaximumConVariableCount)
+            return Fail(error, "too many actor-local CON variables to save");
+        writer.U32(static_cast<std::uint32_t>(actor.variables.size()));
+        for (const auto &variable : actor.variables)
+        {
+            if (variable.first.size() > 64 || !writer.String(variable.first))
+                return Fail(error, "actor-local CON variable name is too long");
+            writer.I32(variable.second);
+        }
+    }
+
     const std::uint64_t checksum = HashBytes(writer.Bytes().data(), writer.Bytes().size());
     writer.U64(checksum);
     std::vector<std::uint8_t> bytes = writer.Take();
@@ -498,6 +623,7 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
                             Duke3DWorldInteraction &interactions,
                             Duke3DPickupSystem &pickups,
                             Duke3DScriptRuntime &scripts,
+                            Duke3DConRuntime &conRuntime,
                             Duke3DWorldSimulation &worldSimulation,
                             Duke3DWorldObjectSystem &worldObjects,
                             Duke3DEpisodeSystem &episode,
@@ -537,7 +663,8 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     if (!reader.String(mapName) || mapName != imports.world->mapName ||
         !reader.I32(mapVersion) || mapVersion != imports.world->mapVersion ||
         !reader.U32(wallCount) || wallCount != imports.world->walls.size() ||
-        !reader.U64(mapLayoutHash) || mapLayoutHash != GetMapLayoutHash(*imports.world))
+        !reader.U64(mapLayoutHash) ||
+        mapLayoutHash != GetMapLayoutHash(*imports.world, version < 19))
         return Fail(error, "save file belongs to a different map layout");
 
     BuildCamera camera;
@@ -565,8 +692,12 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         if (!reader.U8(value) || value > 1) return Fail(error, "weapon ownership data is invalid");
         owned = value != 0;
     }
-    for (std::int32_t &count : playerData.inventory)
-        if (!reader.I32(count)) return Fail(error, "inventory data is incomplete");
+    const std::size_t inventoryCount = version >= 12
+        ? playerData.inventory.size()
+        : static_cast<std::size_t>(Duke3DInventoryItem::Holoduke);
+    for (std::size_t index = 0; index < inventoryCount; ++index)
+        if (!reader.I32(playerData.inventory[index]))
+            return Fail(error, "inventory data is incomplete");
     for (bool &keycard : playerData.keycards)
     {
         std::uint8_t value = 0;
@@ -581,6 +712,8 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         !reader.Double(playerData.nightVisionRemaining) ||
         !reader.Double(playerData.bootsRemaining))
         return Fail(error, "inventory effect timers are incomplete");
+    if (version >= 18 && !reader.Double(playerData.shrinkRemaining))
+        return Fail(error, "player shrink effect timer is incomplete");
     if (version >= 8 &&
         (!reader.I32(playerData.airTicksRemaining) ||
          !reader.I32(playerData.drowningDamageAccumulator) ||
@@ -588,6 +721,36 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         return Fail(error, "player traversal state is incomplete");
     if (version >= 9 && !reader.U32(playerData.fallDamageRandomSeed))
         return Fail(error, "fall-damage random state is incomplete");
+    if (version >= 12)
+    {
+        std::uint8_t deployed = 0;
+        if (!reader.U8(deployed) || deployed > 1)
+            return Fail(error, "Holoduke deployment state is invalid");
+        playerData.holodukeDeployed = deployed != 0;
+    }
+    if (version >= 13)
+    {
+        if (!reader.Double(playerData.holodukePositionX) ||
+            !reader.Double(playerData.holodukePositionY) ||
+            !reader.Double(playerData.holodukePositionZ) ||
+            !reader.I32(playerData.holodukeSector) ||
+            !reader.I32(playerData.holodukeAngle))
+            return Fail(error, "Holoduke deployment location is incomplete");
+    } else if (playerData.holodukeDeployed)
+    {
+        playerData.holodukePositionX = camera.position.x;
+        playerData.holodukePositionY = camera.position.y;
+        playerData.holodukePositionZ = camera.position.z + 38.0 * 256.0;
+        playerData.holodukeSector = camera.sector;
+        playerData.holodukeAngle = camera.angle;
+        playerData.inventory[static_cast<std::size_t>(
+            Duke3DInventoryItem::Holoduke)] =
+                Duke3DPlayerState::MaximumHolodukeTicks;
+    }
+    if (playerData.holodukeDeployed &&
+        (playerData.holodukeSector < 0 ||
+         static_cast<std::size_t>(playerData.holodukeSector) >= imports.world->sectors.size()))
+        return Fail(error, "Holoduke deployment sector is invalid");
     Duke3DPlayerState playerCheck;
     if (!playerCheck.RestoreSaveData(playerData))
         return Fail(error, "player values are outside the allowed range");
@@ -595,23 +758,46 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     std::uint32_t sectorCount = 0;
     if (!reader.U32(sectorCount) || sectorCount != imports.world->sectors.size())
         return Fail(error, "save file does not match the current map sectors");
-    std::vector<std::array<std::int32_t, 2>> sectorState(sectorCount);
-    for (auto &surface : sectorState)
-        if (!reader.I32(surface[0]) || !reader.I32(surface[1]) || surface[0] >= surface[1])
+    std::vector<std::array<std::int32_t, 4>> sectorState(sectorCount);
+    for (std::size_t index = 0; index < sectorState.size(); ++index)
+    {
+        auto &surface = sectorState[index];
+        if (!reader.I32(surface[0]) || !reader.I32(surface[1]) ||
+            surface[0] >= surface[1])
             return Fail(error, "sector surface data is invalid");
+        surface[2] = imports.world->sectors[index].ceilingTexture;
+        surface[3] = imports.world->sectors[index].floorTexture;
+        if (version >= 19 &&
+            (!reader.I32(surface[2]) || !reader.I32(surface[3]) ||
+             surface[2] < INT16_MIN || surface[2] > INT16_MAX ||
+             surface[3] < INT16_MIN || surface[3] > INT16_MAX))
+            return Fail(error, "sector surface texture data is invalid");
+    }
 
     std::uint32_t savedWallCount = 0;
     if (!reader.U32(savedWallCount) || savedWallCount != imports.world->walls.size())
         return Fail(error, "save file does not match the current map walls");
-    std::vector<std::array<std::int32_t, 2>> wallState(savedWallCount);
-    for (auto &point : wallState)
-        if (!reader.I32(point[0]) || !reader.I32(point[1]))
+    std::vector<std::array<std::int32_t, 5>> wallState(savedWallCount);
+    for (std::size_t index = 0; index < wallState.size(); ++index)
+    {
+        auto &wall = wallState[index];
+        if (!reader.I32(wall[0]) || !reader.I32(wall[1]))
             return Fail(error, "wall position data is incomplete");
+        wall[2] = imports.world->walls[index].flags;
+        wall[3] = imports.world->walls[index].texture;
+        wall[4] = imports.world->walls[index].overTexture;
+        if (version >= 19 &&
+            (!reader.I32(wall[2]) || !reader.I32(wall[3]) || !reader.I32(wall[4]) ||
+             wall[2] < 0 || wall[2] > UINT16_MAX ||
+             wall[3] < INT16_MIN || wall[3] > INT16_MAX ||
+             wall[4] < INT16_MIN || wall[4] > INT16_MAX))
+            return Fail(error, "wall surface state is invalid");
+    }
 
     std::uint32_t spriteCount = 0;
     std::uint32_t currentPersistentSpriteCount = 0;
     if (!GetPersistentSpriteCount(*imports.world, currentPersistentSpriteCount) ||
-        !reader.U32(spriteCount) || spriteCount != currentPersistentSpriteCount ||
+        !reader.U32(spriteCount) || spriteCount < currentPersistentSpriteCount ||
         spriteCount > BuildMaxSprites)
         return Fail(error, "save file does not match the current map sprites");
     std::vector<BuildSprite> spriteState(spriteCount);
@@ -626,11 +812,12 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     if (!reader.U32(collectedPickupCount) || collectedPickupCount > 1000000u)
         return Fail(error, "pickup count is invalid");
 
+    const auto currentActors = actors.CaptureSaveState();
     std::uint32_t actorCount = 0;
     if (!reader.U32(actorCount) || actorCount > MaximumActorCount ||
-        actorCount != actors.CaptureSaveState().size())
+        actorCount < currentActors.size() ||
+        (version < 10 && actorCount != currentActors.size()))
         return Fail(error, "save file actor list does not match the current map");
-    const auto currentActors = actors.CaptureSaveState();
     std::vector<Duke3DActorSaveState> actorState(actorCount);
     for (std::size_t actorOrdinal = 0; actorOrdinal < actorState.size(); ++actorOrdinal)
     {
@@ -639,22 +826,41 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         std::uint8_t state = 0;
         std::uint8_t effect = 0;
         std::uint8_t alive = 0;
+        std::uint8_t sleepTimerArmed = 0;
+        std::uint8_t sleeping = 0;
         if (!reader.U32(spriteIndex) ||
             (version >= 10 && !reader.I32(actor.baseTile)) ||
+            (version >= 14 && !reader.I32(actor.stayPutSector)) ||
             !reader.I32(actor.health) ||
             (version >= 11 &&
                 (!reader.Double(actor.horizontalVelocity) ||
                  !reader.Double(actor.verticalVelocity))) ||
             !reader.Double(actor.attackCooldown) || !reader.Double(actor.stateTimer) ||
-            !reader.Double(actor.effectRemaining) || !reader.U8(state) ||
+            !reader.Double(actor.effectRemaining) ||
+            (version >= 15 &&
+                (!reader.I32(actor.sleepTimerTicks) ||
+                 !reader.U8(sleepTimerArmed) || !reader.U8(sleeping) ||
+                 sleepTimerArmed > 1 || sleeping > 1)) ||
+            !reader.U8(state) ||
             !reader.U8(effect) || !reader.U8(alive) || alive > 1 ||
+            (version >= 16 && !reader.U8(actor.previousPalette)) ||
             spriteIndex >= spriteCount || actor.health < 0 ||
+            (version >= 14 &&
+             (actor.stayPutSector < -1 ||
+              (actor.stayPutSector >= 0 &&
+               static_cast<std::size_t>(actor.stayPutSector) >= imports.world->sectors.size()))) ||
             (alive != 0 && actor.health == 0) || (alive == 0 && actor.health != 0) ||
             state > static_cast<std::uint8_t>(Duke3DActorState::Dead) ||
             effect > static_cast<std::uint8_t>(Duke3DActorEffect::Expanded) ||
             !std::isfinite(actor.attackCooldown) || actor.attackCooldown < 0.0 ||
             !std::isfinite(actor.stateTimer) || actor.stateTimer < 0.0 ||
             !std::isfinite(actor.effectRemaining) || actor.effectRemaining < 0.0 ||
+            actor.sleepTimerTicks < 0 || actor.sleepTimerTicks > INT16_MAX ||
+            (version >= 15 &&
+                ((sleepTimerArmed != 0 &&
+                  (sleeping != 0 || actor.sleepTimerTicks == 0)) ||
+                 (sleepTimerArmed == 0 && sleeping == 0 &&
+                  actor.sleepTimerTicks != 0))) ||
             (alive != 0 && state == static_cast<std::uint8_t>(Duke3DActorState::Dead)) ||
             (alive == 0 && state != static_cast<std::uint8_t>(Duke3DActorState::Dead)) ||
             (effect == static_cast<std::uint8_t>(Duke3DActorEffect::None) &&
@@ -679,11 +885,21 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
         actor.state = static_cast<Duke3DActorState>(state);
         actor.effect = static_cast<Duke3DActorEffect>(effect);
         actor.alive = alive != 0;
+        actor.sleepTimerArmed = sleepTimerArmed != 0;
+        actor.sleeping = sleeping != 0;
     }
-    for (std::size_t index = 0; index < actorState.size(); ++index)
+    if (actorState.size() - currentActors.size() !=
+        spriteCount - currentPersistentSpriteCount)
+        return Fail(error, "save file contains unmatched persistent runtime sprites");
+    for (std::size_t index = 0; index < currentActors.size(); ++index)
         if (actorState[index].spriteIndex != currentActors[index].spriteIndex ||
-            actorState[index].baseTile != currentActors[index].baseTile)
+            (version < 12 &&
+             actorState[index].baseTile != currentActors[index].baseTile))
             return Fail(error, "save file actor order or source tiles do not match this map");
+    for (std::size_t index = currentActors.size(); index < actorState.size(); ++index)
+        if (actorState[index].spriteIndex != currentPersistentSpriteCount +
+                (index - currentActors.size()))
+            return Fail(error, "save file spawned actor order does not match persistent sprites");
 
     std::uint32_t motionCount = 0;
     if (!reader.U32(motionCount) || motionCount > MaximumMotionCount || motionCount > sectorCount)
@@ -780,6 +996,103 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
             if (!std::isalnum(character) && character != '_')
                 return Fail(error, "script variable name is invalid");
     }
+
+    Duke3DConRuntimeSaveState conState;
+    const bool hasConState = version >= 17;
+    if (hasConState)
+    {
+        std::uint8_t startupRun = 0;
+        if (!reader.U32(conState.randomSeed) || !reader.U8(startupRun) ||
+            startupRun > 1)
+            return Fail(error, "CON runtime header state is invalid");
+        conState.startupRun = startupRun != 0;
+
+        std::uint32_t conGlobalCount = 0;
+        if (!reader.U32(conGlobalCount) ||
+            conGlobalCount > MaximumConVariableCount)
+            return Fail(error, "CON global variable list is invalid");
+        for (std::uint32_t index = 0; index < conGlobalCount; ++index)
+        {
+            std::string name;
+            std::int32_t value = 0;
+            if (!reader.String(name, 64) || name.empty() || !reader.I32(value) ||
+                !conState.globalVariables.emplace(name, value).second)
+                return Fail(error, "CON global variable data is invalid");
+            for (unsigned char character : name)
+                if (!std::isalnum(character) && character != '_')
+                    return Fail(error, "CON global variable name is invalid");
+        }
+
+        std::uint32_t conPlayerCount = 0;
+        if (!reader.U32(conPlayerCount) ||
+            conPlayerCount > MaximumConVariableCount)
+            return Fail(error, "CON player variable list is invalid");
+        for (std::uint32_t index = 0; index < conPlayerCount; ++index)
+        {
+            std::string name;
+            std::int32_t value = 0;
+            if (!reader.String(name, 64) || name.empty() || !reader.I32(value) ||
+                !conState.playerVariables.emplace(name, value).second)
+                return Fail(error, "CON player variable data is invalid");
+            for (unsigned char character : name)
+                if (!std::isalnum(character) && character != '_')
+                    return Fail(error, "CON player variable name is invalid");
+        }
+
+        std::uint32_t conActorCount = 0;
+        if (!reader.U32(conActorCount) ||
+            conActorCount > MaximumConActorCount ||
+            conActorCount > spriteCount)
+            return Fail(error, "CON actor script state list is invalid");
+        conState.actors.resize(conActorCount);
+        for (Duke3DConActorSaveState &actor : conState.actors)
+        {
+            std::uint8_t randomAnglePending = 0;
+            if (!reader.U32(actor.spriteIndex) || !reader.I32(actor.scriptTile) ||
+                !reader.String(actor.action, 64) || !reader.String(actor.ai, 64) ||
+                !reader.String(actor.move, 64) || !ReadConMotion(reader, actor.motion) ||
+                !reader.I32(actor.count) ||
+                (version >= 20 && !reader.I32(actor.actionFrameOffset)) ||
+                !reader.I32(actor.actionCount) || !reader.I32(actor.moveCount) ||
+                !reader.U32(actor.randomSeed) ||
+                !reader.U8(randomAnglePending) || randomAnglePending > 1)
+                return Fail(error, "CON actor script state is incomplete");
+            actor.randomAnglePending = randomAnglePending != 0;
+
+            std::uint32_t actorVariableCount = 0;
+            if (!reader.U32(actorVariableCount) ||
+                actorVariableCount > MaximumConVariableCount)
+                return Fail(error, "CON actor-local variable list is invalid");
+            for (std::uint32_t index = 0; index < actorVariableCount; ++index)
+            {
+                std::string name;
+                std::int32_t value = 0;
+                if (!reader.String(name, 64) || name.empty() || !reader.I32(value) ||
+                    !actor.variables.emplace(name, value).second)
+                    return Fail(error, "CON actor-local variable data is invalid");
+                for (unsigned char character : name)
+                    if (!std::isalnum(character) && character != '_')
+                        return Fail(error, "CON actor-local variable name is invalid");
+            }
+        }
+        if (version < 20)
+        {
+            // Versions 17–19 stored a separate ifcount slot and advanced
+            // actioncount once per script update. Merge the old ifcount value
+            // into Atomic's shared movement counter and restart the action
+            // frame/delay phase at its initial pose.
+            for (Duke3DConActorSaveState &actor : conState.actors)
+            {
+                actor.moveCount = actor.count;
+                actor.count = 0;
+                actor.actionFrameOffset = 0;
+                actor.actionCount = 0;
+            }
+        }
+        if (!conRuntime.CanRestoreSaveState(conState, spriteCount, error))
+            return false;
+    }
+
     if (!reader.Finished()) return Fail(error, "save file contains unexpected data");
     if (!worldSimulation.ValidateSaveState(worldState))
         return Fail(error, "world simulation state does not match this map configuration");
@@ -795,21 +1108,37 @@ bool Duke3DSaveSystem::Load(const BuildGameImports &imports,
     {
         imports.world->sectors[index].ceilingZ = sectorState[index][0];
         imports.world->sectors[index].floorZ = sectorState[index][1];
+        imports.world->sectors[index].ceilingTexture =
+            static_cast<std::int16_t>(sectorState[index][2]);
+        imports.world->sectors[index].floorTexture =
+            static_cast<std::int16_t>(sectorState[index][3]);
     }
     for (std::size_t index = 0; index < wallState.size(); ++index)
     {
         imports.world->walls[index].x = wallState[index][0];
         imports.world->walls[index].y = wallState[index][1];
+        imports.world->walls[index].flags =
+            static_cast<std::uint16_t>(wallState[index][2]);
+        imports.world->walls[index].texture =
+            static_cast<std::int16_t>(wallState[index][3]);
+        imports.world->walls[index].overTexture =
+            static_cast<std::int16_t>(wallState[index][4]);
     }
+    actors.ResetTransientState();
     imports.world->sprites = std::move(spriteState);
     pickups.RestoreCollectedCount(collectedPickupCount);
-    actors.RestoreSaveState(actorState);
+    if (!actors.RestoreSaveState(actorState))
+        return Fail(error, "saved actor state could not be restored");
     interactions.RestoreSaveState(motionState);
     if (!worldSimulation.RestoreSaveState(worldState))
         return Fail(error, "world simulation state does not match this map configuration");
     if (!worldObjects.RestoreSaveState(objectState))
         return Fail(error, "world object state does not match this map configuration");
     scripts.RestoreVariables(variables);
+    if (hasConState)
+        conRuntime.RestoreSaveState(conState);
+    else
+        conRuntime.ResetSaveState(true);
     episode.RestoreSaveState(episodeState);
     if (imports.view) imports.view->SetCamera(imports.world->camera);
     if (error) error->clear();

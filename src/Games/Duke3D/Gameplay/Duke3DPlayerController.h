@@ -26,9 +26,12 @@ public:
     void ApplyLegacyDmoTic(const BuildDmoInput &input);
     void SetMovementOptions(bool alwaysRun, double mouseSensitivity,
                             bool invertMouse, std::uint8_t screenTilting = 1) noexcept;
+    void SetStartupFriction(std::int32_t friction) noexcept;
+    void SetStartupGravity(std::int32_t gravity) noexcept;
     void SetTraversalProfile(const Duke3DTraversalProfile &profile) noexcept;
     void SetActorSystem(const Duke3DActorSystem *actors) noexcept;
     void ClearInputState() noexcept;
+    bool IsInputKeyDown(BuildKey key) const noexcept { return IsDown(key); }
     bool Respawn() noexcept;
 
     const Duke3DPlayerState &GetState() const noexcept;
@@ -41,18 +44,60 @@ public:
             static_cast<double>(horizontalVelocityY_)
         };
     }
+    void ApplyRadialKnockback(const BuildVector2 &direction,
+                              double speed) noexcept;
     bool IsGrounded() const noexcept;
+    bool IsJumping() const noexcept { return jumpingCounter_ > 0; }
+    bool IsFalling() const noexcept
+    {
+        return state_.GetHealth() > 0 && !grounded_ && jumpingCounter_ == 0 &&
+            !state_.HasJetpackActive();
+    }
+    bool IsCrouching() const noexcept
+    {
+        return IsDown(BuildKey::LeftControl) || IsDown(BuildKey::RightControl);
+    }
+    bool IsRunning() const noexcept
+    {
+        return alwaysRun_ || IsDown(BuildKey::LeftShift) || IsDown(BuildKey::RightShift);
+    }
+    bool IsMovingForward() const noexcept
+    {
+        return IsDown(BuildKey::W) || IsDown(BuildKey::Up);
+    }
+    bool IsMovingBackward() const noexcept
+    {
+        return IsDown(BuildKey::S) || IsDown(BuildKey::Down);
+    }
     std::uint8_t GetHardLandingCounter() const noexcept;
     std::uint8_t GetFallingCounter() const noexcept;
     void Damage(std::int32_t amount, Duke3DDamageType type = Duke3DDamageType::Generic) noexcept;
     float GetDamageFlashAlpha() const noexcept;
     std::uint8_t GetDamageFlashColor() const noexcept;
+    void StartPaletteFlash(std::int32_t ticks, std::int32_t red,
+                           std::int32_t green, std::int32_t blue) noexcept;
+    float GetPaletteFlashAlpha() const noexcept;
+    std::int32_t GetPaletteFlashRemainingTicks() const noexcept;
+    std::uint8_t GetPaletteFlashRed() const noexcept;
+    std::uint8_t GetPaletteFlashGreen() const noexcept;
+    std::uint8_t GetPaletteFlashBlue() const noexcept;
     void Heal(std::int32_t amount) noexcept;
     bool TeleportTo(const BuildVector3 &position, std::int32_t sector,
                     std::int32_t angle) noexcept;
     bool CycleInventoryItem(bool reverse = false) noexcept;
     bool UseSelectedInventoryItem() noexcept;
     Duke3DInventoryItem GetSelectedInventoryItem() const noexcept;
+    void StartTip() noexcept;
+    std::int32_t GetTipIncrements() const noexcept;
+    void StartQuickKick() noexcept;
+    bool IsQuickKicking() const noexcept;
+    bool ConsumeQuickKickAttack() noexcept;
+    void CancelQuickKick() noexcept;
+    bool StartStomp(std::size_t targetSpriteIndex) noexcept;
+    bool IsStomping() const noexcept;
+    std::int32_t ConsumePendingStompTarget() noexcept;
+    void WackPlayer() noexcept;
+    std::int32_t GetWackPlayerReturnTicks() const noexcept;
 
 private:
     bool IsDown(BuildKey key) const noexcept;
@@ -63,6 +108,13 @@ private:
     bool IsHorizontalMovementSuppressed();
     void ApplyHorizontalThrust(std::int64_t inputX, std::int64_t inputY);
     void UpdateVerticalMovement(double deltaSeconds);
+    void UpdateTip(double deltaSeconds) noexcept;
+    void UpdateQuickKick(double deltaSeconds) noexcept;
+    void UpdatePaletteFlash(double deltaSeconds) noexcept;
+    void UpdateStomp(double deltaSeconds) noexcept;
+    void CancelStomp() noexcept;
+    void UpdateWackPlayer(double deltaSeconds) noexcept;
+    void CancelWackPlayer() noexcept;
     bool IsOnSpriteBridge(const BuildVerticalRange &range) const noexcept;
     bool IsShallowWaterSurface(const BuildVerticalRange &range,
                                const BuildSector &sector,
@@ -80,9 +132,15 @@ private:
     std::int32_t playerSprite_ = -1;
     double verticalSpeed_ = 0.0;
     std::int64_t verticalVelocity_ = 0;
+    std::int64_t playerGravityPerTic_ = 80;
     std::int64_t horizontalVelocityX_ = 0;
     std::int64_t horizontalVelocityY_ = 0;
     double movementTicAccumulator_ = 0.0;
+    std::int32_t tipIncrements_ = 0;
+    double tipTicAccumulator_ = 0.0;
+    std::int32_t quickKickTicks_ = 0;
+    double quickKickTicAccumulator_ = 0.0;
+    bool quickKickAttackPending_ = false;
     std::int32_t mouseDeltaX_ = 0;
     std::int32_t mouseDeltaY_ = 0;
     bool jumpRequested_ = false;
@@ -98,6 +156,22 @@ private:
     double ladderClimbSpeed_ = 0.0;
     double damageFlashRemaining_ = 0.0;
     Duke3DDamageType lastDamageType_ = Duke3DDamageType::Generic;
+    std::int32_t paletteFlashDurationTicks_ = 0;
+    std::int32_t paletteFlashRemainingTicks_ = 0;
+    double paletteFlashTicAccumulator_ = 0.0;
+    std::uint8_t paletteFlashRed_ = 0;
+    std::uint8_t paletteFlashGreen_ = 0;
+    std::uint8_t paletteFlashBlue_ = 0;
+    std::int32_t stompIncrements_ = 0;
+    double stompTicAccumulator_ = 0.0;
+    std::int32_t stompTargetSpriteIndex_ = -1;
+    std::int32_t pendingStompTargetSpriteIndex_ = -1;
+    std::int32_t wackPlayerReturnTicks_ = 0;
+    double wackPlayerTicAccumulator_ = 0.0;
+    std::int32_t wackLookAngle_ = 0;
+    std::int32_t wackRollAngle_ = 0;
+    std::uint32_t wackRandomSeed_ = 0x6d2b79f5u;
+    std::int64_t baseFriction_ = 53200;
     bool alwaysRun_ = false;
     bool invertMouse_ = false;
     double mouseSensitivity_ = 2.0;

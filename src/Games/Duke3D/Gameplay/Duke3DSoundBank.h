@@ -161,6 +161,14 @@ public:
             [number](const ActiveVoice &voice) { return voice.number == number; });
     }
 
+    bool IsAnyPlayingFromOwner(std::int32_t owner)
+    {
+        if (owner < 0) return false;
+        PruneVoices();
+        return std::any_of(activeVoices_.begin(), activeVoices_.end(),
+            [owner](const ActiveVoice &voice) { return voice.owner == owner; });
+    }
+
     std::size_t StopAllNumbered(std::int32_t number)
     {
         if (!audio_ || number < 0) return 0;
@@ -348,6 +356,8 @@ public:
         numbered_.clear();
         numberedLoaded_.clear();
         musicTracks_.clear();
+        conTitleMusicTrack_.clear();
+        conEndMusicTrack_.clear();
         ambienceVoices_.clear();
         musicManifestRequired_ = false;
         soundEnabled_ = true;
@@ -459,6 +469,76 @@ public:
         return true;
     }
 
+    void SetLegacyMapMusicTrack(const std::string &mapName, const std::string &track)
+    {
+        if (musicManifestRequired_ || mapName.empty() || !IsSafeAssetPath(track))
+            return;
+        std::vector<std::uint8_t> midi;
+        if (!ReadAsset(track, midi) ||
+            BuildMusic::MeasureMidi(midi.data(), midi.size()) == 0)
+            return;
+        musicTracks_[NormalizeMapName(mapName)] = track;
+    }
+
+    void SetLegacyTitleMusicTrack(const std::string &track)
+    {
+        // DUKE3D.MUSIC only overrides per-map tracks. MUSIC 0 is the
+        // independent title/end pair and remains valid with that manifest.
+        if (track.empty() || !IsSafeAssetPath(track))
+            return;
+        std::vector<std::uint8_t> midi;
+        if (!ReadAsset(track, midi) ||
+            BuildMusic::MeasureMidi(midi.data(), midi.size()) == 0)
+            return;
+        conTitleMusicTrack_ = track;
+    }
+
+    void SetLegacyEndMusicTrack(const std::string &track)
+    {
+        if (track.empty() || !IsSafeAssetPath(track))
+            return;
+        std::vector<std::uint8_t> midi;
+        if (!ReadAsset(track, midi) ||
+            BuildMusic::MeasureMidi(midi.data(), midi.size()) == 0)
+            return;
+        conEndMusicTrack_ = track;
+    }
+
+    bool PlayEndMusic(std::string *error = nullptr)
+    {
+        if (!audio_ || !fileSystem_)
+        {
+            if (error) *error = "audio and file-system services are not available";
+            return false;
+        }
+
+        audio_->Music().Stop();
+        if (!musicEnabled_ || conEndMusicTrack_.empty())
+        {
+            if (error) error->clear();
+            return true;
+        }
+
+        std::vector<std::uint8_t> data;
+        if (!ReadAsset(conEndMusicTrack_, data) ||
+            BuildMusic::MeasureMidi(data.data(), data.size()) == 0)
+        {
+            if (error) *error = "end music asset '" + conEndMusicTrack_ +
+                "' is missing or is not a valid MIDI file";
+            return false;
+        }
+
+        std::string musicError;
+        if (!audio_->Music().Play(data.data(), data.size(), true, &musicError))
+        {
+            if (error) *error = "end music asset '" + conEndMusicTrack_ +
+                "' could not be played: " + musicError;
+            return false;
+        }
+        if (error) error->clear();
+        return true;
+    }
+
     bool PlayTitleMusic(std::string *error = nullptr)
     {
         if (!audio_ || !fileSystem_)
@@ -473,7 +553,8 @@ public:
             if (error) error->clear();
             return true;
         }
-        const std::string path = FindTitleMusicTrack();
+        const std::string path = conTitleMusicTrack_.empty()
+            ? FindTitleMusicTrack() : conTitleMusicTrack_;
         std::vector<std::uint8_t> data;
         if (!ReadAsset(path, data))
         {
@@ -1213,6 +1294,8 @@ private:
     std::mt19937 random_{0xD3D3D3u};
     std::unordered_map<std::int32_t, BuildSoundId> numberedLoaded_;
     std::unordered_map<std::string, std::string> musicTracks_;
+    std::string conTitleMusicTrack_;
+    std::string conEndMusicTrack_;
     bool musicManifestRequired_ = false;
     std::uint32_t originalMaximumVoices_ = 0;
     bool hasOriginalMaximumVoices_ = false;

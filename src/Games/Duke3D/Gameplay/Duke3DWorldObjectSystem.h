@@ -50,12 +50,22 @@ public:
                         bool oneShot);
     bool RegisterBreakableTile(std::int32_t tile, std::int32_t health,
                                std::int32_t brokenTile = -1);
+    void SetGenericImpactDamage(std::int32_t damage) noexcept;
     bool RegisterExplosiveTile(std::int32_t tile, std::int32_t health,
                                std::int32_t damage, double radius);
 
     bool ActivateByTag(std::int16_t lotag, std::int16_t hitag,
                        std::string *message = nullptr);
+    bool CanDamage(std::size_t spriteIndex) const noexcept;
     bool ApplyDamage(std::size_t spriteIndex, std::int32_t damage) noexcept;
+    bool ApplyWallImpact(std::int32_t wallIndex, const BuildVector3 &position,
+                         std::int32_t sector, std::int32_t sourceAngle = 0,
+                         double sourceZ = 0.0, std::int32_t ownerSpriteIndex = -1);
+    bool ApplyCeilingImpact(std::int32_t sector,
+                            std::int32_t ownerSpriteIndex = -1);
+    std::size_t ApplyRadiusGlassDamage(const BuildVector3 &position,
+                                       std::int32_t sector, double radius,
+                                       std::int32_t ownerSpriteIndex = -1);
     void DetonateExplosive(std::size_t explosiveIndex) noexcept;
 
     SaveState CaptureSaveState() const;
@@ -89,6 +99,7 @@ private:
         std::int32_t health = 0;
         std::int32_t brokenTile = -1;
         bool destroyed = false;
+        bool usesGenericImpactDamage = false;
     };
 
     struct Explosive
@@ -100,6 +111,10 @@ private:
         bool exploded = false;
     };
 
+    bool SpawnWallGlassFragments(std::int32_t wallIndex, std::int32_t sector,
+                                 std::int32_t count, std::uint8_t palette,
+                                 bool colorizedPalette, std::int32_t sourceAngle,
+                                 double sourceZ, std::int32_t ownerSpriteIndex);
     const BuildGameImports *imports_ = nullptr;
     Duke3DPlayerController *player_ = nullptr;
     Duke3DWorldSimulation *worldSimulation_ = nullptr;
@@ -108,4 +123,5 @@ private:
     std::vector<Switch> switches_;
     std::vector<Breakable> breakables_;
     std::vector<Explosive> explosives_;
+    std::int32_t genericImpactDamage_ = 10;
 };

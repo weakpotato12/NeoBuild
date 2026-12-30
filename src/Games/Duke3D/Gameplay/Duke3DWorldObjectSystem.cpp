@@ -19,6 +19,30 @@
 namespace
 {
 constexpr std::uint16_t HiddenSpriteFlag = 0x8000u;
+constexpr std::int32_t GlassOverlayTile = 503;
+constexpr std::int32_t BrokenGlassOverlayTile = 504;
+constexpr std::int32_t StainedGlassOverlayTile = 510;
+
+std::int32_t GetBrokenWallLightTile(std::int32_t tile) noexcept
+{
+    switch (tile)
+    {
+    case 703: return 704;
+    case 705: return 706;
+    case 701: return 702;
+    case 124: return 125;
+    case 120: return 121;
+    case 122: return 123;
+    default: return -1;
+    }
+}
+
+bool IsUnbrokenGlassWall(const BuildWall &wall) noexcept
+{
+    return ((wall.overTexture == GlassOverlayTile ||
+             wall.overTexture == StainedGlassOverlayTile) && wall.flags != 0) ||
+        GetBrokenWallLightTile(wall.texture) >= 0;
+}
 
 bool ParseKeycard(const std::string &name, Duke3DKeycard &key)
 {
@@ -45,6 +69,7 @@ bool Duke3DWorldObjectSystem::Initialize(const BuildGameImports &imports,
     switches_.clear();
     breakables_.clear();
     explosives_.clear();
+    genericImpactDamage_ = 10;
 
     std::string source;
     if (!Duke3DReadTextFile(imports, "DUKE3D.OBJECTS", source)) return true;
@@ -121,6 +146,7 @@ void Duke3DWorldObjectSystem::Shutdown() noexcept
     player_ = nullptr;
     worldSimulation_ = nullptr;
     actors_ = nullptr;
+    genericImpactDamage_ = 10;
     lockedDoors_.clear();
     switches_.clear();
     breakables_.clear();
@@ -156,9 +182,12 @@ bool Duke3DWorldObjectSystem::RegisterBreakableTile(std::int32_t tile,
                                                     std::int32_t brokenTile)
 {
     if (!imports_ || !imports_->world || tile < 0 || tile > INT16_MAX ||
-        health <= 0 || health > 100000 || brokenTile < -1 || brokenTile > INT16_MAX)
+        health < 0 || health > 100000 || brokenTile < -1 || brokenTile > INT16_MAX)
         return false;
 
+    const bool usesGenericImpactDamage = health == 0;
+    const std::int32_t effectiveHealth = usesGenericImpactDamage
+        ? genericImpactDamage_ : health;
     bool found = false;
     for (std::size_t index = 0; index < imports_->world->sprites.size(); ++index)
     {
@@ -166,10 +195,20 @@ bool Duke3DWorldObjectSystem::RegisterBreakableTile(std::int32_t tile,
         if (sprite.texture != tile || sprite.status < 0 ||
             (sprite.flags & HiddenSpriteFlag) != 0)
             continue;
-        breakables_.push_back({ index, health, brokenTile, false });
+        breakables_.push_back({
+            index, effectiveHealth, brokenTile, false, usesGenericImpactDamage
+        });
         found = true;
     }
     return found;
+}
+
+void Duke3DWorldObjectSystem::SetGenericImpactDamage(std::int32_t damage) noexcept
+{
+    genericImpactDamage_ = std::clamp(damage, 1, 32767);
+    for (Breakable &entry : breakables_)
+        if (entry.usesGenericImpactDamage && !entry.destroyed)
+            entry.health = genericImpactDamage_;
 }
 
 bool Duke3DWorldObjectSystem::RegisterExplosiveTile(std::int32_t tile,
@@ -237,6 +276,19 @@ bool Duke3DWorldObjectSystem::ActivateByTag(std::int16_t lotag,
     return false;
 }
 
+bool Duke3DWorldObjectSystem::CanDamage(std::size_t spriteIndex) const noexcept
+{
+    const auto explosive = std::find_if(explosives_.begin(), explosives_.end(),
+        [spriteIndex](const Explosive &entry)
+        { return entry.spriteIndex == spriteIndex && !entry.exploded; });
+    if (explosive != explosives_.end()) return true;
+
+    const auto breakable = std::find_if(breakables_.begin(), breakables_.end(),
+        [spriteIndex](const Breakable &entry)
+        { return entry.spriteIndex == spriteIndex && !entry.destroyed; });
+    return breakable != breakables_.end();
+}
+
 bool Duke3DWorldObjectSystem::ApplyDamage(std::size_t spriteIndex,
                                           std::int32_t damage) noexcept
 {
@@ -270,6 +322,191 @@ bool Duke3DWorldObjectSystem::ApplyDamage(std::size_t spriteIndex,
     return true;
 }
 
+bool Duke3DWorldObjectSystem::SpawnWallGlassFragments(
+    std::int32_t wallIndex, std::int32_t sectorIndex, std::int32_t count,
+    std::uint8_t palette, bool colorizedPalette, std::int32_t sourceAngle,
+    double sourceZ, std::int32_t ownerSpriteIndex)
+{
+    if (!actors_) return false;
+    return actors_->SpawnWallGlassFragments(
+        wallIndex, sectorIndex, count, palette, colorizedPalette,
+        sourceAngle, sourceZ, ownerSpriteIndex);
+}
+
+bool Duke3DWorldObjectSystem::ApplyWallImpact(
+    std::int32_t wallIndex, const BuildVector3 &position, std::int32_t sectorIndex,
+    std::int32_t sourceAngle, double sourceZ, std::int32_t ownerSpriteIndex)
+{
+    if (!imports_ || !imports_->world || wallIndex < 0 ||
+        static_cast<std::size_t>(wallIndex) >= imports_->world->walls.size())
+        return false;
+    BuildWall &wall = imports_->world->walls[static_cast<std::size_t>(wallIndex)];
+    if (ownerSpriteIndex < 0 || ownerSpriteIndex > INT16_MAX ||
+        static_cast<std::size_t>(ownerSpriteIndex) >= imports_->world->sprites.size())
+        ownerSpriteIndex = -1;
+    if (sectorIndex < 0 && imports_->geometry)
+        sectorIndex = imports_->geometry->FindSectorOfWall(wallIndex);
+
+    const bool ordinaryGlass =
+        wall.overTexture == GlassOverlayTile && wall.flags != 0;
+    const bool stainedGlass =
+        wall.overTexture == StainedGlassOverlayTile && wall.flags != 0;
+    if (ordinaryGlass || stainedGlass)
+    {
+        (void)SpawnWallGlassFragments(wallIndex, sectorIndex,
+            stainedGlass ? 64 : 10, wall.palette, stainedGlass,
+            sourceAngle, sourceZ, ownerSpriteIndex);
+        wall.flags = 0;
+        if (ordinaryGlass)
+            wall.overTexture = static_cast<std::int16_t>(BrokenGlassOverlayTile);
+
+        if (wall.nextWall >= 0 &&
+            static_cast<std::size_t>(wall.nextWall) < imports_->world->walls.size())
+        {
+            BuildWall &other =
+                imports_->world->walls[static_cast<std::size_t>(wall.nextWall)];
+            other.flags = 0;
+        }
+        return true;
+    }
+
+    const std::int32_t brokenTile = GetBrokenWallLightTile(wall.texture);
+    if (brokenTile < 0) return false;
+    const std::int32_t originalTile = wall.texture;
+    wall.texture = static_cast<std::int16_t>(brokenTile);
+    if (wall.nextWall >= 0 &&
+        static_cast<std::size_t>(wall.nextWall) < imports_->world->walls.size())
+    {
+        BuildWall &other =
+            imports_->world->walls[static_cast<std::size_t>(wall.nextWall)];
+        if (other.texture == originalTile)
+            other.texture = static_cast<std::int16_t>(brokenTile);
+    }
+    (void)position;
+    (void)SpawnWallGlassFragments(wallIndex, sectorIndex, 30,
+                                  wall.palette, false, sourceAngle,
+                                  sourceZ, ownerSpriteIndex);
+    return true;
+}
+
+bool Duke3DWorldObjectSystem::ApplyCeilingImpact(
+    std::int32_t sectorIndex, std::int32_t ownerSpriteIndex)
+{
+    if (!imports_ || !imports_->world || sectorIndex < 0 ||
+        static_cast<std::size_t>(sectorIndex) >= imports_->world->sectors.size())
+        return false;
+    BuildSector &sector =
+        imports_->world->sectors[static_cast<std::size_t>(sectorIndex)];
+    if (ownerSpriteIndex < 0 || ownerSpriteIndex > INT16_MAX ||
+        static_cast<std::size_t>(ownerSpriteIndex) >= imports_->world->sprites.size())
+        ownerSpriteIndex = -1;
+    const std::int32_t brokenTile = GetBrokenWallLightTile(sector.ceilingTexture);
+    if (brokenTile < 0) return false;
+    sector.ceilingTexture = static_cast<std::int16_t>(brokenTile);
+    if (actors_)
+        (void)actors_->SpawnCeilingGlass(sectorIndex, 10, ownerSpriteIndex);
+    return true;
+}
+
+std::size_t Duke3DWorldObjectSystem::ApplyRadiusGlassDamage(
+    const BuildVector3 &position, std::int32_t sourceSector, double radius,
+    std::int32_t ownerSpriteIndex)
+{
+    if (!imports_ || !imports_->world || !imports_->geometry ||
+        !std::isfinite(position.x) || !std::isfinite(position.y) ||
+        !std::isfinite(position.z) || !std::isfinite(radius) || radius <= 0.0 ||
+        sourceSector < 0 ||
+        static_cast<std::size_t>(sourceSector) >= imports_->world->sectors.size())
+        return 0;
+
+    BuildWorld &world = *imports_->world;
+    if (ownerSpriteIndex < 0 || ownerSpriteIndex > INT16_MAX ||
+        static_cast<std::size_t>(ownerSpriteIndex) >= world.sprites.size())
+        ownerSpriteIndex = -1;
+    const double radiusSquared = radius * radius;
+    std::size_t broken = 0;
+    for (std::size_t index = 0; index < world.walls.size(); ++index)
+    {
+        BuildWall &wall = world.walls[index];
+        if (!IsUnbrokenGlassWall(wall) || wall.point2 >= world.walls.size())
+            continue;
+        const BuildWall &end = world.walls[wall.point2];
+        const double dx = static_cast<double>(end.x - wall.x);
+        const double dy = static_cast<double>(end.y - wall.y);
+        const double lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared <= 0.001) continue;
+        const double fromStartX = position.x - wall.x;
+        const double fromStartY = position.y - wall.y;
+        const double fraction = std::clamp(
+            (fromStartX * dx + fromStartY * dy) / lengthSquared, 0.0, 1.0);
+        const double closestX = static_cast<double>(wall.x) + dx * fraction;
+        const double closestY = static_cast<double>(wall.y) + dy * fraction;
+        const double offsetX = position.x - closestX;
+        const double offsetY = position.y - closestY;
+        const double distanceSquared = offsetX * offsetX + offsetY * offsetY;
+        if (distanceSquared > radiusSquared) continue;
+
+        std::int32_t wallSector = imports_->geometry->FindSectorOfWall(
+            static_cast<std::int32_t>(index));
+        if (wallSector < 0 ||
+            static_cast<std::size_t>(wallSector) >= world.sectors.size())
+            wallSector = sourceSector;
+        const double distance = std::sqrt(distanceSquared);
+        const double nudge = distance > 0.001 ? 8.0 / distance : 0.0;
+        const BuildVector3 target{
+            closestX + offsetX * nudge,
+            closestY + offsetY * nudge,
+            position.z
+        };
+        if (!imports_->geometry->CanSee(position, sourceSector, target, wallSector))
+            continue;
+        const std::int32_t sourceAngle = imports_->geometry->GetAngle(
+            static_cast<std::int32_t>(std::lround(closestX - position.x)),
+            static_cast<std::int32_t>(std::lround(closestY - position.y)));
+        if (ApplyWallImpact(static_cast<std::int32_t>(index),
+                            { closestX, closestY, position.z }, wallSector,
+                            sourceAngle, position.z, ownerSpriteIndex))
+            ++broken;
+    }
+
+    for (std::size_t index = 0; index < world.sectors.size(); ++index)
+    {
+        const BuildSector &sector = world.sectors[index];
+        if (GetBrokenWallLightTile(sector.ceilingTexture) < 0) continue;
+        double centerX = position.x;
+        double centerY = position.y;
+        if (sector.wallCount > 0 &&
+            static_cast<std::uint64_t>(sector.firstWall) + sector.wallCount <=
+                world.walls.size())
+        {
+            centerX = 0.0;
+            centerY = 0.0;
+            for (std::size_t offset = 0; offset < sector.wallCount; ++offset)
+            {
+                const BuildWall &point = world.walls[
+                    static_cast<std::size_t>(sector.firstWall) + offset];
+                centerX += point.x;
+                centerY += point.y;
+            }
+            centerX /= static_cast<double>(sector.wallCount);
+            centerY /= static_cast<double>(sector.wallCount);
+        }
+        const double dx = centerX - position.x;
+        const double dy = centerY - position.y;
+        const double dz = (static_cast<double>(sector.ceilingZ) - position.z) * 0.25;
+        if (dx * dx + dy * dy + dz * dz > radiusSquared) continue;
+        const BuildVector3 target{
+            centerX, centerY, static_cast<double>(sector.ceilingZ) + 16.0
+        };
+        if (imports_->geometry->CanSee(
+                position, sourceSector, target, static_cast<std::int32_t>(index)) &&
+            ApplyCeilingImpact(static_cast<std::int32_t>(index),
+                               ownerSpriteIndex))
+            ++broken;
+    }
+    return broken;
+}
+
 void Duke3DWorldObjectSystem::DetonateExplosive(std::size_t explosiveIndex) noexcept
 {
     if (!imports_ || !imports_->sprites || explosiveIndex >= explosives_.size()) return;
@@ -296,6 +533,11 @@ void Duke3DWorldObjectSystem::DetonateExplosive(std::size_t explosiveIndex) noex
         sourceSprite->flags = static_cast<std::uint16_t>(sourceSprite->flags | HiddenSpriteFlag);
 
         if (actors_) actors_->ApplyRadiusDamage(origin, sector, radius, damage);
+        const std::int32_t glassOwner =
+            sourceSprite->owner >= 0 &&
+            static_cast<std::size_t>(sourceSprite->owner) < imports_->world->sprites.size()
+            ? sourceSprite->owner : -1;
+        (void)ApplyRadiusGlassDamage(origin, sector, radius, glassOwner);
 
         if (player_ && imports_->world && imports_->world->camera.sector == sector)
         {

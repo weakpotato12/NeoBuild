@@ -4,6 +4,7 @@
 
 #include <Core/BuildWorld.h>
 #include <Geometry/BuildGeometry.h>
+#include <Geometry/BuildSpriteSystem.h>
 
 #include <algorithm>
 #include <cmath>
@@ -101,6 +102,74 @@ bool Duke3DWorldInteraction::Interact()
         camera.position, camera.sector, camera.angle, 1024.0, 0x06u);
     if (!tag.found) return false;
     return ActivateTag(tag);
+}
+
+bool Duke3DWorldInteraction::OperateFromActor(std::size_t spriteIndex)
+{
+    if (!imports_ || !imports_->world || !imports_->geometry || !imports_->sprites)
+        return false;
+
+    const BuildSprite *actor = imports_->sprites->Get(spriteIndex);
+    if (!actor || actor->sector < 0 ||
+        static_cast<std::size_t>(actor->sector) >= imports_->world->sectors.size())
+        return false;
+
+    const BuildWorld &world = *imports_->world;
+    if (world.sectors[static_cast<std::size_t>(actor->sector)].lotag != 0)
+        return false;
+
+    BuildVector3 nearTagOrigin = actor->position;
+    nearTagOrigin.z -= 32.0 * 256.0;
+    const BuildNearTagResult tag = imports_->geometry->FindNearTag(
+        nearTagOrigin, actor->sector, actor->angle, 768.0, 0x02u);
+    // The stock routine uses the reached wall's sector as neartagsector and
+    // checks that sector's lotag, not the wall's own lotag. A wall hit is
+    // therefore required, but the wall itself need not carry a tag.
+    if (tag.wall < 0 || tag.sector < 0 ||
+        static_cast<std::size_t>(tag.sector) >= world.sectors.size())
+        return false;
+
+    const BuildSector &target = world.sectors[static_cast<std::size_t>(tag.sector)];
+    const std::uint16_t lotag = static_cast<std::uint16_t>(target.lotag);
+    const std::uint8_t operatorTag = static_cast<std::uint8_t>(lotag & 0xffu);
+    switch (operatorTag)
+    {
+    case 9:
+    case 15:
+    case 16:
+    case 17:
+    case 18:
+    case 19:
+    case 20:
+    case 21:
+    case 22:
+    case 23:
+    case 25:
+    case 26:
+    case 29:
+        break;
+    default:
+        return false;
+    }
+
+    if ((operatorTag != 23 && target.floorZ != target.ceilingZ) ||
+        (lotag & 0x4000u) != 0 || (lotag & 0x8000u) != 0)
+        return false;
+
+    // An ACTIVATOR sprite owns this sector operation and prevents direct
+    // operatesectors() dispatch in the stock runtime.
+    for (const BuildSprite &candidate : world.sprites)
+        if (candidate.sector == tag.sector && candidate.texture == 2)
+            return false;
+
+    // ActivateTag normally resolves a wall's nextSector for player use.
+    // The CON operate command targets neartagsector itself.
+    BuildNearTagResult sectorOperation = tag;
+    sectorOperation.wall = -1;
+    sectorOperation.sprite = -1;
+    sectorOperation.lotag = target.lotag;
+    sectorOperation.hitag = target.hitag;
+    return ActivateTag(sectorOperation);
 }
 
 bool Duke3DWorldInteraction::ActivateByTag(std::int16_t lotag, std::int16_t hitag)
