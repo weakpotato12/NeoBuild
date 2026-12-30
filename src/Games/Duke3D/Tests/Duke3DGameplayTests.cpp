@@ -1956,6 +1956,10 @@ static void TestConNestedConditionParsing()
     Require(!variableRuntime.GetActorActionTile(
                 static_cast<std::size_t>(actorIndex), actionActor.texture, &actionTile),
             "resetting CON save state discards prior actor action and script counters");
+    variableRuntime.ResetSaveState(true);
+    variableRuntime.TriggerMapStart();
+    Require(variableRuntime.GetVariables().at("math_value") == 20,
+            "legacy-save reset marks gamestartup as completed so a later map start does not replay it");
 
     Duke3DConRuntime invalidFlagsRuntime;
     Require(!invalidFlagsRuntime.LoadFromText(
