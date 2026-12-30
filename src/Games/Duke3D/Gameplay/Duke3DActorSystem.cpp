@@ -2592,7 +2592,7 @@ void Duke3DActorSystem::UpdateConMovement(Actor &actor, BuildSprite &sprite,
         const std::uint32_t randomTurn =
             conRuntime_->ConsumeActorRandomValue(actor.spriteIndex);
         (void)DodgeActorFromProjectile(actor.spriteIndex,
-            512 + static_cast<std::int32_t>(randomTurn % 1025u));
+            512 + static_cast<std::int32_t>(randomTurn & 1024u));
     }
 
     const BuildCamera &camera = imports_->world->camera;
