@@ -2985,9 +2985,9 @@ void Duke3DActorSystem::UpdateActor(Actor &actor, double deltaSeconds,
         {
             sprite->texture = static_cast<std::int16_t>(actionTile);
             if (mirrorActionView)
-                sprite->cstat |= 4u;
+                sprite->flags |= 4u;
             else
-                sprite->cstat &= static_cast<std::uint16_t>(~4u);
+                sprite->flags &= static_cast<std::uint16_t>(~4u);
         }
     }
     if (actorScriptExecuted && conOwnsActorUpdate)
