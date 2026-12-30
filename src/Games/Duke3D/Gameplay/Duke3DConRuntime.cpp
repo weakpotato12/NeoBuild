@@ -109,6 +109,7 @@ bool IsRecognizedConControl(const std::string &operation)
         "ifcansee", "ifcanseetarget", "ifcount", "ifgapzl", "ifhitweapon",
         "ifinouterspace", "ifinwater", "ifmove", "ifnotmoving", "ifp",
         "ifpdistl", "ifpdistg", "ifpinventory", "ifphealthl", "ifphealthg",
+        "ifplayersl", "ifplayersg",
         "ifrespawn", "ifrnd", "ifwasweapon", "ifoutside", "iffloordistl",
         "ifstrength", "ifdeployed", "ifnummenemies", "ifhealth",
         "ifbulletnear", "ifclient", "ifgoto", "ifinrange", "ifv",
@@ -1503,6 +1504,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "ifspawnedby" || operation == "ifgapzl" ||
             operation == "iffloordistl" || operation == "ifceilingdistl" ||
             operation == "ifphealthl" || operation == "ifphealthg" ||
+            operation == "ifplayersl" || operation == "ifplayersg" ||
             operation == "ifspritepal" ||
             operation == "ifgotweaponce" || operation == "ifangdiffl")
             return 1;
@@ -1831,7 +1833,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 operation == "ifaction" || operation == "ifmove" ||
                 operation == "ifactioncount" || operation == "ifcount" ||
                 operation == "ifstrength" || operation == "ifphealthl" ||
-                operation == "ifphealthg" || operation == "ifrnd";
+                operation == "ifphealthg" || operation == "ifplayersl" ||
+                operation == "ifplayersg" || operation == "ifrnd";
             if (operation == "ifp")
             {
                 if (!IsName(tokens[cursor].value))
@@ -1998,7 +2001,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                                                : NativeCondition::MoveEquals;
             } else if (operation == "ifactioncount" || operation == "ifcount" ||
                        operation == "ifstrength" || operation == "ifphealthl" ||
-                       operation == "ifphealthg" || operation == "ifrnd")
+                       operation == "ifphealthg" || operation == "ifplayersl" ||
+                       operation == "ifplayersg" || operation == "ifrnd")
             {
                 if (!parseValue(tokens[cursor], conditional.compareValue))
                     return fail(commandToken, "invalid " + operation + " operand");
@@ -2015,6 +2019,10 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                     conditional.nativeCondition = NativeCondition::PlayerHealthLess;
                 else if (operation == "ifphealthg")
                     conditional.nativeCondition = NativeCondition::PlayerHealthGreater;
+                else if (operation == "ifplayersl")
+                    conditional.nativeCondition = NativeCondition::PlayerCountLess;
+                else if (operation == "ifplayersg")
+                    conditional.nativeCondition = NativeCondition::PlayerCountGreater;
                 else
                     conditional.nativeCondition = NativeCondition::RandomThreshold;
             }
@@ -3331,6 +3339,13 @@ bool Duke3DConRuntime::Run(const std::vector<Instruction> &instructions,
                 case NativeCondition::PlayerHealthGreater:
                     condition = player_ &&
                         player_->GetState().GetHealth() > instruction.compareValue;
+                    break;
+                case NativeCondition::PlayerCountLess:
+                    // This module currently owns one local player and no co-op session.
+                    condition = 1 < instruction.compareValue;
+                    break;
+                case NativeCondition::PlayerCountGreater:
+                    condition = 1 > instruction.compareValue;
                     break;
                 case NativeCondition::RandomThreshold:
                     if (actorContext->state)

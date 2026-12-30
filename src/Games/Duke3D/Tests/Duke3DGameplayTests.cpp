@@ -4474,6 +4474,10 @@ static void TestScriptRuntime()
         "gamevar chance_256 0 2\n"
         "gamevar player_health_equal 0 2\n"
         "gamevar player_health_greater 0 2\n"
+        "gamevar players_less_two 0 2\n"
+        "gamevar players_less_one 0 2\n"
+        "gamevar players_greater_zero 0 2\n"
+        "gamevar players_greater_one 0 2\n"
         "gamevar actor_initialized 0 2\n"
         "action act_idle 0\n"
         "move move_forward 48 0\n"
@@ -4512,6 +4516,10 @@ static void TestScriptRuntime()
         "    ifactioncount 0 addvar actor_result 64\n"
         "    ifstrength 35 addvar actor_result 128\n"
         "    ifphealthl 100 addvar actor_result 256\n"
+        "    ifplayersl 2 setvar players_less_two 1\n"
+        "    ifplayersl 1 setvar players_less_one 1\n"
+        "    ifplayersg 0 setvar players_greater_zero 1\n"
+        "    ifplayersg 1 setvar players_greater_one 1\n"
         "    ifrnd 64 setvar chance_64 1\n"
         "    ifrnd 1 setvar chance_1 1\n"
         "    ifrnd 0 setvar chance_0 1\n"
@@ -4563,6 +4571,11 @@ static void TestScriptRuntime()
     Require(nativeActorCon.GetActorVariable(conActorIndex, "player_health_equal") == 0 &&
                 nativeActorCon.GetActorVariable(conActorIndex, "player_health_greater") == 1,
             "ifphealthg uses a strict greater-than comparison against live player health");
+    Require(nativeActorCon.GetActorVariable(conActorIndex, "players_less_two") == 1 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "players_less_one") == 0 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "players_greater_zero") == 1 &&
+                nativeActorCon.GetActorVariable(conActorIndex, "players_greater_one") == 0,
+            "ifplayersl/ifplayersg compare the available single-player count strictly");
     Duke3DActorMotion nativeActorMotion;
     Require(nativeActorCon.GetActorMotion(conActorIndex, &nativeActorMotion) &&
                 nativeActorMotion.horizontalSpeed == 48 &&

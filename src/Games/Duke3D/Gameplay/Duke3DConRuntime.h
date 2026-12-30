@@ -295,6 +295,8 @@ private:
         StrengthLessOrEqual,
         PlayerHealthLess,
         PlayerHealthGreater,
+        PlayerCountLess,
+        PlayerCountGreater,
         RandomThreshold,
         IsDead,
         ActorTileEquals,

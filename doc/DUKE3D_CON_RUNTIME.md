@@ -271,6 +271,10 @@ Actor-body native conditions currently include:
 - `ifphealthl VALUE` and `ifphealthg VALUE`: compare current player health
   strictly less than or strictly greater than `VALUE`; equality satisfies
   neither predicate.
+- `ifplayersl VALUE` and `ifplayersg VALUE`: compare the active-player count
+  strictly less than or greater than `VALUE`. This module currently runs only
+  one local player, so the predicates compare against one; they do not imply
+  co-op or network-session support.
 - `ifrnd VALUE`: accepts `0` through `256` and compares one deterministic
   per-actor random byte against that threshold, so the documented probability
   is `VALUE / 256` (`0` never passes and `256` always passes). It is not the
