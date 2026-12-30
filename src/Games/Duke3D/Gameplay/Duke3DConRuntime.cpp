@@ -1341,7 +1341,7 @@ bool Duke3DConRuntime::CanRestoreSaveState(
     return true;
 }
 
-void Duke3DConRuntime::ResetSaveState()
+void Duke3DConRuntime::ResetSaveState(bool startupAlreadyRun)
 {
     variables_ = globalVariableDefaults_;
     playerVariables_ = playerVariableDefaults_;
@@ -1350,7 +1350,7 @@ void Duke3DConRuntime::ResetSaveState()
     actorScriptRunning_ = false;
     activeActorStateErasePending_ = false;
     randomSeed_ = 0x6d2b79f5u;
-    startupRun_ = false;
+    startupRun_ = startupAlreadyRun;
 }
 
 void Duke3DConRuntime::RestoreSaveState(
