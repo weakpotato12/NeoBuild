@@ -1732,7 +1732,7 @@ bool Duke3DActorSystem::ApplyConHitRadius(
         }
         (void)worldObjects_->ApplyRadiusGlassDamage(
             sourceOrigin, source->sector, static_cast<double>(radius),
-            static_cast<std::int32_t>(spriteIndex));
+            static_cast<std::int32_t>(sourceSpriteIndex));
     }
     return true;
 }
