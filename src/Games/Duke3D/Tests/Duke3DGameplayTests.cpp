@@ -5701,6 +5701,21 @@ static void TestNativeGlassBreakage()
                 firstCeilingShard->xVelocity <= 31,
             "ceiling shards preserve the integer first-edge position, descending tile cycle, owner and native launch metadata");
 
+    constexpr std::array<std::int32_t, 10> firstEdgeTileVariants = {
+        1, 0, 2, 1, 0, 2, 1, 0, 2, 1
+    };
+    for (std::size_t piece = 0; piece < firstEdgeTileVariants.size(); ++piece)
+    {
+        const BuildSprite &sprite = world.sprites[firstCeilingShardIndex + piece];
+        Require(sprite.texture == 1031 + firstEdgeTileVariants[piece] &&
+                    sprite.position.x == -4096.0 +
+                        static_cast<double>((piece + 1) * 744) &&
+                    sprite.position.y == -4096.0 &&
+                    sprite.position.z >= world.sectors[0].ceilingZ &&
+                    sprite.position.z <= world.sectors[0].ceilingZ + (15 << 8),
+                "ceiling edge fragments follow the integer step and stock tile/z variation sequence");
+    }
+
     std::int32_t ceilingShardCount = 0;
     for (std::size_t index = firstCeilingShardIndex; index < world.sprites.size(); ++index)
     {
@@ -5720,9 +5735,22 @@ static void TestNativeGlassBreakage()
     world.walls[1].overTexture = 503;
     world.walls[1].flags = 0x0051u;
     world.walls[1].nextWall = -1;
-    Require(objects.ApplyRadiusGlassDamage({ 0.0, 0.0, 0.0 }, 0, 6000.0) > 0 &&
+    Require(objects.ApplyRadiusGlassDamage({ 0.0, 0.0, 0.0 }, 0, 6000.0,
+                                             glassOwnerIndex) > 0 &&
                 world.walls[1].overTexture == 504,
             "visible glass breaks under radius damage");
+
+    world.sectors[0].ceilingTexture = 703;
+    const std::size_t firstRadiusCeilingShard = world.sprites.size();
+    Require(objects.ApplyRadiusGlassDamage({ 0.0, 0.0, 0.0 }, 0, 6000.0,
+                                             glassOwnerIndex) > 0 &&
+                world.sectors[0].ceilingTexture == 704,
+            "radius damage breaks visible ceiling lights");
+    const BuildSprite *radiusCeilingShard =
+        firstRadiusCeilingShard < world.sprites.size()
+        ? &world.sprites[firstRadiusCeilingShard] : nullptr;
+    Require(radiusCeilingShard && radiusCeilingShard->owner == glassOwnerIndex,
+            "radius ceiling shards retain the originating player sprite");
 
     world.walls.resize(10);
     const std::array<std::array<std::int32_t, 2>, 10> complexSectorPoints = {{

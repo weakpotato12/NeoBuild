@@ -524,8 +524,11 @@ void Duke3DWorldObjectSystem::DetonateExplosive(std::size_t explosiveIndex) noex
         sourceSprite->flags = static_cast<std::uint16_t>(sourceSprite->flags | HiddenSpriteFlag);
 
         if (actors_) actors_->ApplyRadiusDamage(origin, sector, radius, damage);
-        (void)ApplyRadiusGlassDamage(origin, sector, radius,
-            sourceSprite->owner >= 0 ? sourceSprite->owner : -1);
+        const std::int32_t glassOwner =
+            sourceSprite->owner >= 0 &&
+            static_cast<std::size_t>(sourceSprite->owner) < imports_->world->sprites.size()
+            ? sourceSprite->owner : -1;
+        (void)ApplyRadiusGlassDamage(origin, sector, radius, glassOwner);
 
         if (player_ && imports_->world && imports_->world->camera.sector == sector)
         {
