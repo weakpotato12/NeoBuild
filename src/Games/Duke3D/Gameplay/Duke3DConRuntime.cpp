@@ -97,7 +97,7 @@ bool IsRecognizedConControl(const std::string &operation)
         "{", "}", "else", "break", "fall", "fall", "move", "action", "ai",
         "cstat", "cstator", "cactor", "spritepal", "strength", "sizeat",
         "resetactioncount", "resetcount", "stop", "killit", "lotsofglass",
-        "lotsofcolour", "spawn", "debris", "guts", "shoot", "sound",
+        "spawn", "debris", "guts", "shoot", "sound",
         "soundonce", "mikesnd", "pkick", "getlastpal", "operate", "randomangle",
         "getv", "geth", "setactor", "setvarvar", "addvarvar",
         "subvar", "mulvar", "divvar", "modvar", "andvar", "orvar", "xorvar",
@@ -1642,7 +1642,7 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             operation == "clipdist" ||
             operation == "sound" || operation == "soundonce" ||
             operation == "stopsound" || operation == "globalsound" ||
-            operation == "lotsofglass" || operation == "lotsofcolour")
+            operation == "lotsofglass")
             return 1;
         if (operation == "debris" || operation == "guts")
             return 2;

@@ -3793,6 +3793,16 @@ static void TestScriptRuntime()
     Require(unsupportedCon.GetVariables().at("guarded_value") == 0,
             "unsupported predicates do not execute either conditional branch");
 
+    const std::string internalGlassHelperSource =
+        "state internal_glass_helper\\n"
+        "    lotsofcolour 3\\n"
+        "ends\\n";
+    Duke3DConRuntime internalGlassHelperRuntime;
+    Require(internalGlassHelperRuntime.LoadFromText(imports, player, interactions, actors,
+                                                     internalGlassHelperSource, &error),
+            "unknown internal glass helper remains parseable as a bounded unsupported command");
+    Require(internalGlassHelperRuntime.GetUnsupportedCommandCount() == 1,
+            "lotsofcolourglass remains an internal helper rather than a native CON keyword");
     const std::string inlineConSource =
         "gamevar inline_value 0 0\n"
         "gamevar inline_a 7 0\n"

@@ -324,13 +324,15 @@ Actor-body native commands currently include:
   actor definitions still use the bounded pool of up to 128 transient visual
   sprites, which are not saved. Original tile-specific initializers, complete
   status/action setup, specialized pickup or interaction registration and
-  unrestricted actor construction and some native wall-glass helpers remain unsupported.
+  unrestricted actor construction and native wall/ceiling glass-fragment helpers remain unsupported.
 - `debris TILE COUNT` and `guts TILE COUNT` create bounded transient pieces
   with deterministic tile variation, parent/player ownership, gravity, wall
   clipping and floor/ceiling bounce.
 - `lotsofglass COUNT` dispatches to the stock `spriteglass` behavior using
   `GLASSPIECES` tiles 1031–1033, 36×36 repeats, the source palette, randomized
-  shade and the original horizontal/vertical launch ranges. All three effect
+  shade and the original horizontal/vertical launch ranges. `lotsofcolourglass`
+  is an internal game-code effect helper, not a stock CON instruction; native
+  wall/ceiling glass helper behavior remains a separate unsupported area. All three effect
   commands share a 64-per-command and 256-active-particle cap; expired sprite
   slots are reused and effects are excluded from save files. Random-number
   sequencing and the full original particle physics remain approximations.
