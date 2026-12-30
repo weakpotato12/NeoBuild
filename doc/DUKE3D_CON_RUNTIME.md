@@ -17,10 +17,14 @@ it is not a compatibility claim.
   zero. Scope flags are 0 (global), 1 (per-player) or 2 (per-actor); scope flags
   cannot be combined. The read-only flag 4096 may be chained after the scope
   flag (for example, `gamevar FROZEN 7 0 4096`). Unknown/internal flags are
-  rejected instead of ignored. Per-player values currently have one local slot
-  because the module has no multiplayer sessions; per-actor values are stored
-  per executing actor sprite. Actor-local values are not yet serialized with
-  CON runtime state, and network synchronization is not implemented.
+  rejected instead of ignored. These `gamevar`/operator forms are a bounded
+  EDuke-style extension, not part of Atomic v1.5's original 112-keyword table.
+  Per-player values currently have one local slot because the module has no
+  multiplayer sessions; per-actor values are stored per executing actor sprite.
+  Save format version 17 persists global and per-player values, per-actor
+  values, actor script counters/action/move state and deterministic local random
+  state. The save format remains NeoBuild-specific; network synchronization
+  and original Duke3D save compatibility are not implemented.
 - Gamevar operators include `setvar`, `setvarvar`, the legacy `*var` and
   `*varvar` arithmetic/bitwise forms, plus the modern `set/add/sub/mul/div/mod/
   and/or/xor` forms that accept either a constant or another gamevar.
@@ -434,6 +438,14 @@ unbounded recursive work. Include cycles, unsafe include paths,
 missing includes, unterminated strings/comments, malformed recognized
 declarations, unmatched braces and unclosed actor/state/event blocks reject
 the CON load.
+
+Save format version 17 adds CON runtime persistence after the existing
+supplemental-script variable block. It stores global and single-player values,
+actor-local gamevars, active actor script/action/AI/move state, counters and
+deterministic local random seeds. Older save versions 7–16 remain readable;
+they load with freshly initialized CON runtime state because they contain no
+CON snapshot. This is NeoBuild save-state support, not original Duke3D save
+compatibility or network synchronization.
 
 The module logs unsupported command counts. `DUKE3D.SCRIPT` remains a separate
 supplemental NeoBuild event language; it is not a CON translator. Reading a
