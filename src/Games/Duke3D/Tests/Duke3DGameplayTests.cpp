@@ -5274,11 +5274,11 @@ static void TestScriptRuntime()
         "gamevar actor_header_action_seen 0 2\n"
         "gamevar actor_header_move_seen 0 2\n"
         "gamevar actor_replacement_default_seen 0 2\n"
-        "actor 1680 42 actor_header_pose actor_header_move 257 face_player geth random_angle\n"
+        "actor 1680 42 actor_header_pose actor_header_move 257 face_player geth random_angle looking fleeplayer\n"
         "    ifaction actor_header_pose setvar actor_header_action_seen 1\n"
         "    ifmove actor_header_move setvar actor_header_move_seen 1\n"
         "enda\n"
-        "actor 1681 42 actor_replacement_pose actor_replacement_move getv\n"
+        "actor 1681 42 actor_replacement_pose actor_replacement_move getv 2048\n"
         "    setvar actor_replacement_default_seen 1\n"
         "enda\n";
     Duke3DConRuntime actorHeaderCon;
@@ -5298,8 +5298,9 @@ static void TestScriptRuntime()
                 actorHeaderMotion.facePlayer &&
                 actorHeaderMotion.accelerateHorizontal &&
                 actorHeaderMotion.randomAngle &&
-                actorHeaderMotion.jumpToPlayer,
-            "actor header move, named flags and numeric jump flag are retained");
+                actorHeaderMotion.jumpToPlayer &&
+                actorHeaderMotion.fleeEnemy,
+            "actor header move, legacy named flags and numeric jump flag are retained");
     Require(actorHeaderCon.GetActorVariable(conActorIndex, "actor_header_action_seen") == 1 &&
                 actorHeaderCon.GetActorVariable(conActorIndex, "actor_header_move_seen") == 1,
             "ifaction and ifmove observe actor header defaults on first update");
@@ -5316,7 +5317,7 @@ static void TestScriptRuntime()
                 replacementFrame == 1685 &&
                 actorHeaderCon.GetActorMotion(conActorIndex, &replacementMotion) &&
                 replacementMotion.verticalSpeed == -24 &&
-                replacementMotion.accelerateVertical &&
+                replacementMotion.accelerateVertical && replacementMotion.facePlayer &&
                 actorHeaderCon.GetActorVariable(conActorIndex,
                     "actor_replacement_default_seen") == 1,
             "cactor tile changes reinitialize action, move and flags from the new header");

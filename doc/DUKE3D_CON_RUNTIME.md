@@ -58,8 +58,10 @@ USER/DEFS sound-definition loader.
   `face_player_smart`, `jumptoplayer`, `spin`, `random_angle`,
   `seekplayer`, `fleeenemy`, `fleeplayer`, `looking`, `furthestdir` and
   `dodgebullet`. The legacy `looking` spelling uses the bounded player-facing
-  turn. `fleeplayer` shares the single-player away-from-player motor with
-  `fleeenemy`; no multiplayer target selection is implied.
+  turn and its older numeric flag bit `2048` is accepted in actor headers.
+  `fleeplayer` shares the single-player away-from-player motor with `fleeenemy`;
+  no multiplayer target selection is implied. The Atomic `furthestdir` bit
+  `1024` remains distinct from that older spelling.
   Numeric movement masks accept the corresponding bounded original flag bits,
   including the compound `257` jump-to-player flag. Initial defaults are
   applied on first actor dispatch and when `cactor` changes the source tile.

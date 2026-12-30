@@ -194,7 +194,7 @@ bool AddActorMoveFlagsFromMask(std::uint32_t flags,
 {
     constexpr std::uint32_t KnownFlags =
         1u | 2u | 4u | 8u | 16u | 32u | 64u | 128u |
-        256u | 512u | 1024u | 4096u;
+        256u | 512u | 1024u | 2048u | 4096u;
     if ((flags & ~KnownFlags) != 0u ||
         ((flags & 256u) != 0u && (flags & 1u) == 0u))
         return false;
@@ -210,6 +210,8 @@ bool AddActorMoveFlagsFromMask(std::uint32_t flags,
     if ((flags & 128u) != 0u) motion.fleeEnemy = true;
     if ((flags & 512u) != 0u) motion.seekPlayer = true;
     if ((flags & 1024u) != 0u) motion.furthestDirection = true;
+    // Older CON sets used 2048 for the looking/player-facing mode.
+    if ((flags & 2048u) != 0u) motion.facePlayer = true;
     if ((flags & 4096u) != 0u) motion.dodgeBullet = true;
     return true;
 }
