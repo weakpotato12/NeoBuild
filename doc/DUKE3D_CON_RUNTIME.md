@@ -10,11 +10,22 @@ it is not a compatibility claim.
 
 - `define NAME INTEGER` adds a numeric symbol. `NO` and `YES` are built-in
   constants.
-- `gamevar NAME INTEGER [FLAGS]` creates a runtime variable. The bounded
-  implementation interprets bit 2 in the flags value as per-sprite actor
-  storage; other flag bits, per-player scopes, network replication and original
-  persistence semantics are not implemented. Global variables remain shared
-  by the CON runtime.
+- `gamevar NAME [INTEGER [FLAGS...]]` and its `var` alias create a
+  signed 32-bit runtime variable. Omitted initial values and flags default to
+  zero. Scope flags are 0 (global), 1 (per-player) or 2 (per-actor); scope flags
+  cannot be combined. The read-only flag 4096 may be chained after the scope
+  flag (for example, `gamevar FROZEN 7 0 4096`). Unknown/internal flags are
+  rejected instead of ignored. Per-player values currently have one local slot
+  because the module has no multiplayer sessions; per-actor values are stored
+  per executing actor sprite. Actor-local values are not yet serialized with
+  CON runtime state, and network synchronization is not implemented.
+- Gamevar operators include `setvar`, `setvarvar`, the legacy `*var` and
+  `*varvar` arithmetic/bitwise forms, plus the modern `set/add/sub/mul/div/mod/
+  and/or/xor` forms that accept either a constant or another gamevar.
+  Integer results wrap as signed 32-bit values. Division or modulo by zero
+  aborts that script invocation safely. `rand`, `randvar` and
+  `randvarvar` assign inclusive bounded values using a deterministic
+  NeoBuild-local random stream; this is not the original shared PRNG order.
 - `definequote INTEGER "text"` registers a HUD message up to 160 bytes.
 - `endoflevel TICKS` starts a delayed level-ending phase. When its 26 Hz
   countdown expires, the existing intermission/Enter flow continues to the
@@ -374,19 +385,16 @@ approximate action and movement implementations.
 ## Explicit gaps
 
 The parser has a bounded keyword/operand catalog and is not a complete Atomic
-CON grammar or preprocessor. It does not provide general expressions, full
-variable flags/scopes, original per-player state, directional actor action
+CON grammar or preprocessor. It does not provide general expressions, gamearrays,
+engine-backed system variables, complete original per-player selection semantics,
+variable persistence/serialization, network replication, directional actor action
 views, complete AI flag semantics, native actor-local physics outside the
-registered-actor fall path, broad projectile/weapon scripting, actor
-unrestricted actor construction and tile-specific spawn initialization,
-advanced audio routing, native wall glass/colour helpers, inventory types other than the
-documented subset, native wall/ceiling break helpers from `hitradius`,
-sector mutation. Registered breakable and explosive map sprites are included
-in CON `hitradius` when within radius and line of sight; they use the existing
-world-object health, broken-tile, save-state and explosive-chain lifecycle.
-Unregistered decorative sprites remain unaffected.
-rendering, file or native calls,
-multiplayer synchronization, or complete event sequencing. The additional
+registered-actor fall path, broad projectile/weapon scripting, unrestricted actor
+construction and tile-specific spawn initialization, advanced audio routing,
+native wall glass/colour helpers, inventory types other than the documented subset,
+native wall/ceiling break helpers from `hitradius`, sector mutation, rendering,
+file or native calls, multiplayer synchronization, or complete event sequencing.
+The additional
 predicates listed below are executable within their stated approximations;
 co-op `ifgotweaponce` currently evaluates false because the module has no
 co-op session. `ifdeployed` checks the live single-player Holoduke deployment
