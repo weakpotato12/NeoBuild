@@ -7119,6 +7119,35 @@ static void TestSaveAndLoad()
             "save test script parses");
     scripts.TriggerMapStart();
 
+    Duke3DConRuntime conRuntime;
+    const std::string conSource =
+        "gamevar con_global 17 0\n"
+        "gamevar con_player 1 1\n"
+        "gamevar con_actor 3 2\n"
+        "action SAVE_ACTION 0 2 5 1 0\n"
+        "actor 10 40\n"
+        "    action SAVE_ACTION\n"
+        "    addvar con_global 1\n"
+        "    addvar con_player 5\n"
+        "    addvar con_actor 2\n"
+        "enda\n";
+    Require(conRuntime.LoadFromText(imports, player, interactions, actors,
+                                    conSource, &error),
+            "save test CON script parses");
+    actors.SetConRuntime(&conRuntime);
+    Require(conRuntime.RunActor(static_cast<std::size_t>(enemyIndex), 10, 100.0),
+            "save test executes the CON actor script before saving");
+    Require(conRuntime.GetVariables().at("con_global") == 18 &&
+            conRuntime.GetPlayerVariable("con_player") == 6 &&
+            conRuntime.GetActorVariable(static_cast<std::size_t>(enemyIndex),
+                                        "con_actor") == 5,
+            "save test establishes global, per-player and per-actor CON values");
+    std::int32_t savedConActionTile = -1;
+    bool savedConMirror = false;
+    Require(conRuntime.GetActorActionTile(static_cast<std::size_t>(enemyIndex), 10,
+                                          &savedConActionTile, &savedConMirror),
+            "save test captures an active CON action frame");
+
     BuildSprite transientProjectile;
     transientProjectile.position = { 128.0, 128.0, 0.0 };
     transientProjectile.sector = 0;
@@ -7140,8 +7169,8 @@ static void TestSaveAndLoad()
     Duke3DSaveSystem saveSystem;
     const std::filesystem::path savePath = "Duke3D_SaveLoad_Test.sav";
     Require(saveSystem.Save(imports, player.GetState(), actors, interactions,
-                            pickups, scripts, worldSimulation, worldObjects, episode,
-                            savePath.string(), &error),
+                            pickups, scripts, conRuntime, worldSimulation,
+                            worldObjects, episode, savePath.string(), &error),
             "game state is saved");
 
     const double savedCameraX = world.camera.position.x;
@@ -7174,10 +7203,18 @@ static void TestSaveAndLoad()
             "save test changes explosive health before loading");
     pickups.RestoreCollectedCount(0);
     scripts.RestoreVariables({ { "quest_stage", 99 } });
+    Require(conRuntime.RunActor(static_cast<std::size_t>(enemyIndex), 10, 100.0),
+            "save test changes CON global, player and actor-local values after saving");
+    Require(conRuntime.GetVariables().at("con_global") == 19 &&
+            conRuntime.GetPlayerVariable("con_player") == 11 &&
+            conRuntime.GetActorVariable(static_cast<std::size_t>(enemyIndex),
+                                        "con_actor") == 7,
+            "save test mutates all scoped CON values after saving");
+    conRuntime.ForgetActorState(static_cast<std::size_t>(enemyIndex));
 
     const bool loaded = saveSystem.Load(imports, player.GetMutableState(), actors, interactions,
-                                        pickups, scripts, worldSimulation, worldObjects, episode,
-                                        savePath.string(), &error);
+                                        pickups, scripts, conRuntime, worldSimulation,
+                                        worldObjects, episode, savePath.string(), &error);
     if (!loaded) std::cerr << "Save load error: " << error << '\n';
     Require(loaded, "game state is loaded");
     Require(player.GetState().GetHealth() == 80, "load restores player health");
@@ -7232,6 +7269,18 @@ static void TestSaveAndLoad()
     Require(pickups.GetCollectedCount() == 3, "load restores the pickup count");
     Require(scripts.GetVariables().at("quest_stage") == 17,
             "load restores script variables");
+    Require(conRuntime.GetVariables().at("con_global") == 18 &&
+            conRuntime.GetPlayerVariable("con_player") == 6 &&
+            conRuntime.GetActorVariable(static_cast<std::size_t>(enemyIndex),
+                                        "con_actor") == 5,
+            "load restores global, per-player and per-actor CON variable values");
+    std::int32_t restoredConActionTile = -1;
+    bool restoredConMirror = false;
+    Require(conRuntime.GetActorActionTile(static_cast<std::size_t>(enemyIndex), 10,
+                                          &restoredConActionTile, &restoredConMirror) &&
+            restoredConActionTile == savedConActionTile &&
+            restoredConMirror == savedConMirror,
+            "load restores the active CON actor action and animation counter");
     Require(episode.GetStats().elapsedSeconds == 12.0 && episode.GetStats().kills == 1,
             "load restores episode time and kill count");
     Require(interactions.HasActiveMotion(), "load restores moving sector state");
@@ -7239,7 +7288,8 @@ static void TestSaveAndLoad()
     const std::int32_t healthBeforeWrongMapLoad = player.GetState().GetHealth();
     world.mapName = "another-map.map";
     Require(!saveSystem.Load(imports, player.GetMutableState(), actors, interactions,
-                             pickups, scripts, worldSimulation, worldObjects, episode, savePath.string(), &error),
+                             pickups, scripts, conRuntime, worldSimulation,
+                             worldObjects, episode, savePath.string(), &error),
             "load rejects a save from another map");
     Require(player.GetState().GetHealth() == healthBeforeWrongMapLoad,
             "rejected map load does not change player state");
@@ -7248,7 +7298,8 @@ static void TestSaveAndLoad()
     const std::int16_t originalWallTexture = world.walls[0].texture;
     world.walls[0].texture = static_cast<std::int16_t>(originalWallTexture + 1);
     Require(!saveSystem.Load(imports, player.GetMutableState(), actors, interactions,
-                             pickups, scripts, worldSimulation, worldObjects, episode, savePath.string(), &error),
+                             pickups, scripts, conRuntime, worldSimulation,
+                             worldObjects, episode, savePath.string(), &error),
             "load rejects a save when the map layout changed");
     world.walls[0].texture = originalWallTexture;
 
@@ -7260,13 +7311,16 @@ static void TestSaveAndLoad()
             "damaged save test data can be written");
     const std::int32_t healthBeforeDamagedLoad = player.GetState().GetHealth();
     Require(!saveSystem.Load(imports, player.GetMutableState(), actors, interactions,
-                             pickups, scripts, worldSimulation, worldObjects, episode, savePath.string(), &error),
+                             pickups, scripts, conRuntime, worldSimulation,
+                             worldObjects, episode, savePath.string(), &error),
             "load rejects a save with a broken check value");
     Require(player.GetState().GetHealth() == healthBeforeDamagedLoad,
             "rejected damaged load does not change player state");
 
     std::error_code removeError;
     std::filesystem::remove(savePath, removeError);
+    actors.SetConRuntime(nullptr);
+    conRuntime.Shutdown();
     scripts.Shutdown();
     worldObjects.Shutdown();
     worldSimulation.Shutdown();
