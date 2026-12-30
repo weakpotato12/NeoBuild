@@ -2663,7 +2663,7 @@ static void TestConActorSpawn()
     std::string error;
     Duke3DConRuntime runtime;
     Require(runtime.LoadFromText(imports, player, interactions, actors, source, &error),
-            "CON actor-spawn definitions compile and register both actor tiles");
+            "CON actor-spawn definitions compile and register all three actor tiles");
     actors.SetConRuntime(&runtime);
 
     const std::int32_t transientVisualIndex =
