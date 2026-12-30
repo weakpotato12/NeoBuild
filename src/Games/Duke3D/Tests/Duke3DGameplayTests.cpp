@@ -1759,6 +1759,69 @@ static void TestConNestedConditionParsing()
     Require(error.find("conditional nesting limit exceeded") != std::string::npos,
             "excessive CON nesting reports its bounded parser limit");
 
+    const std::string variableSource =
+        "gamevar math_value 20 0\n"
+        "gamevar copied_value 0 0\n"
+        "gamevar player_value 2 1\n"
+        "gamevar actor_value 3 2\n"
+        "gamevar frozen_value 7 8\n"
+        "gamevar source_value 4 0\n"
+        "state variable_math\n"
+        "    subvar math_value 3\n"
+        "    mulvar math_value 2\n"
+        "    divvar math_value 3\n"
+        "    modvar math_value 4\n"
+        "    andvar math_value 7\n"
+        "    orvar math_value 8\n"
+        "    xorvar math_value 3\n"
+        "    setvarvar copied_value source_value\n"
+        "    addvarvar copied_value source_value\n"
+        "    subvarvar copied_value source_value\n"
+        "    mulvarvar copied_value source_value\n"
+        "    divvarvar copied_value source_value\n"
+        "    modvarvar copied_value source_value\n"
+        "    andvarvar copied_value source_value\n"
+        "    orvarvar copied_value source_value\n"
+        "    xorvarvar copied_value source_value\n"
+        "    addvar player_value 5\n"
+        "    setvar frozen_value 99\n"
+        "    setvar after_readonly_write 1\n"
+        "ends\n"
+        "gamestartup\n"
+        "    state variable_math\n"
+        "enda\n"
+        "actor 32042 20\n"
+        "    addvar actor_value 2\n"
+        "enda\n";
+    Duke3DConRuntime variableRuntime;
+    Require(variableRuntime.LoadFromText(imports, player, interactions, actors,
+                                         variableSource, &error),
+            "CON variable flags and arithmetic commands compile");
+    actors.SetConRuntime(&variableRuntime);
+    variableRuntime.TriggerMapStart();
+    Require(variableRuntime.GetVariables().at("math_value") == 8,
+            "CON gamevars support subtract, multiply, divide, modulo and bitwise operators");
+    Require(variableRuntime.GetVariables().at("copied_value") == 0,
+            "CON variable-to-variable arithmetic and bitwise operators execute");
+    Require(variableRuntime.GetPlayerVariable("player_value") == 7,
+            "per-player gamevars use isolated player storage");
+    Require(variableRuntime.GetVariables().at("frozen_value") == 7 &&
+            variableRuntime.GetVariables().find("after_readonly_write") ==
+                variableRuntime.GetVariables().end(),
+            "read-only gamevars reject script mutations");
+    Require(variableRuntime.RunActor(static_cast<std::size_t>(actorIndex),
+                                      32042, 100.0),
+            "actor-scoped gamevar command executes in actor context");
+    Require(variableRuntime.GetActorVariable(static_cast<std::size_t>(actorIndex),
+                                              "actor_value") == 5,
+            "per-actor gamevars retain independent sprite-local values");
+
+    Duke3DConRuntime invalidFlagsRuntime;
+    Require(!invalidFlagsRuntime.LoadFromText(
+                imports, player, interactions, actors,
+                "gamevar invalid_flags 0 32\n", &error),
+            "unknown gamevar flag bits fail closed");
+
     actors.SetConRuntime(nullptr);
     actors.Shutdown();
     interactions.Shutdown();
