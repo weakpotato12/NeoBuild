@@ -2707,8 +2707,8 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
             }
             if (cursor + 2 >= tokens.size() ||
                 !parseValue(tokens[cursor + 2], tile) || tile < 0 || tile > INT16_MAX ||
-                actorType < 0 || actorType > 2)
-                return fail(commandToken, "useractor tile is invalid");
+                actorType < 0 || actorType > 3)
+                return fail(commandToken, "useractor tile or type flags are invalid");
 
             cursor += 3;
             std::int32_t strength = 1;
