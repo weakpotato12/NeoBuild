@@ -1770,6 +1770,7 @@ static void TestConNestedConditionParsing()
             "excessive CON nesting reports its bounded parser limit");
 
     const std::string variableSource =
+        "betaname NeoBuild CON Test\n"
         "action TEST_FACING 0 2 5 1 0\n"
         "action TEST_SYMMETRIC 0 1 3 1 0\n"
         "action TEST_TWELVE 0 1 7 1 0\n"
@@ -1855,6 +1856,8 @@ static void TestConNestedConditionParsing()
     Require(variableRuntime.LoadFromText(imports, player, interactions, actors,
                                          variableSource, &error),
             "CON variable flags and arithmetic commands compile");
+    Require(variableRuntime.GetBetaName() == "NeoBuild CON Test",
+            "native betaname declaration preserves its full line text");
     actors.SetConRuntime(&variableRuntime);
     variableRuntime.TriggerMapStart();
     Require(variableRuntime.GetVariables().at("math_value") == 8,
