@@ -1760,6 +1760,7 @@ static void TestConNestedConditionParsing()
             "excessive CON nesting reports its bounded parser limit");
 
     const std::string variableSource =
+        "action TEST_FACING 0 2 5 1 0\n"
         "gamevar math_value 20 0\n"
         "gamevar copied_value 0 0\n"
         "gamevar player_value 2 1\n"
@@ -1829,6 +1830,7 @@ static void TestConNestedConditionParsing()
         "    state variable_math\n"
         "enda\n"
         "actor 32042 20\n"
+        "    action TEST_FACING\n"
         "    addvar actor_value 2\n"
         "enda\n";
     Duke3DConRuntime variableRuntime;
@@ -1864,6 +1866,28 @@ static void TestConNestedConditionParsing()
     Require(variableRuntime.GetActorVariable(static_cast<std::size_t>(actorIndex),
                                               "actor_value") == 5,
             "per-actor gamevars retain independent sprite-local values");
+    std::int32_t actionTile = -1;
+    bool mirroredActionView = true;
+    const BuildSprite &actionActor = world.sprites[static_cast<std::size_t>(actorIndex)];
+    world.camera.position = actionActor.position;
+    world.camera.position.x += 1000.0;
+    Require(variableRuntime.GetActorActionTile(static_cast<std::size_t>(actorIndex),
+                                               actionActor.texture, &actionTile,
+                                               &mirroredActionView) &&
+            actionTile == actionActor.texture && !mirroredActionView,
+            "five-view CON actions select their front-facing frame without mirroring");
+    const std::int32_t mirroredAngle = 1536;
+    world.camera.position.x = actionActor.position.x +
+        static_cast<double>(world.sineTable[static_cast<std::size_t>((mirroredAngle + 512) & 2047)]) *
+            (1000.0 / 16384.0);
+    world.camera.position.y = actionActor.position.y +
+        static_cast<double>(world.sineTable[static_cast<std::size_t>(mirroredAngle)]) *
+            (1000.0 / 16384.0);
+    Require(variableRuntime.GetActorActionTile(static_cast<std::size_t>(actorIndex),
+                                               actionActor.texture, &actionTile,
+                                               &mirroredActionView) &&
+            actionTile == actionActor.texture + 4 && mirroredActionView,
+            "five-view CON actions select the correct mirrored rear-quarter frame");
 
     Duke3DConRuntime invalidFlagsRuntime;
     Require(!invalidFlagsRuntime.LoadFromText(
