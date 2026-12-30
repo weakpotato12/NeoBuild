@@ -203,7 +203,18 @@ private:
         Equal,
         NotEqual,
         Less,
-        Greater
+        LessEqual,
+        Greater,
+        GreaterEqual,
+        Above,
+        AboveEqual,
+        Below,
+        BelowEqual,
+        BitAnd,
+        BitOr,
+        BitXor,
+        LogicalBoth,
+        LogicalEither
     };
 
     enum class VariableOperator : std::uint8_t
