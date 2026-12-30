@@ -890,7 +890,8 @@ bool Duke3DConRuntime::RunActor(std::size_t spriteIndex,
     // conditional, but budget only the worst path because runtime takes one side.
     std::size_t worstCaseExecutionCost = 0;
     if (!isSupported(script->second, 0, worstCaseExecutionCost) ||
-        variables_.size() + createdVariables.size() > MaximumVariables)
+        variables_.size() + playerVariables_.size() +
+            actorVariableDefaults_.size() + createdVariables.size() > MaximumVariables)
         return false;
 
     auto [actorState, inserted] = actorStates_.try_emplace(spriteIndex);
@@ -1103,17 +1104,22 @@ bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
             viewIndex = octant & 1;
             break;
         case 3:
-        {
-            static constexpr std::int8_t views[8] = { 0, 1, 2, 1, 0, 1, 2, 1 };
-            viewIndex = views[octant];
-            mirrored = octant >= 4;
-            break;
-        }
         case 4:
         {
-            static constexpr std::int8_t views[8] = { 0, 1, 2, 3, 2, 1, 0, 1 };
-            viewIndex = views[octant];
-            mirrored = octant >= 4;
+            const std::int32_t direction = ((relativeAngle + 64) >> 7) & 15;
+            if (direction < 4)
+            {
+                viewIndex = direction;
+                mirrored = true;
+            } else if (direction < 8)
+            {
+                viewIndex = 7 - direction;
+            } else if (direction < 12)
+            {
+                viewIndex = direction - 8;
+                mirrored = true;
+            } else
+                viewIndex = 15 - direction;
             break;
         }
         case 5:
@@ -1132,9 +1138,15 @@ bool Duke3DConRuntime::GetActorActionTile(std::size_t spriteIndex,
         }
         case 7:
         {
-            static constexpr std::int8_t views[8] = { 0, 1, 2, 3, 4, 5, 6, 5 };
-            viewIndex = views[octant];
-            mirrored = octant >= 7;
+            const std::int32_t direction = ((static_cast<std::int64_t>(relativeAngle) *
+                12 + 1024) / 2048) % 12;
+            if (direction < 7)
+                viewIndex = direction;
+            else
+            {
+                viewIndex = 12 - direction;
+                mirrored = true;
+            }
             break;
         }
         case 8:
