@@ -74,8 +74,10 @@ animation, exact debris/guts/`lotsofglass` post-spawn physics and status-list
 ordering, original shared-`TRAND` ordering and glass-break sound routing.
 Wall-glass placement, impact-relative angle, ordinary/stained launch ranges,
 fixed shade and palette variation now follow the corresponding stock wall
-helpers; the module still uses its separate bounded random stream and
-simplified transient-particle integration,
+helpers. Ceiling shards use integer edge steps, the original sequential-edge
+tile cycle and attacker ownership when the source is known; the module still
+uses its separate bounded random stream and simplified transient-particle
+integration,
 tile-changing `cactor` with save-version-13 persistence, the 2400-tic Holoduke
 inventory timer and a saved single-player transient decoy (original multiplayer
 ownership, hologram animation/fall and network synchronization remain open),

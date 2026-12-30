@@ -351,10 +351,14 @@ Actor-body native commands currently include:
   fixed -32 shade, 36x36 repeats and the original tile/palette variation.
   The attacker sprite is retained as the fragment owner when the impact has
   one. Wall lights use the ordinary wall-fragment profile. Ceiling shards
-  remain placed along each sequential sector wall edge. The original per-edge
-  ceiling count is preserved when it fits; oversized sectors and nearly-full
+  follow `ceilingglass` placement: integer-truncated edge steps, one shard
+  after each accumulated step, sequential wall pairs excluding the closing
+  edge, and the descending `GLASSPIECES+(j%3)` tile cycle. Every ceiling shard
+  retains the source/attacking sprite owner when one is available. The original
+  per-edge count is preserved when it fits; oversized sectors and nearly-full
   pools receive an evenly distributed reduced batch rather than losing the
-  entire effect. A failed partial allocation rolls the batch back.
+  entire effect. A failed partial allocation rolls the batch back. The owner
+  is carried through direct hitscan/projectile impacts and radius damage.
   `lotsofcolourglass` remains an internal game-code helper, not a stock CON
   instruction. The shared transient pool allows 64 particles per batch and
   256 active particles. Random draws use the bounded local effect generator,
