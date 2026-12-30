@@ -1720,6 +1720,46 @@ bool Duke3DConRuntime::Parse(const std::string &source, std::string *error)
                 !parseValue(tokens[cursor + 2], instruction.value))
                 return fail(commandToken, "invalid gamevar operand");
             cursor += 3;
+        } else if (operation == "subvarvar" || operation == "mulvarvar" ||
+                   operation == "divvarvar" || operation == "modvarvar" ||
+                   operation == "andvarvar" || operation == "orvarvar" ||
+                   operation == "xorvarvar")
+        {
+            instruction.operation = Operation::ModifyVariable;
+            instruction.variableOperand = true;
+            instruction.variableOperator = operation == "subvarvar"
+                ? VariableOperator::Subtract
+                : operation == "mulvarvar" ? VariableOperator::Multiply
+                : operation == "divvarvar" ? VariableOperator::Divide
+                : operation == "modvarvar" ? VariableOperator::Modulo
+                : operation == "andvarvar" ? VariableOperator::BitAnd
+                : operation == "orvarvar" ? VariableOperator::BitOr
+                                           : VariableOperator::BitXor;
+            instruction.name = Lowercase(tokens[cursor + 1].value);
+            instruction.sourceVariable = Lowercase(tokens[cursor + 2].value);
+            if (cursor + 2 >= tokens.size() || !IsName(instruction.name) ||
+                !IsName(instruction.sourceVariable))
+                return fail(commandToken, "invalid variable-to-variable operator operands");
+            cursor += 3;
+        } else if (operation == "subvar" || operation == "mulvar" ||
+                   operation == "divvar" || operation == "modvar" ||
+                   operation == "andvar" || operation == "orvar" ||
+                   operation == "xorvar")
+        {
+            instruction.operation = Operation::ModifyVariable;
+            instruction.variableOperator = operation == "subvar"
+                ? VariableOperator::Subtract
+                : operation == "mulvar" ? VariableOperator::Multiply
+                : operation == "divvar" ? VariableOperator::Divide
+                : operation == "modvar" ? VariableOperator::Modulo
+                : operation == "andvar" ? VariableOperator::BitAnd
+                : operation == "orvar" ? VariableOperator::BitOr
+                                        : VariableOperator::BitXor;
+            instruction.name = Lowercase(tokens[cursor + 1].value);
+            if (cursor + 2 >= tokens.size() || !IsName(instruction.name) ||
+                !parseValue(tokens[cursor + 2], instruction.value))
+                return fail(commandToken, "invalid gamevar operator operands");
+            cursor += 3;
         } else if (operation == "quote" && cursor + 1 < tokens.size())
         {
             instruction.operation = Operation::Message;
