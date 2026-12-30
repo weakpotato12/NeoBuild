@@ -543,6 +543,52 @@ bool Duke3DSaveSystem::Save(const BuildGameImports &imports,
         writer.I32(variable.second);
     }
 
+    const Duke3DConRuntimeSaveState conState = conRuntime.CaptureSaveState();
+    std::string conStateError;
+    if (!conRuntime.CanRestoreSaveState(conState, world.sprites.size(), &conStateError))
+        return Fail(error, "CON runtime state cannot be saved: " + conStateError);
+    writer.U32(conState.randomSeed);
+    writer.U8(conState.startupRun ? 1 : 0);
+    writer.U32(static_cast<std::uint32_t>(conState.globalVariables.size()));
+    for (const auto &variable : conState.globalVariables)
+    {
+        if (variable.first.size() > 64 || !writer.String(variable.first))
+            return Fail(error, "CON global variable name is too long");
+        writer.I32(variable.second);
+    }
+    writer.U32(static_cast<std::uint32_t>(conState.playerVariables.size()));
+    for (const auto &variable : conState.playerVariables)
+    {
+        if (variable.first.size() > 64 || !writer.String(variable.first))
+            return Fail(error, "CON player variable name is too long");
+        writer.I32(variable.second);
+    }
+    writer.U32(static_cast<std::uint32_t>(conState.actors.size()));
+    for (const Duke3DConActorSaveState &actor : conState.actors)
+    {
+        writer.U32(actor.spriteIndex);
+        writer.I32(actor.scriptTile);
+        if (actor.action.size() > 64 || !writer.String(actor.action) ||
+            actor.ai.size() > 64 || !writer.String(actor.ai) ||
+            actor.move.size() > 64 || !writer.String(actor.move))
+            return Fail(error, "CON actor state name is too long");
+        WriteConMotion(writer, actor.motion);
+        writer.I32(actor.count);
+        writer.I32(actor.actionCount);
+        writer.I32(actor.moveCount);
+        writer.U32(actor.randomSeed);
+        writer.U8(actor.randomAnglePending ? 1 : 0);
+        if (actor.variables.size() > MaximumConVariableCount)
+            return Fail(error, "too many actor-local CON variables to save");
+        writer.U32(static_cast<std::uint32_t>(actor.variables.size()));
+        for (const auto &variable : actor.variables)
+        {
+            if (variable.first.size() > 64 || !writer.String(variable.first))
+                return Fail(error, "actor-local CON variable name is too long");
+            writer.I32(variable.second);
+        }
+    }
+
     const std::uint64_t checksum = HashBytes(writer.Bytes().data(), writer.Bytes().size());
     writer.U64(checksum);
     std::vector<std::uint8_t> bytes = writer.Take();
