@@ -1710,6 +1710,16 @@ static void TestConNestedConditionParsing()
     actor.clipDistance = 32;
     const std::int32_t actorIndex = imports.sprites->Create(actor);
     Require(actorIndex >= 0, "nested-CON actor sprite is created");
+    BuildSprite symmetricActor = actor;
+    symmetricActor.texture = 32043;
+    symmetricActor.position.x += 256.0;
+    const std::int32_t symmetricActorIndex = imports.sprites->Create(symmetricActor);
+    Require(symmetricActorIndex >= 0, "symmetric-view CON actor sprite is created");
+    BuildSprite twelveViewActor = actor;
+    twelveViewActor.texture = 32044;
+    twelveViewActor.position.x += 512.0;
+    const std::int32_t twelveViewActorIndex = imports.sprites->Create(twelveViewActor);
+    Require(twelveViewActorIndex >= 0, "twelve-view CON actor sprite is created");
 
     Duke3DPlayerController player;
     Require(player.Initialize(imports),
@@ -1761,6 +1771,8 @@ static void TestConNestedConditionParsing()
 
     const std::string variableSource =
         "action TEST_FACING 0 2 5 1 0\n"
+        "action TEST_SYMMETRIC 0 1 3 1 0\n"
+        "action TEST_TWELVE 0 1 7 1 0\n"
         "gamevar math_value 20 0\n"
         "gamevar copied_value 0 0\n"
         "gamevar player_value 2 1\n"
@@ -1832,6 +1844,12 @@ static void TestConNestedConditionParsing()
         "actor 32042 20\n"
         "    action TEST_FACING\n"
         "    addvar actor_value 2\n"
+        "enda\n"
+        "actor 32043 20\n"
+        "    action TEST_SYMMETRIC\n"
+        "enda\n"
+        "actor 32044 20\n"
+        "    action TEST_TWELVE\n"
         "enda\n";
     Duke3DConRuntime variableRuntime;
     Require(variableRuntime.LoadFromText(imports, player, interactions, actors,
@@ -1866,6 +1884,12 @@ static void TestConNestedConditionParsing()
     Require(variableRuntime.GetActorVariable(static_cast<std::size_t>(actorIndex),
                                               "actor_value") == 5,
             "per-actor gamevars retain independent sprite-local values");
+    Require(variableRuntime.RunActor(static_cast<std::size_t>(symmetricActorIndex),
+                                      32043, 100.0),
+            "sixteen-angle CON action is initialized");
+    Require(variableRuntime.RunActor(static_cast<std::size_t>(twelveViewActorIndex),
+                                      32044, 100.0),
+            "twelve-angle CON action is initialized");
     std::int32_t actionTile = -1;
     bool mirroredActionView = true;
     const BuildSprite &actionActor = world.sprites[static_cast<std::size_t>(actorIndex)];
@@ -1876,18 +1900,49 @@ static void TestConNestedConditionParsing()
                                                &mirroredActionView) &&
             actionTile == actionActor.texture && !mirroredActionView,
             "five-view CON actions select their front-facing frame without mirroring");
+    const auto setCameraDirection = [&world](const BuildSprite &sprite,
+                                               std::int32_t angle)
+    {
+        constexpr double ViewDistance = 1000.0 / 16384.0;
+        world.camera.position.x = sprite.position.x +
+            static_cast<double>(world.sineTable[static_cast<std::size_t>((angle + 512) & 2047)]) *
+                ViewDistance;
+        world.camera.position.y = sprite.position.y +
+            static_cast<double>(world.sineTable[static_cast<std::size_t>(angle & 2047)]) *
+                ViewDistance;
+        world.camera.position.z = sprite.position.z;
+    };
     const std::int32_t mirroredAngle = 1536;
-    world.camera.position.x = actionActor.position.x +
-        static_cast<double>(world.sineTable[static_cast<std::size_t>((mirroredAngle + 512) & 2047)]) *
-            (1000.0 / 16384.0);
-    world.camera.position.y = actionActor.position.y +
-        static_cast<double>(world.sineTable[static_cast<std::size_t>(mirroredAngle)]) *
-            (1000.0 / 16384.0);
+    setCameraDirection(actionActor, mirroredAngle);
     Require(variableRuntime.GetActorActionTile(static_cast<std::size_t>(actorIndex),
                                                actionActor.texture, &actionTile,
                                                &mirroredActionView) &&
             actionTile == actionActor.texture + 4 && mirroredActionView,
             "five-view CON actions select the correct mirrored rear-quarter frame");
+
+    const BuildSprite &symmetricSprite =
+        world.sprites[static_cast<std::size_t>(symmetricActorIndex)];
+    setCameraDirection(symmetricSprite, 0);
+    Require(variableRuntime.GetActorActionTile(
+                static_cast<std::size_t>(symmetricActorIndex), symmetricSprite.texture,
+                &actionTile, &mirroredActionView) &&
+            actionTile == symmetricSprite.texture && mirroredActionView,
+            "four-view CON actions use the first mirrored diagonal tile");
+    setCameraDirection(symmetricSprite, 512);
+    Require(variableRuntime.GetActorActionTile(
+                static_cast<std::size_t>(symmetricActorIndex), symmetricSprite.texture,
+                &actionTile, &mirroredActionView) &&
+            actionTile == symmetricSprite.texture + 3 && !mirroredActionView,
+            "four-view CON actions use the rear-facing unmirrored tile");
+
+    const BuildSprite &twelveViewSprite =
+        world.sprites[static_cast<std::size_t>(twelveViewActorIndex)];
+    setCameraDirection(twelveViewSprite, 1195);
+    Require(variableRuntime.GetActorActionTile(
+                static_cast<std::size_t>(twelveViewActorIndex), twelveViewSprite.texture,
+                &actionTile, &mirroredActionView) &&
+            actionTile == twelveViewSprite.texture + 5 && mirroredActionView,
+            "seven-view CON actions use the mirrored twelfth-angle tile");
 
     Duke3DConRuntime invalidFlagsRuntime;
     Require(!invalidFlagsRuntime.LoadFromText(
